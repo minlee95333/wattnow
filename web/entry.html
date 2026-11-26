@@ -101,6 +101,10 @@ body.still .hint-line { display: none; }
 .line { margin: var(--space-1) 0 0; line-height: 1.5; font-size: var(--text-xs); color: var(--text-secondary); }
 .line .num { color: var(--text); }
 .line.tier { color: var(--text); }
+.line.status { margin: 0 0 var(--space-1); font-family: var(--font-num); color: var(--text); }
+.toast { position: absolute; z-index: 1; right: var(--space-3); top: var(--space-3); max-width: calc(100% - 2 * var(--space-3)); margin: 0; padding: var(--space-1) var(--space-3); background: var(--scrim); border: 1px solid var(--border-subtle); border-left: 3px solid var(--elec-fill); border-radius: var(--radius-md); font-size: var(--text-xs); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.toast:empty, body.intro .toast, .stage[data-mode="loading"] .toast { display: none; }
+@media (max-width: 59.99em) { .line.tier { display: none; } }
 .ruler { display: none; }
 .ruler svg { width: 100%; height: 52px; display: block; overflow: visible; }
 .ruler text { font-family: var(--font-num); font-size: var(--text-xs); fill: var(--text-secondary); }
@@ -127,10 +131,11 @@ body.still .hint-line { display: none; }
   .shade { display: block; position: absolute; inset: 0; pointer-events: none;
     background: linear-gradient(90deg, rgba(21,26,31,0.92) 0, rgba(21,26,31,0.86) 44%, rgba(21,26,31,0) 62%); }
   .hero, .card, .pick { position: absolute; z-index: 2; padding: 0; }
-  .hero { left: clamp(40px, 6vw, 112px); top: 9svh; width: min(40vw, 600px); }
+  .hero { left: clamp(40px, 6vw, 112px); top: 6svh; width: min(40vw, 600px); }
+  .toast { right: var(--gutter); top: var(--space-5); max-width: 46vw; }
   h1 { margin: var(--space-3) 0 var(--space-4); }
   .sub { font-size: var(--text-base); max-width: 30em; }
-  .pick { left: clamp(40px, 6vw, 112px); top: calc(9svh + var(--hero-h, 300px) + var(--space-5)); width: min(40vw, 600px); }
+  .pick { left: clamp(40px, 6vw, 112px); top: calc(6svh + var(--hero-h, 300px) + var(--space-4)); width: min(40vw, 600px); }
   .pickrow { gap: var(--space-3); }
   .foot { display: none; }
   /* 계기 카드: 왼쪽 아래 */
@@ -162,7 +167,7 @@ body.still .hint-line { display: none; }
   <header class="hero" id="hero">
     <p class="eyebrow">와트나우 · 우리 집 전기 트윈</p>
     <h1><span>켜는 순간,</span><span>요금이 계산됩니다</span></h1>
-    <p class="sub">집 안의 점을 눌러 기기를 켜 보세요. 이대로 쓰면 한 달 전기요금이 얼마나 오르는지 한전 누진제로 계산해 보여 드려요.</p>
+    <p class="sub">시간이 흐르면 집이 날씨와 생활 시간표대로 전기를 써요. 이 화면을 켜 둔 동안 쓴 요금이 한전 누진제로 쌓여요. 집 안의 점을 눌러 직접 켜고 꺼 볼 수도 있어요.</p>
     <p class="hint-line">끌어서 돌려 보기 · 휠로 확대</p>
   </header>
 
@@ -172,16 +177,8 @@ body.still .hint-line { display: none; }
     <div class="shade" aria-hidden="true"></div>
     <p class="stillnote">3D를 표시할 수 없어 정지 이미지로 보여 드려요. 기기는 목록 버튼으로 켜요.</p>
     <div class="tags" id="tags"></div>
-    <div class="hud" id="hud" role="group" aria-label="시뮬레이터 시계와 날씨">
-      <span class="ttl"><span>시뮬레이터</span><small>장면 연출 · 요금 계산과 별개</small></span>
-      <button type="button" id="play" aria-label="시간 멈추기">❚❚</button>
-      <input type="range" id="clock" min="0" max="23.99" step="0.05" value="18.5" aria-label="장면 시각">
-      <output id="clockOut" for="clock"></output>
-      <label class="auto"><input type="checkbox" id="auto" checked> 자동 생활 패턴</label>
-      <span class="wx" id="wx" role="group" aria-label="날씨"><button type="button" data-wx="clear" aria-pressed="true">맑음</button><button type="button" data-wx="cloudy" aria-pressed="false">흐림</button><button type="button" data-wx="precip" aria-pressed="false">비</button></span>
-      <p class="autolog" id="autoLog">자동 생활 패턴: 해가 지면 전등, 저녁엔 TV, 잠들 때·외출 때 모두 끔</p>
-    </div>
     <button type="button" class="skip" id="skip">건너뛰기</button>
+    <p class="toast" id="autoLog" aria-hidden="true"></p>
   </section>
   <script>
     // 스크립트가 돌면 3D를 불러오는 동안 빈 장면으로 둔다(정지 이미지·목록이 잠깐 비쳤다가 바뀌는 깜빡임 방지).
@@ -196,14 +193,15 @@ body.still .hint-line { display: none; }
   </section>
 
   <section class="card" aria-labelledby="cardh">
-    <h2 class="card-h" id="cardh"><span>이번 달 추가 요금 · 이론 계산</span><span class="num" id="tierChip"></span></h2>
-    <p class="big"><span class="num v" id="won">+0</span><span class="u">원 / 한 달</span></p>
+    <h2 class="card-h" id="cardh"><span>켜 둔 동안 쓴 전기요금 · 이론 계산</span><span class="num" id="tierChip"></span></h2>
+    <p class="line status" id="status"></p>
+    <p class="big"><span class="num v" id="won">0</span><span class="u">원 누적</span></p>
     <p class="line" id="sumLine"></p>
     <p class="line tier" id="tierLine"></p>
     <div class="ruler" id="ruler"></div>
     <div class="more">
       <p class="line" id="baseLab"></p>
-      <p class="line">입력한 조건으로 계산한 이론값이에요. 한전 주택용 저압 누진제 기준(2023-05-16 시행), 기후환경·연료비조정요금·부가세·전력기금 제외</p>
+      <p class="line">이론값(계량기 값 아님) · 한전 주택용 저압 누진제(2023-05-16 시행), 기후환경·연료비조정요금·부가세·전력기금 제외</p>
       <button type="button" class="reset" id="reset">모두 끄기</button>
     </div>
     <div class="sr" role="status" aria-live="polite" id="live"></div>
@@ -219,7 +217,7 @@ body.still .hint-line { display: none; }
 
   <footer class="foot">
     <p id="baseLabM"></p>
-    <p>입력한 조건으로 계산한 이론값이에요. 우리 집 계량기 값이 아니에요.</p>
+    <p>시뮬레이션으로 계산한 이론값이에요. 우리 집 계량기 값이 아니에요.</p>
     <p>한전 주택용 저압 누진제 기준(2023-05-16 시행), 기후환경·연료비조정요금·부가세·전력기금 제외</p>
   </footer>
 </main>
