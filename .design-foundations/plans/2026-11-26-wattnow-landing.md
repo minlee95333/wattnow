@@ -3,7 +3,7 @@
 - 날짜: 2026-11-26 · 트랙: Standard · 진입 단계: Discover (DESIGN.md·JOURNEY.md 없음)
 - 시드: `twin/.design-foundations/research/2026-11-26-landing-judges.md` (draft. 이후 대화에서 대상이 "심사위원"에서 "B2C·B2B 영업"으로 바뀜 — 아래 Context가 우선)
 - 산출물 위치: `twin/JOURNEY.md`, `twin/DESIGN.md`, 화면은 `twin/web/`
-- **Status:** in-progress · **Started:** 2026-11-26 · **Current Phase:** 2 · 작업 공간: `twin/` 로컬 git, 브랜치 `feature/wattnow-landing` (기준선 `c51b2a3` on main)
+- **Status:** in-progress · **Started:** 2026-11-26 · **Current Phase:** 3 · 작업 공간: `twin/` 로컬 git, 브랜치 `feature/wattnow-landing` (기준선 `c51b2a3` on main)
 
 ## Context
 **Problem:** 와트나우를 입주민(B2C)과 건설사·관리 주체(B2B)에게 각각 파는 영업용 랜딩을 디자인한다. 입구 화면은 직접 만져 보는 3D 트윈 위에서 대상을 고르게 하고, 두 랜딩은 같은 강점 세 가지(① 입력 조건으로 계산하는 디지털 트윈 ② 경우의 수 시뮬레이션으로 아낄 방법 제시 ③ 사용자가 따른 처방을 학습하는 맞춤 처방)를 각 대상의 언어로 판다.
@@ -195,3 +195,11 @@
 - [x] Committed
 Commit: 31d90ef
 Summary: JOURNEY.md에 입구·B2C·B2B 페이지 명세와 흐름(3D 미지원 F2, 대상 전환 F3)을 고정했다. 규칙: 390 첫 화면 안에 대상 선택 2버튼, 3D 장면 창 예약(390은 첫 화면 40% 이상), 기준 세대는 params.json에서 파생, 기기별 기본 사용 시간. 각 페이지에 문구(P3)·계기판(P4)·입구 인터랙션(P5) 소유 구획이 나뉘어 있다.
+
+### Phase 2: 디자인 DNA·서체·색·토큰 (Gate: Full)
+- [x] BUILD: Discovery + design + production complete (Major 수정 1회)
+- [x] REVIEW: PASS — Critical 0, Major 1(인터랙티브 테두리 2.79:1) 수정 → --border-field 5.11~5.91:1, contrast 101/101
+- [x] 사용자 잠금 확인 (2026-11-26, 손패 #3 계량 눈금자, "색은 데이터에만")
+- [x] Committed
+Commit: c094ef9
+Summary: DESIGN.md "계량 눈금" 잠금. 어두운 계기 표면(#151a1f, 입구·히어로·계기판)과 밝은 종이 표면(#f2f0ee, 검증·FAQ·폼), 영수증 블록은 항상 종이색. 색은 데이터에만(전기 앰버 #e8a95c, 누진 1 파랑 #4d97df·2 앰버·3 주홍 #e36749, 항상 "N구간" 글자 병기), 버튼 무채색·링크만 파랑. 시그니처는 실제 축척 kWh 눈금자. 서체 Pretendard·Bahnschrift(로컬), --text-4xl 38→72px, 3D 위 글자는 84% 스크림, 인터랙티브 테두리는 --border-field, 모션 120/220/480ms·스크롤 등장 금지·reduced-motion 즉시.
