@@ -123,13 +123,13 @@ function build3d(THREE, { OrbitControls }, { building }, { buildShell, buildDevi
   // --- 동(아파트): src/building.js 제원 그대로 (층수·세대 수·필로티·세대 외곽 크기)
   const B = building.building, VIEW_ID = B.viewTemplate ?? B.template, TPL = building.templates[VIEW_ID];
   const [DX, DZ] = TPL.footprintM ?? [8, 7.2], H = TPL.storyHeightM, GAP = B.unitGapM;
-  const BASEY = B.groundFloor === 'pilotis' ? H : 0, WIDTH = B.unitsPerFloor * (DZ + GAP) - GAP, HEIGHT = BASEY + B.floors * H;
+  const BASEY = B.groundFloor === 'pilotis' ? H : 0, WIDTH = B.unitsPerFloor * (DZ + GAP) - GAP, VIS_FLOORS = Math.max(B.floors, 25), HEIGHT = BASEY + VIS_FLOORS * H; // 화면용 층수(트윈 데이터는 B.floors층). 시연 세대 층은 데이터 그대로
   const [UF, UK] = String(building.demoUnit ?? '5-2').split('-').map(Number); // 확대해 들어갈 세대(층-호)
   const UNIT_ORIGIN = new THREE.Vector3(0, BASEY + (UF - 1) * H, (UK - 1) * (DZ + GAP));
 
   const sc = new THREE.Scene();
   sc.background = new THREE.Color(0x1f2633);
-  sc.fog = new THREE.Fog(0x1f2633, 110, 320);
+  sc.fog = new THREE.Fog(0x1f2633, 170, 520);
   const cam = new THREE.PerspectiveCamera(40, 1, 0.1, 900);
   const hemi = new THREE.HemisphereLight(0xa9b8dc, 0x4a463f, 0.75);
   const sun = new THREE.DirectionalLight(0xffffff, 0.6);
@@ -140,28 +140,51 @@ function build3d(THREE, { OrbitControls }, { building }, { buildShell, buildDevi
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), new THREE.MeshStandardMaterial({ color: 0x2a3344, roughness: 1 }));
   ground.rotation.x = -Math.PI / 2; ground.position.set(DX / 2, 0, WIDTH / 2); ground.receiveShadow = true; sc.add(ground);
 
-  // 동 상자: 세대마다 상자 하나 + 남측 창 띠(밤에는 집집마다 불이 켜진다). 이웃 동 2개는 맥락용
-  const unitBoxes = [], windowMats = [], city = new THREE.Group(), cityMats = new Set(); sc.add(city); // 동 모형 전체(확대가 끝나면 걷어낸다)
-  const boxGeo = new THREE.BoxGeometry(DX - 0.15, H - 0.18, DZ - 0.15), winGeo = new THREE.PlaneGeometry(DZ * 0.8, H * 0.32);
+  // 동 상자: 세대마다 상자 하나 + 남·북 창 띠(밤에는 집집마다 불이 켜진다). 확대가 끝나면 주변 도시와 함께 걷어낸다
+  const unitBoxes = [], windowMats = [], city = new THREE.Group(), cityMats = new Set(); sc.add(city);
+  const boxGeo = new THREE.BoxGeometry(DX - 0.15, H - 0.18, DZ - 0.15), winGeo = new THREE.PlaneGeometry(DZ * 0.8, H * 0.42);
   let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647); // 시드 고정 난수(재현성)
-  function tower(ox, oz, main) {
-    const bodyMat = new THREE.MeshStandardMaterial({ color: main ? 0x6f7a8d : 0x525c6c, roughness: 0.85, transparent: true });
-    for (let f = 1; f <= B.floors; f++) for (let k = 1; k <= B.unitsPerFloor; k++) {
-      const m = new THREE.Mesh(boxGeo, main ? bodyMat.clone() : bodyMat);
-      m.position.set(ox + DX / 2, BASEY + (f - 1) * H + H / 2, oz + (k - 1) * (DZ + GAP) + DZ / 2);
-      const wm = new THREE.MeshStandardMaterial({ color: 0x8aa2bb, emissive: 0xffd59a, emissiveIntensity: 0, roughness: 0.3, transparent: true });
-      wm.userData.lit = rnd() < 0.6; windowMats.push(wm);
-      const glass = new THREE.Mesh(winGeo, wm); glass.position.set(-DX / 2 - 0.02, 0.2, 0); glass.rotation.y = -Math.PI / 2; m.add(glass);
-      const back = new THREE.Mesh(winGeo, wm); back.position.set(DX / 2 + 0.02, 0.2, 0); back.rotation.y = Math.PI / 2; m.add(back); // 북측 창(북쪽에서 다가갈 때도 불빛이 보이게)
-      m.castShadow = m.receiveShadow = !lowSpec; city.add(m); cityMats.add(m.material); cityMats.add(wm);
-      if (main) unitBoxes.push({ m, f, k, mats: [m.material, wm] });
-    }
-    if (BASEY) { const colMat = new THREE.MeshStandardMaterial({ color: 0x3a4352, transparent: true }), colGeo = new THREE.BoxGeometry(0.45, H, 0.45);
-      for (let k = 0; k < B.unitsPerFloor; k++) for (const x of [0.5, DX - 0.5]) for (const z of [0.5, DZ - 0.5]) {
-        cityMats.add(colMat); const c = new THREE.Mesh(colGeo, colMat); c.position.set(ox + x, H / 2, oz + k * (DZ + GAP) + z); city.add(c);
-      } }
+  const fadeMat = (o) => { const m = new THREE.MeshStandardMaterial({ roughness: 0.85, transparent: true, ...o }); cityMats.add(m); return m; };
+  for (let f = 1; f <= VIS_FLOORS; f++) for (let k = 1; k <= B.unitsPerFloor; k++) {
+    const m = new THREE.Mesh(boxGeo, fadeMat({ color: 0xd7d6d2 }));
+    m.position.set(DX / 2, BASEY + (f - 1) * H + H / 2, (k - 1) * (DZ + GAP) + DZ / 2);
+    const wm = fadeMat({ color: 0x4a5869, emissive: 0xffd59a, emissiveIntensity: 0, roughness: 0.3 });
+    wm.userData.lit = rnd() < 0.6; windowMats.push(wm);
+    const glass = new THREE.Mesh(winGeo, wm); glass.position.set(-DX / 2 - 0.02, 0.1, 0); glass.rotation.y = -Math.PI / 2; m.add(glass);
+    const back = new THREE.Mesh(winGeo, wm); back.position.set(DX / 2 + 0.02, 0.1, 0); back.rotation.y = Math.PI / 2; m.add(back);
+    m.castShadow = m.receiveShadow = !lowSpec; city.add(m);
+    unitBoxes.push({ m, f, k, mats: [m.material, wm] });
   }
-  tower(0, 0, true); tower(16, -WIDTH - 28, false); tower(16, WIDTH + 28, false);
+  // 옥상 정원 + 필로티 기둥
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(DX - 0.6, 0.3, WIDTH - 0.6), fadeMat({ color: 0x7c9a5e }));
+  roof.position.set(DX / 2, BASEY + VIS_FLOORS * H + 0.15, WIDTH / 2); city.add(roof);
+  if (BASEY) { const colMat = fadeMat({ color: 0x9a9893 }), colGeo = new THREE.BoxGeometry(0.45, H, 0.45);
+    for (let k = 0; k < B.unitsPerFloor; k++) for (const x of [0.5, DX - 0.5]) for (const z of [0.5, DZ - 0.5]) { const c = new THREE.Mesh(colGeo, colMat); c.position.set(x, H / 2, k * (DZ + GAP) + z); city.add(c); } }
+
+  // 주변 도시(맥락용 매스): 단지 둘레 블록에 낮은 회색 건물, 길, 단지 안 녹지·나무. 인스턴스로 한 번에 그린다
+  const SITE = { x0: -28, x1: DX + 28, z0: -24, z1: WIDTH + 24 };
+  const plaza = new THREE.Mesh(new THREE.BoxGeometry(SITE.x1 - SITE.x0, 0.2, SITE.z1 - SITE.z0), fadeMat({ color: 0xb9b6a8 }));
+  plaza.position.set((SITE.x0 + SITE.x1) / 2, 0.1, (SITE.z0 + SITE.z1) / 2); plaza.receiveShadow = true; city.add(plaza);
+  const lawn = new THREE.Mesh(new THREE.BoxGeometry(18, 0.3, WIDTH + 10), fadeMat({ color: 0x6f8f55 })); lawn.position.set(-14, 0.15, WIDTH / 2); city.add(lawn);
+  const blocks = [], ROAD = 14, CELL = 40;
+  for (let gx = -5; gx <= 5; gx++) for (let gz = -5; gz <= 6; gz++) {
+    const cx = gx * CELL + DX / 2, cz = gz * CELL + WIDTH / 2;
+    for (let i = 0; i < 4; i++) {
+      const bw = 8 + rnd() * 10, bd = 8 + rnd() * 10, bx = cx + (i % 2 ? 1 : -1) * (CELL - ROAD) / 4 + (rnd() - 0.5) * 3, bz = cz + (i < 2 ? 1 : -1) * (CELL - ROAD) / 4 + (rnd() - 0.5) * 3;
+      if (bx + bw / 2 > SITE.x0 - 4 && bx - bw / 2 < SITE.x1 + 4 && bz + bd / 2 > SITE.z0 - 4 && bz - bd / 2 < SITE.z1 + 4) continue; // 단지 안은 비운다
+      const r = Math.hypot(bx - DX / 2, bz - WIDTH / 2); if (r > 230) continue;
+      blocks.push([bx, bz, bw, bd, 4 + Math.pow(rnd(), 2.2) * (r < 90 ? 34 : 22)]);
+    }
+  }
+  const blockMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), fadeMat({ color: 0x9d9e9f, roughness: 0.95 }), blocks.length), mtx = new THREE.Matrix4(), col = new THREE.Color();
+  blocks.forEach(([x, z, w, d, h], i) => { blockMesh.setMatrixAt(i, mtx.compose(new THREE.Vector3(x, h / 2, z), new THREE.Quaternion(), new THREE.Vector3(w, h, d))); blockMesh.setColorAt(i, col.setScalar(0.8 + rnd() * 0.25)); });
+  blockMesh.castShadow = blockMesh.receiveShadow = !lowSpec; city.add(blockMesh);
+  const roads = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), fadeMat({ color: 0x4f5256, roughness: 1 })); roads.rotation.x = -Math.PI / 2; roads.position.set(DX / 2, 0.02, WIDTH / 2); roads.receiveShadow = true; city.add(roads);
+  const trees = [];
+  for (let i = 0; i < 90; i++) { const x = SITE.x0 + 2 + rnd() * (SITE.x1 - SITE.x0 - 4), z = SITE.z0 + 2 + rnd() * (SITE.z1 - SITE.z0 - 4); if (x > -1.5 && x < DX + 1.5 && z > -1.5 && z < WIDTH + 1.5) continue; trees.push([x, z, 1.4 + rnd() * 1.6]); }
+  const treeMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), fadeMat({ color: 0xffffff, flatShading: true }), trees.length);
+  trees.forEach(([x, z, s], i) => { treeMesh.setMatrixAt(i, mtx.compose(new THREE.Vector3(x, 0.4 + s, z), new THREE.Quaternion(), new THREE.Vector3(s, s * 1.3, s))); treeMesh.setColorAt(i, col.setRGB(0.32 + rnd() * 0.15, 0.5 + rnd() * 0.15, 0.27)); });
+  treeMesh.castShadow = !lowSpec; city.add(treeMesh);
 
   // --- 세대 내부 (web/models.js·layouts.js 재사용). 동 안의 그 세대 자리에 놓는다
   const unit = new THREE.Group(); unit.position.copy(UNIT_ORIGIN); unit.visible = false; sc.add(unit);
@@ -227,7 +250,7 @@ function build3d(THREE, { OrbitControls }, { building }, { buildShell, buildDevi
   // --- 시뮬레이터 시계·날씨: ▶/❚❚, 시각 슬라이더, 날씨 선택(직접 고르기 전까지는 자동 순환). 요금 계산(4월 기준)과는 별개인 장면 연출
   const DAY_MS = 96000, WX_MS = 24000, WX_IDS = ['clear', 'cloudy', 'precip'], WXP = Object.fromEntries(params.weather.presets.map((w) => [w.id, w]));
   const SKY = { day: new THREE.Color(0xbfd6ee), overcast: new THREE.Color(0x9aa3ad), night: new THREE.Color(0x141a24), dusk: new THREE.Color(0x5a4a5e), tmp: new THREE.Color(), a: new THREE.Color(), g: new THREE.Color() };
-  let simHour = (18.5 + Number(Q.get('t') ?? 0)) % 24, playing = !reduce, wxAuto = true, wxId = 'clear', wxClock = 0, solar = 1;
+  let simHour = (17 + Number(Q.get('t') ?? 0)) % 24, playing = !reduce, wxAuto = true, wxId = 'clear', wxClock = 0, solar = 1;
   const clockIn = $('clock'), playBtn = $('play');
   const setPlaying = (on) => { playing = on; playBtn.setAttribute('aria-label', on ? '시간 멈추기' : '시간 흐르게 하기'); playBtn.textContent = on ? '❚❚' : '▶'; };
   setPlaying(playing);
@@ -238,12 +261,32 @@ function build3d(THREE, { OrbitControls }, { building }, { buildShell, buildDevi
   setWx('clear', true);
   const hhmm = (h) => `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`;
   const NOON_EL = Math.PI / 2 - LAT + DEC;
+  // --- 자동 생활 패턴(couple2 시간표 + 해 고도): 외출(08~19시)·취침(24~7시) 중엔 전부 끔, 어두워지면 거실·주방 전등,
+  // 방 전등은 잠들기 전, TV는 저녁. 시각이 규칙 경계를 넘을 때만 바꾸므로 사용자가 직접 켜고 끈 것은 다음 경계까지 유지된다
+  const away = (hr) => hh.weekdayAway.some(([a, b]) => hr >= a && hr < b), awake = (hr) => hr >= hh.wake && hr < hh.sleep;
+  const RULES = { light_living: (hr, dark) => dark, light_kitchen: (hr, dark) => dark && hr < 22, light_bed1: (hr, dark) => dark && hr >= 22, light_bed2: (hr, dark) => dark && hr >= 21 && hr < 23, tv: (hr) => hr >= 20 && hr < 23 };
+  let autoOn = Q.get('auto') !== '0'; const lastWant = {};
+  const autoBox = $('auto'); autoBox.checked = autoOn; autoBox.addEventListener('change', () => { autoOn = autoBox.checked; for (const k in lastWant) delete lastWant[k]; $('autoLog').textContent = autoOn ? '자동 생활 패턴 켬' : '자동 생활 패턴 끔 · 직접 켜고 꺼 보세요'; });
+  function routine(hr, dark) {
+    if (!autoOn) return;
+    const home = !away(hr) && awake(hr), changed = [];
+    for (const [id, rule] of Object.entries(RULES)) {
+      const want = home && rule(hr, dark), d = D.find((x) => x.id === id);
+      if (lastWant[id] !== want) { if (lastWant[id] !== undefined || d.on !== want) { if (d.on !== want) changed.push([d.name, want]); d.on = want; } lastWant[id] = want; }
+    }
+    if (changed.length) {
+      const why = !awake(hr) ? '취침' : away(hr) ? '외출' : dark ? '해 진 뒤' : '';
+      $('autoLog').textContent = `${hhmm(hr)} 자동${why ? '(' + why + ')' : ''}: ${changed.map(([n, on]) => n + (on ? ' 켬' : ' 끔')).join(' · ')}`;
+      sync(true);
+    }
+  }
   function ambience(now, dt) {
     if (playing) { simHour = (simHour + dt * 24000 / DAY_MS) % 24; if (wxAuto && (wxClock += dt * 1000) > WX_MS) { wxClock = 0; setWx(WX_IDS[(WX_IDS.indexOf(wxId) + 1) % WX_IDS.length], true); } }
     if (document.activeElement !== clockIn) clockIn.value = simHour.toFixed(2);
     const w = WXP[wxId], hr = simHour;
     solar += (w.solar - solar) * Math.min(1, dt * 1.5);
     const S = skyDir(hr, DEC), Mo = skyDir((hr + 12) % 24, -DEC), up = S.el > 0, day = Math.max(0, Math.sin(S.el)) / Math.sin(NOON_EL);
+    routine(hr, S.el < 0.06 || (w.precip && S.el < 0.25)); // 해가 낮게 지거나 비 오는 저녁엔 어둡다고 본다
     const dusk = Math.max(0, 1 - Math.abs(S.el) / 0.2); // 해 뜨고 질 무렵
     sunOrb.position.copy(S.v).multiplyScalar(DOME); sunOrb.visible = S.el > -0.05;
     moonOrb.position.copy(Mo.v).multiplyScalar(DOME); moonOrb.visible = Mo.el > -0.05 && !up;
@@ -309,7 +352,8 @@ function build3d(THREE, { OrbitControls }, { building }, { buildShell, buildDevi
   const k = wide.matches ? 1.5 : 1.25;
   // 끝 시점: 북쪽(+x) 바깥 위에서 남쪽을 본다 → 해가 늘 앞(남쪽 하늘)을 지나 보이고, 그림자는 보는 쪽으로 진다(오전 해 왼쪽, 오후 해 오른쪽)
   const END_T = UNIT_C.clone(), END_P = new THREE.Vector3(UNIT_C.x + 8.4 * SPAN * k, UNIT_C.y + 8.2 * SPAN * k, UNIT_C.z - 3.2 * SPAN * k);
-  const START_T = new THREE.Vector3(DX / 2, HEIGHT * 0.42, WIDTH / 2), START_P = new THREE.Vector3(DX + 105, HEIGHT * 1.1, WIDTH / 2 - 70); // 북동쪽 멀리서 시작(경로가 동 몸체 바깥)
+  // 시작: 단지와 주변 도시를 높은 사선 항공 시점으로(분양 조감도 구도). 북동쪽 하늘에서 동 중간 높이를 본다
+  const START_T = new THREE.Vector3(DX / 2, HEIGHT * 0.3, WIDTH / 2), START_P = new THREE.Vector3(DX + 115, HEIGHT * 1.9, WIDTH / 2 - 95);
   const INTRO_MS = 5200, upper = unitBoxes.filter((b) => b.f > UF || (b.f === UF && b.k === UK));
   let introT0 = performance.now(), introDone = false; const FREEZE = Q.get('introAt');
   const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);

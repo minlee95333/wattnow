@@ -59,9 +59,14 @@ h1 span { display: block; }
 .hud input[type="range"] { flex: 1 1 120px; min-width: 100px; accent-color: var(--text); height: 24px; cursor: pointer; }
 .hud output { font-family: var(--font-num); font-variant-numeric: tabular-nums; color: var(--text); min-width: 14em; }
 .hud .wx { display: flex; gap: var(--space-1); }
+.hud .auto { display: inline-flex; align-items: center; gap: 6px; color: var(--text); cursor: pointer; min-height: 32px; }
+.hud .auto input { width: 16px; height: 16px; accent-color: var(--elec-fill); margin: 0; }
+.hud .autolog { width: 100%; margin: 0; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 59.99em) { /* 모바일: 장면 아래쪽에 한 줄로, 제목 줄 숨김 */
   .hud { top: auto; bottom: var(--space-2); left: var(--space-2); right: var(--space-2); padding: var(--space-1) var(--space-2); gap: var(--space-1) var(--space-2); }
   .hud .ttl { display: none; }
+  .hud .auto { order: 3; }
+  .hud .autolog { order: 5; }
   .hud output { min-width: 0; order: 3; }
   .hud .wx { margin-left: auto; order: 4; }
   .hud input[type="range"] { order: 2; flex: 1 1 calc(100% - 60px); }
@@ -172,7 +177,9 @@ body.still .hint-line { display: none; }
       <button type="button" id="play" aria-label="시간 멈추기">❚❚</button>
       <input type="range" id="clock" min="0" max="23.99" step="0.05" value="18.5" aria-label="장면 시각">
       <output id="clockOut" for="clock"></output>
+      <label class="auto"><input type="checkbox" id="auto" checked> 자동 생활 패턴</label>
       <span class="wx" id="wx" role="group" aria-label="날씨"><button type="button" data-wx="clear" aria-pressed="true">맑음</button><button type="button" data-wx="cloudy" aria-pressed="false">흐림</button><button type="button" data-wx="precip" aria-pressed="false">비</button></span>
+      <p class="autolog" id="autoLog">자동 생활 패턴: 해가 지면 전등, 저녁엔 TV, 잠들 때·외출 때 모두 끔</p>
     </div>
     <button type="button" class="skip" id="skip">건너뛰기</button>
   </section>
