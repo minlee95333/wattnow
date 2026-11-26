@@ -14,7 +14,7 @@
 3. B2B 랜딩 — 건설사·관리 주체. 기존 `web/landing.html` 내용(문제·작동 방식·검증·FAQ·문의 폼)을 바탕으로 재구성. CTA: 도입 문의·데모 미팅
 - 두 랜딩은 같은 슬라이더 계기판을 쓰고 **문구만** 다르다 (B2C "우리 집 요금 계산해 보기" / B2B "귀사 입주민이 보게 될 화면")
 
-**Success criteria:** 입구 3초 안에 헤드라인이 읽히고 기기 클릭에 숫자가 반응 · 기기 간 숫자 차이가 실제 소비전력 비율을 그대로 반영(전등 0.1kW vs 에어컨 3.5kW) · 각 랜딩의 헤드라인만 읽어도 "왜 사야 하나"가 전달 · 슬라이더로 누진 구간을 넘는 순간이 한눈에 보임 · 3D 없이도 모든 내용과 CTA 동작 · WCAG AA, 슬라이더·3D 기기 키보드 조작 가능 · 디자인 리뷰 Critical 0건
+**Success criteria:** 입구 3초 안에 헤드라인이 읽히고 기기 클릭에 숫자가 반응 · 기기 간 숫자 차이가 실제 소비전력 비율을 그대로 반영(전등 0.1kW vs 에어컨 전기 입력 약 1.17kW = 냉방 3.5kW ÷ COP 3.0) · 각 랜딩의 헤드라인만 읽어도 "왜 사야 하나"가 전달 · 슬라이더로 누진 구간을 넘는 순간이 한눈에 보임 · 3D 없이도 모든 내용과 CTA 동작 · WCAG AA, 슬라이더·3D 기기 키보드 조작 가능 · 디자인 리뷰 Critical 0건
 
 ## Constraints
 - 계산값은 입력 조건 기반 **이론값**. 입력값을 함께 표시. 실측·실시간 연동으로 표현 금지 (실측 대조는 월 1회 고지서)
@@ -167,7 +167,7 @@
 **Depends on:** Phase 1, 2 | **Unlocks:** 없음(mock)
 
 **Done when:**
-- [ ] DW-5.1: 기기별 숫자 증가가 `params.json` kW 비율과 일치하도록 명세(전등:에어컨 = 0.1:3.5)
+- [ ] DW-5.1: 기기별 숫자 증가가 `params.json` kW 비율과 일치하도록 명세(전기 입력 kW 기준. 전등:에어컨 = 0.1:약 1.17 — acMaxKw 3.5는 냉방 열량 상한이라 COP로 나눈 값을 씀, 2026-11-26 Phase 4에서 발견)
 - [ ] DW-5.2: 모든 3D 기기에 키보드로 조작 가능한 버튼 대응이 있음
 - [ ] DW-5.3: 3D 없음·reduced-motion 경로에서 헤드라인·대상 선택·숫자 반응이 모두 동작하도록 명세
 - [ ] DW-5.4: heuristic pass — no Critical findings
@@ -210,3 +210,9 @@ Summary: DESIGN.md "계량 눈금" 잠금. 어두운 계기 표면(#151a1f, 입�
 - [x] Committed
 Commit: 1b9f3ae
 Summary: JOURNEY.md 세 페이지의 문구 구획 확정. 입구 헤드라인 "켜는 순간, 요금이 계산됩니다", 대상 버튼은 대상 라벨+가치 문장(동일 무게). 말투 B2C 해요체·B2B 합쇼체. 근거 표기 4종 정의(① 이론 계산값은 계기판 요금 설명에만), 97.2%·92.8%는 시뮬레이션(합성 데이터) 배지, 11.1%는 실데이터(별도 예측 모델). 강점 ③은 완성 기능 표현, 성과 숫자 없음, 한계 박스에 중립 한 줄.
+
+### Phase 4: 계기판 (Gate: Standard)
+- [x] BUILD: Discovery + design + production complete (실제 엔진 호출 견본 phase-4-dashboard.html)
+- [x] REVIEW: PASS — Critical 0, Major 0, Minor 3 (1월 냉방 128.5kWh가 의문을 부를 수 있음, 구간 바 role=img, 1월 스크린샷 상태 불일치). 키보드·스크린리더 실제 시험은 BUILD에서 키보드만 수행
+- [x] Committed
+Summary: JOURNEY.md B2C·B2B `계기판` 구획 확정. 계산은 tariff.js(elecTiers·cost)·twin.js(simulateMonth)·weather.js·params.json만 사용, 기준 세대 params.households.couple2(입주민 데모와 동일). 구간 바는 0~600kWh 고정 선형 축 누적 다색, 8월 300/450·그 외 200/400, 넘치면 끝에서 멈추고 ▸. 기기 막대 같은 축척·기준선 0. 2→3구간 기본요금 점프(1,600→7,300원) 공개. 냉장고·대기전력은 twinAssume.baseKw 0.07kW 한 행. 발견: 에어컨 acMaxKw 3.5는 냉방 열량, 전기 입력은 ÷COP(약 1.17kW) → Phase 5 비율 기준 정정.

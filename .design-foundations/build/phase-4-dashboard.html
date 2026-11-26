@@ -1,0 +1,601 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>와트나우 계기판 견본 (Phase 4)</title>
+<style>
+/* ===== WattNow DESIGN.md token block — 이 블록을 그대로 복사해 쓴다 ===== */
+:root {
+  /* --- 원시 램프 (직접 참조 금지, 별칭으로만) --- */
+  --slate-bg: #151a1f;      /* B dark accent-2 */
+  --slate-surface: #172330; /* B dark accent-3 */
+  --slate-raise: #192c3e;   /* B dark accent-4 */
+  --slate-line-1: #383c41;  /* B dark neutral-6 */
+  --slate-line-2: #444a50;  /* B dark neutral-7 */
+  --slate-line-3: #5a6169;  /* B dark neutral-8 */
+  --slate-tick: #8a939d;    /* B dark neutral-9 */
+  --slate-text-2: #b2b8be;  /* B dark neutral-11 */
+  --slate-text: #e5e8ec;    /* B dark neutral-12 */
+  --slate-blue-9: #4d97df;  /* B dark accent-9 */
+  --slate-blue-11: #91bce8; /* B dark accent-11 */
+  --amber-fill: #e8a95c;    /* B dark amber-9 */
+  --amber-text-d: #d6b085;  /* B dark amber-11 */
+  --amber-paper-12: #fce3cb;/* A dark accent-12 */
+  --verm-9: #e36749;        /* C dark accent-9 */
+  --paper-1: #fdfdfc;       /* A light neutral-1 */
+  --paper-2: #faf8f7;       /* A light neutral-2 */
+  --paper-3: #f2f0ee;       /* A light neutral-3 */
+  --paper-line-1: #d7d1cb;  /* A light neutral-6 */
+  --paper-line-2: #c9c2bb;  /* A light neutral-7 */
+  --paper-line-3: #b2a9a1;  /* A light neutral-8 */
+  --paper-text-2: #68625d;  /* A light neutral-11 */
+  --paper-text: #302d2b;    /* A light neutral-12 */
+  --paper-blue-3: #e5f2ff;  /* A light blue-3 */
+  --paper-blue-11: #3e678b; /* A light blue-11 */
+  --amber-ink: #8a5514;     /* D light accent-11 */
+  --amber-tint: #ffeddc;    /* D light accent-3 */
+  --verm-11: #924d3c;       /* C light accent-11 */
+  --verm-3: #ffece7;        /* C light accent-3 */
+
+  /* --- 서체 --- */
+  --font-sans: "Pretendard", "Pretendard Variable", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+  --font-num: "Bahnschrift", "DIN Alternate", "Pretendard", "Malgun Gothic", sans-serif;
+
+  /* --- 타입 스케일 (390px → 1440px 유동, 이후 고정) --- */
+  --text-xs: clamp(0.75rem, 0.7268rem + 0.095vw, 0.8125rem);
+  --text-sm: clamp(0.875rem, 0.8518rem + 0.095vw, 0.9375rem);
+  --text-base: clamp(1rem, 0.9768rem + 0.095vw, 1.0625rem);
+  --text-lg: clamp(1.125rem, 1.0786rem + 0.19vw, 1.25rem);
+  --text-xl: clamp(1.3125rem, 1.2429rem + 0.286vw, 1.5rem);
+  --text-2xl: clamp(1.5625rem, 1.4464rem + 0.476vw, 1.875rem);
+  --text-3xl: clamp(1.875rem, 1.6429rem + 0.952vw, 2.5rem);
+  --text-4xl: clamp(2.375rem, 1.5857rem + 3.238vw, 4.5rem);
+  --leading-body: 1.65; --leading-head: 1.2; --leading-display: 1.12; --leading-num: 1;
+  --tracking-display: -0.03em;
+  --measure: 36em;
+
+  /* --- 공간·모양 --- */
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 24px;
+  --space-6: 32px; --space-7: 48px; --space-8: 64px; --space-9: 96px;
+  --gutter: clamp(16px, 0.4286rem + 2.286vw, 40px);  /* 390: 16px → 1440: 40px */
+  --section-pad: clamp(56px, 2.5rem + 3.81vw, 96px);
+  --wrap: 1200px;
+  --radius-sm: 2px;  /* 막대·칩·눈금 캡 */
+  --radius-md: 6px;  /* 버튼·입력·스크림·영수증 윗모서리 */
+  --hairline: 1px;
+  --target-min: 44px;
+
+  /* --- 모션 예산 --- */
+  --dur-micro: 120ms;   /* 누름, 켬/끔 토글 */
+  --dur-state: 220ms;   /* 구간 색 전환, 상태 변화, 펼침 */
+  --dur-count: 480ms;   /* 숫자 롤링(값 트윈) — 표현 순간 전용 */
+  --dur-scene-turn: 90s;/* 3D 대기 회전 1바퀴 (선택, Phase 5) */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);   /* 들어옴·숫자 정착 (landing.html 연속) */
+  --ease-in: cubic-bezier(0.7, 0, 0.84, 0);     /* 나감 */
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);/* 토글·위치 교환 */
+
+  /* --- 스크림 (3D 위 텍스트 판) --- */
+  --scrim: rgba(21, 26, 31, 0.84); /* = --slate-bg @84%, 최소 0.80 */
+}
+
+/* ===== 종이 표면 (기본) + 영수증 ===== */
+:root, [data-surface="paper"], .receipt {
+  --background: var(--paper-3);
+  --surface: var(--paper-2);
+  --surface-raised: var(--paper-1);
+  --surface-hover: var(--paper-1);
+  --border-subtle: var(--paper-line-1);
+  --border: var(--paper-line-2);
+  --border-strong: var(--paper-line-3);  /* 장식 구분선 전용 — 조작 요소 테두리 금지 */
+  --border-field: var(--paper-text-2);   /* 조작 요소 테두리(입력·2차 버튼·토글) ≥3:1 */
+  --text: var(--paper-text);
+  --text-secondary: var(--paper-text-2);
+  --accent-solid: var(--paper-text);      /* 1차 버튼 = 잉크 키 */
+  --accent-solid-hover: var(--paper-text-2);
+  --accent-on-solid: var(--paper-1);
+  --accent-text: var(--paper-blue-11);    /* 링크 */
+  --focus: var(--paper-blue-11);
+  --ruler: var(--paper-text-2);
+  --elec: var(--amber-ink);               /* 전기 값 글자 */
+  --elec-fill: var(--amber-ink);          /* 전기 바늘·막대 */
+  --elec-bg: var(--amber-tint);
+  --tier-1: var(--paper-blue-11);  --tier-1-bg: var(--paper-blue-3);
+  --tier-2: var(--amber-ink);      --tier-2-bg: var(--amber-tint);
+  --tier-3: var(--verm-11);        --tier-3-bg: var(--verm-3);
+  --error-bg: #ffebe9;   --error-solid: #974843;   --error-text: #974843;   /* A light error-3/-11 */
+  --success-bg: #e0f8e0; --success-solid: #337437; --success-text: #337437; /* A light success-3/-11 */
+  --warning-bg: #f9f0dd; --warning-solid: #76602f; --warning-text: #76602f; /* A light warning-3/-11 */
+  --info-bg: #e3f3ff;    --info-solid: #3d6886;    --info-text: #3d6886;    /* A light info-3/-11 */
+  --shadow-receipt: drop-shadow(0 1px 1px rgba(48, 45, 43, 0.08)) drop-shadow(0 10px 22px rgba(48, 45, 43, 0.10));
+  color-scheme: light;
+}
+.receipt { background: var(--surface-raised); color: var(--text); }
+
+/* ===== 계기 표면 (어두움) ===== */
+[data-surface="gauge"] {
+  --background: var(--slate-bg);
+  --surface: var(--slate-surface);
+  --surface-raised: var(--slate-raise);
+  --surface-hover: var(--slate-raise);
+  --border-subtle: var(--slate-line-1);
+  --border: var(--slate-line-2);
+  --border-strong: var(--slate-line-3);  /* 장식 구분선 전용 — 조작 요소 테두리 금지 */
+  --border-field: var(--slate-tick);      /* 조작 요소 테두리(입력·2차 버튼·토글) ≥3:1 */
+  --text: var(--slate-text);
+  --text-secondary: var(--slate-text-2);
+  --accent-solid: var(--slate-text);      /* 1차 버튼 = 종이색 키 */
+  --accent-solid-hover: var(--amber-paper-12);
+  --accent-on-solid: var(--slate-bg);
+  --accent-text: var(--slate-blue-11);    /* 링크 */
+  --focus: var(--slate-blue-11);
+  --ruler: var(--slate-tick);
+  --elec: var(--amber-text-d);
+  --elec-fill: var(--amber-fill);         /* 계기 주 값·바늘 */
+  --elec-bg: #2a2014;                     /* B dark amber-3 */
+  --tier-1: var(--slate-blue-9);   --tier-1-bg: #172330;
+  --tier-2: var(--amber-fill);     --tier-2-bg: #2a2014;
+  --tier-3: var(--verm-9);         --tier-3-bg: #311c16; /* C dark accent-3 */
+  --error-bg: #331a18;   --error-solid: #e1524f;   --error-text: #f49c95;   /* B dark error-3/-9/-11 */
+  --success-bg: #152715; --success-solid: #5ad664; --success-text: #88cb8a; /* B dark success */
+  --warning-bg: #282113; --warning-solid: #dbb155; --warning-text: #cdb482; /* B dark warning */
+  --info-bg: #17242d;    --info-solid: #5baee5;    --info-text: #90bedf;    /* B dark info */
+  --shadow-receipt: none; /* 잉크 위 종이는 이미 최대 대비 — 그림자 불필요 */
+  color-scheme: dark;
+  background: var(--background);
+  color: var(--text);
+}
+
+/* ===== 모션 축소 ===== */
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur-micro: 0.01ms; --dur-state: 0.01ms; --dur-count: 0.01ms; }
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+
+
+/* ===== 견본 전용 베이스 ===== */
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; font-family: var(--font-sans); font-size: var(--text-base); line-height: var(--leading-body); background: var(--background); color: var(--text); word-break: keep-all; overflow-wrap: break-word; }
+.num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+button { font: inherit; }
+
+/* 견본 도구 띠(종이 표면, 계기판 명세 아님) */
+.tool { padding: var(--space-3) var(--gutter); border-bottom: 1px solid var(--border); font-size: var(--text-sm); display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); align-items: center; }
+.tool b { font-weight: 700; }
+.tool .grp { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.tool button { min-height: 36px; padding: 0 var(--space-3); border: 1px solid var(--border-field); background: transparent; color: var(--text); border-radius: var(--radius-md); cursor: pointer; }
+.tool button[aria-pressed="true"] { background: var(--accent-solid); color: var(--accent-on-solid); }
+
+/* ===== 계기판 섹션 ===== */
+.dash { padding: var(--section-pad) 0 0; }
+.wrap { max-width: var(--wrap); margin: 0 auto; padding: 0 var(--gutter); }
+.dash h2 { font-size: var(--text-3xl); line-height: var(--leading-head); letter-spacing: var(--tracking-display); margin: 0 0 var(--space-3); font-weight: 700; }
+.lead { margin: 0; color: var(--text-secondary); max-width: var(--measure); }
+.cols { display: flex; flex-direction: column; gap: var(--space-6); margin-top: var(--space-6); }
+.col-l, .col-r { display: contents; }
+.head { order: 1; } .out { order: 2; } .in { order: 3; } .bars { order: 4; } .basis { order: 5; }
+@media (min-width: 60em) {
+  .cols { display: grid; grid-template-columns: 38fr 62fr; gap: var(--space-8); align-items: start; }
+  .col-l, .col-r { display: flex; flex-direction: column; gap: var(--space-6); }
+  .head, .out, .in, .bars, .basis { order: 0; }
+  .col-l { position: sticky; top: var(--space-4); }
+}
+.dash h2 { margin-bottom: var(--space-3); }
+
+/* 출력 숫자 */
+.out { border-top: 2px solid var(--text); padding-top: var(--space-4); }
+.nums { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4) var(--space-5); }
+.nums .k { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; font-size: var(--text-sm); color: var(--text-secondary); }
+.badge { display: inline-block; padding: 0 var(--space-2); border: 1px solid var(--border-field); border-radius: var(--radius-sm); font-size: var(--text-xs); line-height: 1.6; color: var(--text); white-space: nowrap; }
+.nums .v { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: var(--text-3xl); line-height: var(--leading-num); letter-spacing: var(--tracking-display); color: var(--elec-fill); margin-top: var(--space-2); white-space: nowrap; }
+.nums .v small { font-size: var(--text-base); letter-spacing: 0; color: var(--text-secondary); margin-left: 4px; font-family: var(--font-sans); }
+.echo { margin: var(--space-4) 0 0; font-size: var(--text-sm); color: var(--text-secondary); max-width: var(--measure); }
+.echo b { color: var(--text); font-weight: 600; }
+
+/* 누진 구간 바 */
+.tier { margin: var(--space-6) 0 0; }
+.tier h3, .bars h3, .in h3 { font-size: var(--text-sm); font-weight: 600; margin: 0 0 var(--space-3); color: var(--text-secondary); letter-spacing: 0; }
+.tier-stage { position: relative; padding-top: 34px; overflow-x: clip; }
+.dash { overflow-x: clip; }
+.rail { position: absolute; left: 0; top: 0; width: 100%; height: 64px; transform: translateX(calc(var(--p, 0) * 1%)); transition: transform var(--dur-state) var(--ease-out); pointer-events: none; z-index: 2; }
+.needle { position: absolute; left: -1px; bottom: 0; width: 2px; height: 100%; background: var(--elec-fill); }
+.nlabel { position: absolute; left: 0; top: 0; transform: translateX(-50%); white-space: nowrap; font-size: var(--text-sm); line-height: 1.3; padding: 0 var(--space-1); background: var(--background); color: var(--text); }
+.nlabel.r { transform: translateX(-100%); }
+.nlabel.l { transform: translateX(0); }
+.nlabel .num { font-weight: 600; color: var(--elec-fill); }
+.plot { position: relative; height: 14px; }
+.seg { position: absolute; top: 0; height: 100%; background: var(--c-bg); border-top: 2px solid var(--c); border-radius: var(--radius-sm) var(--radius-sm) 0 0; }
+.seg[data-t="1"] { --c: var(--tier-1); --c-bg: var(--tier-1-bg); }
+.seg[data-t="2"] { --c: var(--tier-2); --c-bg: var(--tier-2-bg); }
+.seg[data-t="3"] { --c: var(--tier-3); --c-bg: var(--tier-3-bg); }
+.seg i { position: absolute; inset: 0; background: var(--c); transform-origin: left; transform: scaleX(var(--f, 0)); transition: transform var(--dur-state) var(--ease-out); }
+.seg + .seg { margin-left: 0; }
+.ruler { position: relative; height: 34px; border-top: 1px solid var(--ruler); }
+.tick { position: absolute; top: 0; width: 1px; background: var(--ruler); height: 6px; }
+.tick.lbl { height: 10px; }
+.tick.bd { height: 18px; width: 2px; margin-left: -1px; background: var(--c); }
+.tick.bd[data-t="2"] { --c: var(--tier-2); } .tick.bd[data-t="3"] { --c: var(--tier-3); }
+.tick.bd[data-t="1"] { --c: var(--tier-1); }
+.tl { position: absolute; top: 18px; transform: translateX(-50%); font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: var(--text-xs); color: var(--text-secondary); line-height: 1.2; white-space: nowrap; }
+.tl.end { transform: translateX(-100%); }
+.tl.start { transform: none; }
+.tl.bdl { top: 22px; }
+.unit { font-size: var(--text-xs); color: var(--text-secondary); text-align: right; margin: 2px 0 0; }
+.tnames { position: relative; height: 40px; margin-top: var(--space-1); font-size: var(--text-xs); line-height: 1.3; color: var(--text-secondary); }
+.tn { position: absolute; top: 0; padding-left: 6px; border-left: 2px solid var(--c); white-space: nowrap; }
+.tn[data-t="1"] { --c: var(--tier-1); } .tn[data-t="2"] { --c: var(--tier-2); } .tn[data-t="3"] { --c: var(--tier-3); }
+.tn b { display: block; font-weight: 600; font-size: var(--text-sm); color: var(--text-secondary); }
+.tn.cur b { color: var(--text); }
+.tn.cur { color: var(--text); }
+
+/* 구간 상태 */
+.status { margin-top: var(--space-4); padding: var(--space-3) var(--space-4); border-left: 4px solid var(--c, var(--border-field)); background: var(--surface); transition: border-color var(--dur-state) var(--ease-out); }
+.status[data-t="1"] { --c: var(--tier-1); } .status[data-t="2"] { --c: var(--tier-2); } .status[data-t="3"] { --c: var(--tier-3); }
+.status .main { font-weight: 700; font-size: var(--text-lg); line-height: 1.35; margin: 0; }
+.status .sub { margin: var(--space-1) 0 0; font-size: var(--text-sm); color: var(--text-secondary); }
+.notice { margin-top: var(--space-3); display: flex; gap: var(--space-3); padding: var(--space-3) var(--space-4); background: var(--info-bg); color: var(--info-text); font-size: var(--text-sm); border-radius: var(--radius-sm); }
+.notice[hidden] { display: none; }
+.notice .ic { flex: none; width: 20px; height: 20px; border: 1.5px solid var(--info-solid); border-radius: 50%; font-weight: 700; font-size: 13px; line-height: 17px; text-align: center; color: var(--info-solid); }
+.notice p { margin: 0; }
+.tierchg { margin: var(--space-2) 0 0; font-size: var(--text-sm); font-weight: 600; }
+.tierchg[hidden] { display: none; }
+
+/* 입력 */
+.in { border-top: 1px solid var(--border-subtle); padding-top: var(--space-4); }
+fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+legend { padding: 0; font-weight: 600; font-size: var(--text-sm); color: var(--text-secondary); margin-bottom: var(--space-2); }
+.mgrid { display: grid; grid-template-columns: repeat(6, 1fr); gap: var(--space-2); }
+.mgrid label { position: relative; display: block; }
+.mgrid input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.mgrid span { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: var(--target-min); border: 1px solid var(--border-field); border-radius: var(--radius-md); font-size: var(--text-sm); line-height: 1.15; transition: background-color var(--dur-micro) var(--ease-in-out), color var(--dur-micro) var(--ease-in-out); }
+.mgrid span small { font-size: var(--text-xs); color: var(--text-secondary); }
+.mgrid input:checked + span { background: var(--accent-solid); color: var(--accent-on-solid); border-color: var(--accent-solid); font-weight: 700; }
+.mgrid input:checked + span small { color: var(--accent-on-solid); }
+.mgrid input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 2px; }
+@media (hover: hover) { .mgrid input:not(:checked):hover + span { background: var(--surface-hover); } }
+.seasonnote { margin: var(--space-2) 0 0; font-size: var(--text-sm); color: var(--text-secondary); }
+.seasonnote[hidden] { display: none; }
+.sl { margin-top: var(--space-4); }
+.sl .row { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); }
+.sl label { font-size: var(--text-base); font-weight: 600; }
+.sl output { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: var(--text-lg); color: var(--text); white-space: nowrap; }
+.sl .hint { margin: 0; font-size: var(--text-xs); color: var(--text-secondary); min-height: 1.2em; }
+input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: var(--target-min); margin: 0; background: transparent; cursor: pointer; }
+@media (pointer: coarse) { input[type=range] { height: 48px; } }
+input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--text) var(--pp, 0%), var(--border-field) var(--pp, 0%)); }
+input[type=range]::-moz-range-track { height: 4px; border-radius: 2px; background: var(--border-field); }
+input[type=range]::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--text); }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 30px; margin-top: -13px; background: var(--text); border: 2px solid var(--background); border-radius: var(--radius-sm); box-shadow: 0 0 0 1px var(--border-field); }
+input[type=range]::-moz-range-thumb { width: 12px; height: 26px; background: var(--text); border: 2px solid var(--background); border-radius: var(--radius-sm); box-shadow: 0 0 0 1px var(--border-field); }
+input[type=range]:focus-visible { outline: none; }
+input[type=range]:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--focus); outline-offset: 3px; }
+input[type=range]:focus-visible::-moz-range-thumb { outline: 2px solid var(--focus); outline-offset: 3px; }
+.fixednote { margin: var(--space-4) 0 0; font-size: var(--text-sm); color: var(--text-secondary); }
+.reset { margin-top: var(--space-4); min-height: var(--target-min); padding: 0 var(--space-4); border: 1px solid var(--border-field); background: transparent; color: var(--text); border-radius: var(--radius-md); cursor: pointer; transition: background-color var(--dur-micro) var(--ease-in-out); }
+@media (hover: hover) { .reset:hover { background: var(--surface-hover); } }
+
+/* 기기별 기여 */
+.bars { border-top: 1px solid var(--border-subtle); padding-top: var(--space-4); }
+.bhead { position: relative; height: 34px; border-bottom: 1px solid var(--ruler); margin-bottom: var(--space-1); }
+.bhead .tl { top: 0; }
+.bhead .tick { top: auto; bottom: 0; }
+.brow { padding: var(--space-2) 0; display: grid; grid-template-columns: 1fr auto; row-gap: 4px; align-items: baseline; }
+.brow .nm { font-size: var(--text-sm); }
+.brow .nm i { font-style: normal; color: var(--text-secondary); font-size: var(--text-xs); margin-left: var(--space-2); }
+.brow .val { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: var(--text-base); text-align: right; color: var(--text); }
+.brow .val small { color: var(--text-secondary); font-size: var(--text-xs); margin-left: 2px; font-family: var(--font-sans); }
+.btrack { grid-column: 1 / -1; position: relative; height: 12px; border-left: 1px solid var(--ruler); }
+.btrack i { position: absolute; left: 0; top: 2px; bottom: 2px; width: 100%; background: var(--elec-fill); transform-origin: left; transform: scaleX(var(--f, 0)); transition: transform var(--dur-state) var(--ease-out); border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
+.brow.fixed .btrack i { background: var(--elec-fill); }
+.bsub { font-size: var(--text-xs); color: var(--text-secondary); margin: var(--space-3) 0 0; }
+.total { display: flex; justify-content: space-between; align-items: baseline; border-top: 1px dotted var(--border); margin-top: var(--space-2); padding-top: var(--space-2); font-weight: 600; }
+.total .num { font-size: var(--text-lg); color: var(--elec-fill); }
+.zero { margin: var(--space-3) 0 0; font-size: var(--text-sm); color: var(--text-secondary); }
+.zero[hidden] { display: none; }
+ul.blist { list-style: none; margin: 0; padding: 0; }
+
+/* 계산 근거 */
+.basis { border-top: 1px solid var(--border-subtle); padding-top: var(--space-4); font-size: var(--text-sm); color: var(--text-secondary); }
+.basis details summary { cursor: pointer; font-weight: 600; color: var(--text); min-height: var(--target-min); display: flex; align-items: center; }
+.basis table { width: 100%; border-collapse: collapse; margin-top: var(--space-2); }
+.basis td { padding: var(--space-1) 0; border-bottom: 1px dotted var(--border); vertical-align: top; }
+.basis td:last-child { text-align: right; font-family: var(--font-num); font-variant-numeric: tabular-nums; color: var(--text); white-space: nowrap; padding-left: var(--space-3); }
+.basis .std { margin: var(--space-3) 0 0; }
+
+/* 390 하단 요약 띠 */
+.mini { position: sticky; bottom: 0; z-index: 5; display: none; justify-content: space-between; align-items: baseline; gap: var(--space-3); padding: var(--space-2) var(--gutter); background: var(--surface-raised); border-top: 2px solid var(--c, var(--border-field)); transition: border-color var(--dur-state) var(--ease-out); }
+.mini[data-t="1"] { --c: var(--tier-1); } .mini[data-t="2"] { --c: var(--tier-2); } .mini[data-t="3"] { --c: var(--tier-3); }
+.mini .num { font-size: var(--text-xl); color: var(--elec-fill); }
+.mini .tt { font-size: var(--text-sm); font-weight: 600; }
+.mini.show { display: flex; }
+@media (min-width: 60em) { .mini.show { display: none; } }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.footer { padding-bottom: var(--section-pad); }
+</style>
+</head>
+<body>
+<div class="tool" id="tool">
+  <b>견본 도구</b>
+  <span class="grp" role="group" aria-label="문구 버전"><button type="button" data-v="b2c" aria-pressed="true">B2C 문구</button><button type="button" data-v="b2b" aria-pressed="false">B2B 문구</button></span>
+  <span class="grp" role="group" aria-label="상태 예시"><button type="button" data-s="aug-pre">8월 구간 직전</button><button type="button" data-s="aug-in">8월 2구간</button><button type="button" data-s="jan-ac">1월 에어컨 26℃</button><button type="button" data-s="jan-ac18">1월 에어컨 18℃</button><button type="button" data-s="zero">모두 0</button><button type="button" data-s="max">최대값</button><button type="button" data-s="oct-3">10월 3구간(경계 200/400)</button></span>
+</div>
+
+<section class="dash" data-surface="gauge" id="dash" aria-labelledby="dh">
+ <div class="wrap">
+  <div class="cols">
+   <div class="col-l">
+    <header class="head"><h2 id="dh"></h2><p class="lead" id="dlead"></p></header>
+    <div class="in" id="in">
+     <fieldset>
+      <legend id="lgMonth"></legend>
+      <div class="mgrid" id="mgrid"></div>
+      <p class="seasonnote" id="seasonnote" hidden></p>
+     </fieldset>
+     <div id="sliders"></div>
+     <p class="fixednote" id="fixednote"></p>
+     <button type="button" class="reset" id="reset"></button>
+    </div>
+   </div>
+   <div class="col-r">
+    <div class="out" id="out">
+     <div class="nums">
+      <div><div class="k"><span id="kUse"></span><span class="badge" id="bd1">이론 계산값</span></div><div class="v"><span id="vKwh">0</span><small>kWh</small></div></div>
+      <div><div class="k"><span id="kWon"></span><span class="badge" id="bd2">이론 계산값</span></div><div class="v"><span id="vWon">0</span><small>원</small></div></div>
+     </div>
+     <p class="echo" id="echo"></p>
+
+     <figure class="tier" id="tierfig" role="img" style="margin-inline:0">
+      <h3 id="tierh"></h3>
+      <div class="tier-stage">
+       <div class="rail" id="rail"><div class="needle"></div><div class="nlabel" id="nlabel"></div></div>
+       <div class="plot" id="plot"></div>
+       <div class="ruler" id="ruler"></div>
+       <p class="unit" id="tunit"></p>
+       <div class="tnames" id="tnames"></div>
+      </div>
+     </figure>
+     <div class="status" id="status" data-t="1"><p class="main" id="stMain"></p><p class="sub" id="stSub"></p></div>
+     <p class="tierchg" id="tierchg" hidden></p>
+     <div class="notice" id="notice" hidden><span class="ic" aria-hidden="true">i</span><p id="noticeTxt"></p></div>
+    </div>
+
+    <div class="bars" id="bars">
+     <h3 id="barsh"></h3>
+     <div class="bhead" id="bhead"></div>
+     <ul class="blist" id="blist"></ul>
+     <div class="total"><span id="totLbl"></span><span class="num" id="totVal"></span></div>
+     <p class="zero" id="zero" hidden></p>
+     <p class="bsub" id="bsub"></p>
+    </div>
+
+    <div class="basis" id="basis">
+     <details><summary id="basisSum"></summary><table id="basisTbl"></table></details>
+     <p class="std" id="std1"></p>
+    </div>
+   </div>
+  </div>
+ </div>
+ <div class="mini" id="mini" data-t="1" aria-hidden="true"><span class="num" id="miniKwh"></span><span class="num" id="miniWon" style="font-size:var(--text-lg)"></span><span class="tt" id="miniTier"></span></div>
+</section>
+<div class="sr" role="status" aria-live="polite" aria-atomic="true" id="live"></div>
+
+<script type="module">
+import { cost, elecTiers } from '../../src/tariff.js';
+import { simulateMonth } from '../../src/twin.js';
+import { outdoorTemp, DAYS_IN_MONTH } from '../../src/weather.js';
+const params = await (await fetch('../../data/params.json')).json();
+
+/* ===== 계산: 기존 엔진 조립 (별도 근사식 없음) ===== */
+const HH = 'couple2';              // 입주민 데모 기본 세대(web/resident.js)와 같은 세대
+const AXIS = 600;                   // kWh 선형 축 0..600 고정
+const won = (n) => Math.round(n).toLocaleString('ko-KR');
+const f1 = (n) => n.toLocaleString('ko-KR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const DRYER = params.devices.presets.find((x) => x.label === '의류건조기');
+const HEATER = params.devices.presets.find((x) => x.label === '전기히터');
+
+function calc(i) {
+  const hh = params.households[HH], m = i.month - 1, days = DAYS_IN_MONTH[m], a = params.appliance, t = params.twinAssume;
+  const temps = Array.from({ length: 24 }, (_, h) => outdoorTemp(params, m, h));      // 평년 월평균 + 일교차, 일변동 0
+  const mean = params.weather.monthlyMeanTempC[m];
+  const hot = [...temps.keys()].sort((x, y) => temps[y] - temps[x]).slice(0, i.acHours); // 에어컨: 가장 더운 시각부터
+  const heatingDay = temps.reduce((s, x) => s + x, 0) / 24 < hh.heatBelowDailyMeanC;
+  const actions = Array.from({ length: days }, (_, d) => {
+    const weekend = d % 7 >= 5;
+    const away = (weekend ? hh.weekendAwayProb : hh.weekdayAwayProb) >= 0.5 ? (weekend ? hh.weekendAway : hh.weekdayAway) : [];
+    return {
+      hours: temps.map((T, h) => {
+        const occ = !away.some(([s, e]) => h >= s && h < e), awake = h >= hh.wake && h < hh.sleep;
+        const cool = hot.includes(h) ? i.acSetC : null;
+        return { occ, cool, heat: cool === null && occ && heatingDay ? (awake ? hh.heatSetC : hh.heatSetC - hh.nightSetbackC) : null,
+          light: occ && awake && (h < 7 || h >= 18), vent: occ && awake && (h === hh.wake || h === 19) };
+      }),
+      washer: hh.washerPerWeek / 7, dish: i.dishPerWeek / 7, cook: 0,
+    };
+  });
+  const sim = simulateMonth(hh, actions, actions.map(() => temps), params, { Tin: 20 });
+  let base = 0, cool = 0; for (const d of sim.days) { base += d.elec.base; cool += d.elec.seasonal; }
+  const fixed = t.baseKw * 24 * days, dish = (i.dishPerWeek / 7) * days * a.dishKwh;
+  const dryerRuns = (i.dryerPerWeek / 7) * days, dryerH = DRYER.autoOffMin / 60;
+  const bars = { ac: cool, dryer: dryerRuns * DRYER.kw * dryerH, heater: HEATER.kw * i.heaterHours * days, dish, life: base - fixed - dish, fixed };
+  const kwh = Object.values(bars).reduce((s, x) => s + x, 0);
+  const tiers = elecTiers(params.tariff, m);
+  return { kwh, won: cost('elec', kwh, params.tariff, m), bars, tiers, days, mean, dryerRuns, dryerH, hh, heatingMonth: mean < hh.heatBelowDailyMeanC };
+}
+function tierOf(kwh, tiers) { for (let n = 0; n < tiers.length; n++) if (tiers[n].upToKwh === null || kwh <= tiers[n].upToKwh) return n; return tiers.length - 1; }
+
+/* ===== 문구 (JOURNEY.md 계기판 구획과 동일) ===== */
+const C = {
+ b2c: {
+  h2: '우리 집 요금 계산해 보기', lead: '달과 쓰는 기기를 골라 보세요. 이번 달 사용량과 요금이 바로 계산돼요.',
+  month: '몇 월인가요', summerTag: '하계', summerNote: '7·8월은 구간 경계가 300·450 kWh예요. 다른 달은 200·400 kWh예요.',
+  sl: { acH: ['에어컨 켜는 시간', (v) => `하루 ${v}시간`], acT: ['에어컨 설정 온도', (v) => `${v}℃`], dry: ['의류건조기 돌리는 횟수', (v) => `주 ${v}회`], htr: ['전기히터 켜는 시간', (v) => `하루 ${v}시간`], dish: ['식기세척기 돌리는 횟수', (v) => `주 ${v}회`] },
+  hintAcH: '하루 중 가장 더운 시각부터 켠 것으로 계산해요.', hintAcT0: '켜는 시간이 0이면 설정 온도는 계산에 쓰이지 않아요.',
+  fixed: (hh) => `냉장고·대기전력은 늘 켜져 있어서 바꿀 수 없어요. 세탁기·조명 등 기본 생활은 ${hh.label} 기준으로 고정이에요.`,
+  reset: '처음 값으로',
+  kUse: '이번 달 사용량', kWon: '이번 달 전기요금', badge: '이론 계산값',
+  echo: (s) => `입력한 조건: ${s}`, theory: '입력한 조건으로 계산한 값이에요. 우리 집 계량기 값이 아니에요.',
+  tierh: '누진 구간에서 지금 어디쯤인가요', tunit: 'kWh (한 달)',
+  stNow: (n, rate) => `지금 ${n}구간이에요`, stRate: (rate) => `1 kWh를 더 쓰면 ${f1(rate)}원이 더해져요.`,
+  stNext: (n, left, b0, b1, rate) => `${n}구간까지 ${f1(left)} kWh 남았어요. 넘으면 기본요금이 ${won(b0)}원에서 ${won(b1)}원으로 오르고, 1 kWh당 ${f1(rate)}원이 돼요.`,
+  stTop: '가장 높은 구간이에요.', tierChg: (a, b) => `구간이 바뀌었어요: ${a}구간에서 ${b}구간`,
+  over: `막대는 ${AXIS} kWh에서 멈췄어요. 숫자는 실제 계산값이에요.`,
+  zero: (kwh, w) => `더한 기기가 없어요. 냉장고·대기전력과 기본 생활만으로 ${f1(kwh)} kWh, ${won(w)}원이에요.`,
+  acColdZero: (m, t) => `${m}월은 평균 기온이 ${t}℃라서 에어컨을 켜도 냉방할 열이 거의 없어요. 에어컨은 0 kWh로 계산돼요.`,
+  acColdSome: (m, t, s, n) => `${m}월은 평균 기온이 ${t}℃라서 난방하는 달이에요. 설정 온도 ${s}℃가 실내보다 낮아 에어컨이 ${f1(n)} kWh로 계산됐어요. 겨울에는 보통 냉방하지 않아요.`,
+  barsh: '기기별로 몇 kWh를 썼나요', barsub: '모든 막대는 같은 눈금이에요(0에서 시작). 길이는 kWh에 비례해요.', tot: '합계',
+  names: { ac: '에어컨', dryer: '의류건조기', heater: '전기히터', dish: '식기세척기', life: '조명·세탁기 등 기본 생활', fixed: '냉장고·대기전력' }, fx: '고정',
+  basisSum: '이 숫자는 어떻게 계산했나요?',
+  live: (m, k, w, n) => `${m}월, ${f1(k)} kWh, ${won(w)}원, ${n}구간`,
+  tName: (n) => `${n}구간`, tRange: (lo, hi) => hi === null ? `${lo} kWh 초과` : `${lo}–${hi} kWh`,
+  aria: (k, n) => `누진 구간 막대. 현재 ${f1(k)} kWh, ${n}구간`, basisRow: { hh: '기준 세대', ac: '에어컨', dryer: '의류건조기', heater: '전기히터', dish: '식기세척기', life: '조명·세탁기 등', fixed: '냉장고·대기전력', fee: '요금' },
+ },
+ b2b: {
+  h2: '귀사 입주민이 보게 될 화면', lead: '입주민은 이 화면에서 달과 사용 조건을 바꿔 봅니다. 값을 바꾸면 사용량과 요금, 누진 구간이 바로 다시 계산됩니다.',
+  month: '입주민이 고르는 달', summerTag: '하계', summerNote: '7·8월은 구간 경계가 300·450 kWh입니다. 다른 달은 200·400 kWh입니다.',
+  sl: { acH: ['에어컨 켜는 시간', (v) => `하루 ${v}시간`], acT: ['에어컨 설정 온도', (v) => `${v}℃`], dry: ['의류건조기 돌리는 횟수', (v) => `주 ${v}회`], htr: ['전기히터 켜는 시간', (v) => `하루 ${v}시간`], dish: ['식기세척기 돌리는 횟수', (v) => `주 ${v}회`] },
+  hintAcH: '하루 중 가장 더운 시각부터 켠 것으로 계산합니다.', hintAcT0: '켜는 시간이 0이면 설정 온도는 계산에 쓰이지 않습니다.',
+  fixed: (hh) => `냉장고·대기전력은 상시 부하라 고정입니다. 세탁기·조명 등 기본 생활은 ${hh.label} 기준 고정값입니다.`,
+  reset: '처음 값으로',
+  kUse: '월 사용량', kWon: '월 전기요금', badge: '이론 계산값',
+  echo: (s) => `입력 조건: ${s}`, theory: '입력한 조건으로 계산한 값입니다. 계량기로 잰 값이 아닙니다.',
+  tierh: '누진 구간 위의 현재 위치', tunit: 'kWh (한 달)',
+  stNow: (n) => `현재 ${n}구간입니다`, stRate: (rate) => `1 kWh를 더 쓰면 ${f1(rate)}원이 더해집니다.`,
+  stNext: (n, left, b0, b1, rate) => `${n}구간까지 ${f1(left)} kWh 남았습니다. 넘으면 기본요금이 ${won(b0)}원에서 ${won(b1)}원으로 오르고, 1 kWh당 ${f1(rate)}원이 됩니다.`,
+  stTop: '가장 높은 구간입니다.', tierChg: (a, b) => `구간이 바뀌었습니다: ${a}구간에서 ${b}구간`,
+  over: `막대는 ${AXIS} kWh에서 멈춥니다. 숫자는 실제 계산값입니다.`,
+  zero: (kwh, w) => `더한 기기가 없습니다. 냉장고·대기전력과 기본 생활만으로 ${f1(kwh)} kWh, ${won(w)}원입니다.`,
+  acColdZero: (m, t) => `${m}월은 평균 기온이 ${t}℃라서 에어컨을 켜도 냉방할 열이 거의 없습니다. 에어컨은 0 kWh로 계산됩니다.`,
+  acColdSome: (m, t, s, n) => `${m}월은 평균 기온이 ${t}℃라서 난방하는 달입니다. 설정 온도 ${s}℃가 실내보다 낮아 에어컨이 ${f1(n)} kWh로 계산되었습니다. 겨울에는 보통 냉방하지 않습니다.`,
+  barsh: '기기별 사용량', barsub: '모든 막대는 같은 눈금입니다(0에서 시작). 길이는 kWh에 비례합니다.', tot: '합계',
+  names: { ac: '에어컨', dryer: '의류건조기', heater: '전기히터', dish: '식기세척기', life: '조명·세탁기 등 기본 생활', fixed: '냉장고·대기전력' }, fx: '고정',
+  basisSum: '계산 근거 보기',
+  live: (m, k, w, n) => `${m}월, ${f1(k)} kWh, ${won(w)}원, ${n}구간`,
+  tName: (n) => `${n}구간`, tRange: (lo, hi) => hi === null ? `${lo} kWh 초과` : `${lo}–${hi} kWh`,
+  aria: (k, n) => `누진 구간 막대. 현재 ${f1(k)} kWh, ${n}구간`, basisRow: { hh: '기준 세대', ac: '에어컨', dryer: '의류건조기', heater: '전기히터', dish: '식기세척기', life: '조명·세탁기 등', fixed: '냉장고·대기전력', fee: '요금' },
+ },
+};
+const STD = '한전 주택용 저압 누진제 기준(2023-05-16 시행), 기후환경·연료비조정요금·부가세·전력기금 제외';
+
+/* ===== 상태·DOM ===== */
+const DEF = { month: 8, acHours: 6, acSetC: 26, dryerPerWeek: 2, heaterHours: 0, dishPerWeek: 3 };
+const state = { ...DEF }; let V = 'b2c', lastTier = null, first = true;
+const $ = (id) => document.getElementById(id);
+const SL = [ ['acHours', 'acH', 0, 12, 1], ['acSetC', 'acT', 18, 28, 1], ['dryerPerWeek', 'dry', 0, 14, 1], ['heaterHours', 'htr', 0, 12, 1], ['dishPerWeek', 'dish', 0, 14, 1] ];
+$('mgrid').innerHTML = Array.from({ length: 12 }, (_, k) => `<label><input type="radio" name="month" value="${k + 1}"><span>${k + 1}월${[7, 8].includes(k + 1) ? '<small data-summer></small>' : ''}</span></label>`).join('');
+$('sliders').innerHTML = SL.map(([key, id, lo, hi, st]) => `<div class="sl"><div class="row"><label for="s-${key}" id="l-${key}"></label><output for="s-${key}" id="o-${key}"></output></div><input type="range" id="s-${key}" data-k="${key}" min="${lo}" max="${hi}" step="${st}" aria-describedby="h-${key}"><p class="hint" id="h-${key}"></p></div>`).join('');
+document.querySelectorAll('input[name=month]').forEach((r) => r.addEventListener('change', () => { state.month = +r.value; render(); }));
+document.querySelectorAll('input[type=range]').forEach((r) => r.addEventListener('input', () => { state[r.dataset.k] = +r.value; render(); }));
+$('reset').addEventListener('click', () => { Object.assign(state, DEF); render(); });
+
+const tickHTML = (b, withBd) => {
+  const bds = b.map((x) => x.upToKwh).filter((x) => x !== null); let h = '';
+  for (let k = 0; k <= AXIS; k += 50) {
+    const left = (k / AXIS) * 100, isBd = withBd && bds.includes(k), t = isBd ? b.findIndex((x) => x.upToKwh === k) + 2 : 0;
+    h += `<span class="tick${k % 100 === 0 ? ' lbl' : ''}${isBd ? ' bd' : ''}" ${isBd ? `data-t="${t}"` : ''} style="left:${left}%"></span>`;
+    const show = isBd || (k % 100 === 0 && !(withBd && bds.some((x) => x !== k && Math.abs(x - k) <= 50)));
+    if (show) h += `<span class="tl${k === 0 ? ' start' : k === AXIS ? ' end' : ''}${isBd ? ' bdl' : ''}" style="left:${left}%">${k}</span>`;
+  }
+  return h;
+};
+
+function render() {
+  const c = C[V], r = calc(state), nT = tierOf(r.kwh, r.tiers), t = r.tiers;
+  const rate = t[nT].wonPerKwh, over = r.kwh > AXIS;
+  // 정적 문구
+  $('dh').textContent = c.h2; $('dlead').textContent = c.lead; $('lgMonth').textContent = c.month;
+  document.querySelectorAll('[data-summer]').forEach((e) => (e.textContent = c.summerTag));
+  $('seasonnote').textContent = c.summerNote; $('seasonnote').hidden = !r.tiers.some((x) => x.upToKwh === 300);
+  document.querySelectorAll('input[name=month]').forEach((x) => (x.checked = +x.value === state.month));
+  for (const [key, id] of SL) {
+    const el = $('s-' + key); el.value = state[key]; el.style.setProperty('--pp', ((state[key] - el.min) / (el.max - el.min)) * 100 + '%');
+    $('l-' + key).textContent = c.sl[id][0]; const txt = c.sl[id][1](state[key]);
+    $('o-' + key).textContent = txt; el.setAttribute('aria-valuetext', txt);
+    $('h-' + key).textContent = key === 'acHours' ? c.hintAcH : key === 'acSetC' && state.acHours === 0 ? c.hintAcT0 : '';
+  }
+  $('fixednote').textContent = c.fixed(r.hh); $('reset').textContent = c.reset;
+  $('kUse').textContent = c.kUse; $('kWon').textContent = c.kWon; $('bd1').textContent = c.badge; $('bd2').textContent = c.badge;
+  $('vKwh').textContent = f1(r.kwh); $('vWon').textContent = won(r.won);
+  const parts = [`${state.month}월`, `${c.sl.acH[0].replace(' 켜는 시간', '')} ${c.sl.acH[1](state.acHours)} ${c.sl.acT[1](state.acSetC)}`, `${c.sl.dry[0].replace(' 돌리는 횟수', '')} ${c.sl.dry[1](state.dryerPerWeek)}`, `${c.sl.htr[0].replace(' 켜는 시간', '')} ${c.sl.htr[1](state.heaterHours)}`, `${c.sl.dish[0].replace(' 돌리는 횟수', '')} ${c.sl.dish[1](state.dishPerWeek)}`];
+  $('echo').innerHTML = `<b>${c.echo(parts.join(' · '))}</b><br>${c.theory}`;
+  // 구간 바
+  $('tierh').textContent = c.tierh; $('tunit').textContent = c.tunit;
+  $('tierfig').setAttribute('aria-label', c.aria(r.kwh, nT + 1) + `. ` + t.map((x, n) => `${c.tName(n + 1)} ${c.tRange(n ? t[n - 1].upToKwh : 0, x.upToKwh)}`).join(', '));
+  let seg = '', names = '';
+  t.forEach((x, n) => {
+    const lo = n ? t[n - 1].upToKwh : 0, hi = x.upToKwh ?? AXIS, fr = Math.max(0, Math.min(1, (r.kwh - lo) / (hi - lo)));
+    seg += `<div class="seg" data-t="${n + 1}" style="left:${(lo / AXIS) * 100}%;width:${((hi - lo) / AXIS) * 100}%"><i style="--f:${fr}"></i></div>`;
+    names += `<div class="tn${n === nT ? ' cur' : ''}" data-t="${n + 1}" style="left:${(lo / AXIS) * 100}%"><b>${c.tName(n + 1)}</b>${c.tRange(lo, x.upToKwh)}</div>`;
+  });
+  $('plot').innerHTML = seg; $('tnames').innerHTML = names; $('ruler').innerHTML = tickHTML(t, true);
+  const p = Math.min(100, (r.kwh / AXIS) * 100); $('rail').style.setProperty('--p', p);
+  const nl = $('nlabel'); nl.className = 'nlabel' + (p > 82 ? ' r' : p < 12 ? ' l' : '');
+  nl.innerHTML = `<span class="num">${f1(r.kwh)}</span> kWh · ${c.tName(nT + 1)}${over ? ' ▸' : ''}`;
+  // 상태
+  const st = $('status'); st.dataset.t = nT + 1;
+  $('stMain').textContent = `${c.stNow(nT + 1)}. ${c.stRate(rate)}`.replace('요.', '요.');
+  const nx = t[nT + 1];
+  $('stSub').textContent = nx ? c.stNext(nT + 2, t[nT].upToKwh - r.kwh, t[nT].basicWon, nx.basicWon, nx.wonPerKwh) : c.stTop;
+  if (over) $('stSub').textContent += ' ' + c.over;
+  // 구간 전환 안내
+  const chg = $('tierchg');
+  if (lastTier !== null && lastTier !== nT) { chg.hidden = false; chg.textContent = c.tierChg(lastTier + 1, nT + 1); chg.style.color = `var(--tier-${nT + 1})`; chg.dataset.t = nT + 1; $('live').textContent = chg.textContent; }
+  lastTier = nT;
+  // 기기별
+  $('barsh').textContent = c.barsh; $('bsub').textContent = c.barsub; $('totLbl').textContent = c.tot; $('totVal').textContent = f1(r.kwh) + ' kWh';
+  $('bhead').innerHTML = tickHTML(t, false);
+  const rows = [['ac', 0], ['dryer', 0], ['heater', 0], ['dish', 0], ['life', 1], ['fixed', 1]];
+  $('blist').innerHTML = rows.map(([k, fx]) => `<li class="brow${fx ? ' fixed' : ''}"><span class="nm">${c.names[k]}${fx ? `<i>${c.fx}</i>` : ''}</span><span class="val">${f1(r.bars[k])}<small>kWh</small></span><div class="btrack" aria-hidden="true"><i style="--f:${Math.min(1, r.bars[k] / AXIS)}"></i></div></li>`).join('');
+  const allZero = state.acHours === 0 && state.dryerPerWeek === 0 && state.heaterHours === 0 && state.dishPerWeek === 0;
+  $('zero').hidden = !allZero; $('zero').textContent = allZero ? c.zero(r.kwh, r.won) : '';
+  // 1월 에어컨 안내
+  const nt = $('notice'); const show = r.heatingMonth && state.acHours > 0;
+  nt.hidden = !show; if (show) $('noticeTxt').textContent = r.bars.ac < 1 ? c.acColdZero(state.month, f1(r.mean)) : c.acColdSome(state.month, f1(r.mean), state.acSetC, r.bars.ac);
+  // 계산 근거
+  $('basisSum').textContent = c.basisSum; const R = c.basisRow;
+  let acc = 0, fee = '';
+  t.forEach((x, n) => { const lo = n ? t[n - 1].upToKwh : 0, hi = x.upToKwh ?? Infinity, part = Math.max(0, Math.min(r.kwh, hi) - lo); if (part > 0) { acc += part * x.wonPerKwh; fee += `<tr><td>${c.tName(n + 1)} ${f1(part)} kWh × ${f1(x.wonPerKwh)}원</td><td>${won(part * x.wonPerKwh)}원</td></tr>`; } });
+  const basic = t[nT].basicWon;
+  const tbl = [
+   [`${R.hh}: ${r.hh.label} ${params.unit.design.areaM2}㎡, ${state.month}월 평년 기온 평균 ${f1(r.mean)}℃, ${r.days}일`, ''],
+   [`${R.ac}: 열 모델(냉방 성능계수 ${params.unit.design.acCop}, 냉방 용량 ${params.unit.design.acMaxKw} kW)`, f1(r.bars.ac) + ' kWh'],
+   [`${R.dryer}: ${f1(DRYER.kw)} kW × ${r.dryerH}시간 × ${f1(r.dryerRuns)}회`, f1(r.bars.dryer) + ' kWh'],
+   [`${R.heater}: ${f1(HEATER.kw)} kW × ${state.heaterHours}시간 × ${r.days}일`, f1(r.bars.heater) + ' kWh'],
+   [`${R.dish}: ${params.appliance.dishKwh} kWh × ${f1((state.dishPerWeek / 7) * r.days)}회`, f1(r.bars.dish) + ' kWh'],
+   [`${R.life}: ${r.hh.label} 기준`, f1(r.bars.life) + ' kWh'],
+   [`${R.fixed}: ${params.twinAssume.baseKw} kW × 24시간 × ${r.days}일`, f1(r.bars.fixed) + ' kWh'],
+   [`<b>${c.tot}</b>`, `<b>${f1(r.kwh)} kWh</b>`],
+  ].map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('') + fee + `<tr><td>기본요금(${c.tName(nT + 1)})</td><td>${won(basic)}원</td></tr><tr><td><b>${R.fee}</b></td><td><b>${won(acc + basic)}원</b></td></tr>`;
+  $('basisTbl').innerHTML = tbl; $('std1').textContent = STD;
+  // 하단 띠
+  $('miniKwh').textContent = f1(r.kwh) + ' kWh'; $('miniWon').textContent = won(r.won) + '원'; $('miniTier').textContent = c.tName(nT + 1); $('mini').dataset.t = nT + 1;
+  // 요금 일치 확인(자체 점검)
+  if (Math.abs(acc + basic - r.won) > 0.01) console.error('요금 분해가 tariff.cost와 다름', acc + basic, r.won);
+  clearTimeout(render.t); render.t = setTimeout(() => { if (!(lastTier !== null && $('tierchg').hidden === false && $('live').textContent === $('tierchg').textContent)) $('live').textContent = c.live(state.month, r.kwh, r.won, nT + 1); }, 700);
+  window.__last = r;
+}
+const STATES = {
+  'aug-pre': { month: 8, acHours: 6, acSetC: 24, dryerPerWeek: 2, heaterHours: 0, dishPerWeek: 3 },
+  'aug-in': { month: 8, acHours: 6, acSetC: 22, dryerPerWeek: 2, heaterHours: 0, dishPerWeek: 3 },
+  'jan-ac': { month: 1, acHours: 6, acSetC: 26, dryerPerWeek: 2, heaterHours: 0, dishPerWeek: 3 },
+  'jan-ac18': { month: 1, acHours: 6, acSetC: 18, dryerPerWeek: 2, heaterHours: 0, dishPerWeek: 3 },
+  zero: { month: 8, acHours: 0, acSetC: 26, dryerPerWeek: 0, heaterHours: 0, dishPerWeek: 0 },
+  max: { month: 8, acHours: 12, acSetC: 18, dryerPerWeek: 14, heaterHours: 12, dishPerWeek: 14 },
+  'oct-3': { month: 10, acHours: 0, acSetC: 26, dryerPerWeek: 6, heaterHours: 8, dishPerWeek: 7 },
+};
+function setState(s, reset) { Object.assign(state, STATES[s]); if (reset) lastTier = null; render(); document.querySelectorAll('#tool [data-s]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.s === s)); }
+function setV(v) { V = v; document.querySelectorAll('#tool [data-v]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === v)); render(); }
+document.querySelectorAll('#tool [data-s]').forEach((b) => b.addEventListener('click', () => setState(b.dataset.s, false)));
+document.querySelectorAll('#tool [data-v]').forEach((b) => b.addEventListener('click', () => setV(b.dataset.v)));
+const q = new URLSearchParams(location.search);
+if (q.get('v')) V = q.get('v');
+if (q.get('s') && STATES[q.get('s')]) { Object.assign(state, STATES[q.get('s')]); }
+document.querySelectorAll('#tool [data-v]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === V));
+render();
+// 390 하단 요약 띠: 큰 숫자가 화면 밖일 때만
+new IntersectionObserver(([e]) => $('mini').classList.toggle('show', !e.isIntersecting && e.boundingClientRect.top < 0), { threshold: 0 }).observe($('out'));
+window.__setState = setState; window.__setV = setV; window.__state = state; window.__calc = calc; window.__render = render;
+</script>
+</body>
+</html>
