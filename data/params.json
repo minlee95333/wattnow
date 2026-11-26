@@ -1,0 +1,153 @@
+{
+  "_note": "모든 수치는 프로토타입용 예시값이다. 실제 적용 전 요금표·설비 제원·기상 평년값 원문 확인 필요",
+  "weather": {
+    "_source": "서울 월평균기온 근사(평년값 원문 확인 필요)",
+    "monthlyMeanTempC": [-2.4, 0.4, 5.7, 12.5, 17.8, 22.2, 24.9, 25.7, 21.2, 14.8, 7.2, 0.4],
+    "dailyNoiseC": 3.0,
+    "diurnalAmplitudeC": 4.0,
+    "solarGainPeakKw": 0.5,
+    "_presetsNote": "실시간 트윈 날씨 조건. offsetC = 평년 대비 기온, solar = 맑은 날 대비 일사(창 일사 취득), precip = 강수(기온 1℃ 이하면 눈으로 표시)",
+    "presets": [
+      { "id": "clear",    "label": "맑음",  "offsetC": 0,  "solar": 1.0,  "precip": false },
+      { "id": "cloudy",   "label": "흐림",  "offsetC": -1, "solar": 0.35, "precip": false },
+      { "id": "precip",   "label": "비·눈", "offsetC": -2, "solar": 0.15, "precip": true },
+      { "id": "coldwave", "label": "한파",  "offsetC": -9, "solar": 0.9,  "precip": false },
+      { "id": "heatwave", "label": "폭염",  "offsetC": 6,  "solar": 1.0,  "precip": false }
+    ]
+  },
+  "gasKwhPerM3": 10.5,
+  "unit": {
+    "_note": "design = 설계도서 값(트윈이 아는 값), asBuilt = 시공 후 실제 값(트윈은 모름, 월간 대조로 보정해야 함)",
+    "design": {
+      "areaM2": 59, "uaKwPerK": 0.085, "capacityKwhPerK": 6, "boilerEff": 0.87, "boilerMaxKw": 8,
+      "acMaxKw": 3.5, "acCop": 3.0, "internalGainKw": 0.25
+    },
+    "asBuilt": {
+      "uaKwPerK": 0.098, "capacityKwhPerK": 8, "boilerEff": 0.85, "boilerMaxKw": 8,
+      "acMaxKw": 3.5, "acCop": 2.7, "internalGainKw": 0.3,
+      "solarGainPeakKw": 0.5, "ventExtraUaKwPerK": 0.05,
+      "fridgeKw": 0.045, "standbyKw": 0.035, "miscKwOccupied": 0.15, "waterM3PerPersonDay": 0.18
+    }
+  },
+  "appliance": {
+    "lightKw": 0.1, "ventKw": 0.03,
+    "washerKwh": 0.5, "washerWaterM3": 0.1,
+    "dishKwh": 0.9, "dishWaterM3": 0.012,
+    "cookGasM3": 0.12
+  },
+  "devices": {
+    "_note": "실시간 트윈이 받는 연동 기기(월패드·홈IoT). 소비량은 appliance 값에서 파생. light 전체 합 = appliance.lightKw",
+    "list": [
+      { "id": "light_living",  "label": "거실 조명",   "kind": "light" },
+      { "id": "light_kitchen", "label": "주방 조명",   "kind": "light" },
+      { "id": "light_bed1",    "label": "안방 조명",   "kind": "light" },
+      { "id": "light_bed2",    "label": "작은방 조명", "kind": "light" },
+      { "id": "vent",          "label": "환기장치",    "kind": "vent" },
+      { "id": "heating",       "label": "난방(보일러)", "kind": "heating" },
+      { "id": "ac",            "label": "에어컨",      "kind": "cooling" },
+      { "id": "washer",        "label": "세탁기",      "kind": "cycle", "hours": 1 },
+      { "id": "dish",          "label": "식기세척기",  "kind": "cycle", "hours": 1 },
+      { "id": "cooktop",       "label": "가스레인지",  "kind": "cycle", "hours": 0.5 }
+    ],
+    "_presetsNote": "입주민이 추가하는 전기기기 예시값(제품마다 다름). autoOffMin 0 = 직접 끌 때까지",
+    "presets": [
+      { "label": "TV",          "kw": 0.12, "standbyKw": 0.001, "autoOffMin": 0 },
+      { "label": "컴퓨터",       "kw": 0.2,  "standbyKw": 0.003, "autoOffMin": 0 },
+      { "label": "전자레인지",   "kw": 1.0,  "standbyKw": 0.002, "autoOffMin": 5 },
+      { "label": "전기밥솥",     "kw": 0.9,  "standbyKw": 0.003, "autoOffMin": 40 },
+      { "label": "헤어드라이어", "kw": 1.5,  "standbyKw": 0,     "autoOffMin": 10 },
+      { "label": "의류건조기",   "kw": 2.0,  "standbyKw": 0.002, "autoOffMin": 90 },
+      { "label": "전기히터",     "kw": 1.5,  "standbyKw": 0,     "autoOffMin": 0 },
+      { "label": "공기청정기",   "kw": 0.04, "standbyKw": 0.001, "autoOffMin": 0 }
+    ]
+  },
+  "twinAssume": {
+    "_note": "미연동 부하에 대한 트윈의 초기 추정치. 월간 대조로 보정된다",
+    "baseKw": 0.07, "miscKwOccupied": 0.12, "waterM3PerPersonDay": 0.16
+  },
+  "households": {
+    "elderly1": {
+      "label": "1인 고령", "persons": 1,
+      "heatSetC": 24, "nightSetbackC": 2, "heatBelowDailyMeanC": 13, "coolSetC": 27, "coolAboveC": 29,
+      "wake": 6, "sleep": 22,
+      "weekdayAway": [[10, 13]], "weekdayAwayProb": 0.4, "weekendAway": [[10, 12]], "weekendAwayProb": 0.2,
+      "washerPerWeek": 2, "dishPerDay": 0, "cookPerDay": 2
+    },
+    "couple2": {
+      "label": "맞벌이 2인", "persons": 2,
+      "heatSetC": 22, "nightSetbackC": 2, "heatBelowDailyMeanC": 12, "coolSetC": 26, "coolAboveC": 28,
+      "wake": 7, "sleep": 24,
+      "weekdayAway": [[8, 19]], "weekdayAwayProb": 1.0, "weekendAway": [[13, 18]], "weekendAwayProb": 0.5,
+      "washerPerWeek": 3, "dishPerDay": 0, "cookPerDay": 1
+    },
+    "family4": {
+      "label": "4인 가족", "persons": 4,
+      "heatSetC": 23, "nightSetbackC": 2, "heatBelowDailyMeanC": 12, "coolSetC": 26, "coolAboveC": 28,
+      "wake": 7, "sleep": 23,
+      "weekdayAway": [[9, 15]], "weekdayAwayProb": 0.5, "weekendAway": [[11, 17]], "weekendAwayProb": 0.4,
+      "washerPerWeek": 6, "dishPerDay": 1, "cookPerDay": 3
+    }
+  },
+  "reconcile": {
+    "_note": "오차범위 = z * hypot(sigma*시뮬레이션, floor). sigma는 성분별 정상 월 상대잔차로 갱신(n0 = 초기값 가중치). learnMonths = 성분별 첫 N개월은 판정 없이 학습만. cusumK/H = 누적 치우침 감지(표준화 잔차 기준)",
+    "sigma0": 0.2, "n0": 1, "window": 12, "z": 2.0, "alpha": 0.3, "learnMonths": 2,
+    "cusumK": 0.5, "cusumH": 3,
+    "floor": { "elec": 8, "gas": 2, "water": 0.6 },
+    "seasonalShareMin": 0.3, "dataErrorRatio": 4,
+    "_ua": "난방철 가스는 출력 배율 대신 트윈 열손실 계수 배율 θ를 역추정(uaStep = 민감도 수치미분 간격, θ 범위 uaScaleMin~Max)",
+    "uaStep": 0.1, "uaScaleMin": 0.5, "uaScaleMax": 2.5,
+    "_thetaFit": "열손실 θ 역추정: 최근 fitWindow개 난방철 달 기록을 릿지(ridge × 평균 민감도²)로 함께 맞춤. 실내 발열 γ 동시 추정은 식별 불가로 제외(2026-11-25 실험)",
+    "fitWindow": 8, "ridge": 0.3
+  },
+  "verifyError": {
+    "_note": "처방 절감을 고지서로 확인할 때 보여줄 '보통 오차'(기준선 예측의 상대오차 중앙값). elec = AI Hub 259 실데이터 2,119세대 P3(기온 회귀+직전 달 재보정) APE 중앙값(analysis/aihub259_forecast_result.md). gas·water = 실데이터 없음, 합성 트윈 2년차 MAPE",
+    "elec": 0.072, "gas": 0.069, "water": 0.052
+  },
+  "rewind": {
+    "_note": "되감기 처방 후보. comfort = 처방이 넘지 않는 쾌적 한계(예시값). top = 보여줄 처방 수(종류당 1개). minWon = 이보다 작은 절감은 처방하지 않음",
+    "comfort": { "heatMinC": 20, "nightHeatMinC": 18, "coolMaxC": 28 },
+    "top": 3, "minWon": 300,
+    "candidates": [
+      { "id": "heat-1",  "label": "난방 설정 1℃ 낮추기",       "kind": "heatSet",   "delta": -1 },
+      { "id": "heat-2",  "label": "난방 설정 2℃ 낮추기",       "kind": "heatSet",   "delta": -2 },
+      { "id": "night-1", "label": "잘 때 난방 1℃ 더 낮추기",    "kind": "nightHeat", "delta": -1 },
+      { "id": "night-2", "label": "잘 때 난방 2℃ 더 낮추기",    "kind": "nightHeat", "delta": -2 },
+      { "id": "cool+1",  "label": "냉방 설정 1℃ 올리기",       "kind": "coolSet",   "delta": 1 },
+      { "id": "cool+2",  "label": "냉방 설정 2℃ 올리기",       "kind": "coolSet",   "delta": 2 },
+      { "id": "light-1", "label": "저녁 조명 1시간 일찍 끄기",  "kind": "lightCut",  "hours": 1 }
+    ]
+  },
+  "personalize": {
+    "_note": "처방 개인화(Thompson sampling). prior = 처방 후보별 이행률 Beta 사전 모수. startMonth = 이 달부터 매달 처방(0 = 1년차 1월). complianceRange = 평가용 합성 세대의 숨은 이행률 범위(후보별 균등 추출, 실데이터 아님)",
+    "prior": [1, 1], "startMonth": 0, "complianceRange": [0.1, 0.9]
+  },
+  "tariff": {
+    "_source": "전기: 한전 주택용 저압 누진 3단계(2023-05-16 시행 요금표), 기타계절 200/400kWh·하계(7·8월) 300/450kWh, 기본 910/1,600/7,300원, 전력량 120.0/214.6/307.3원/kWh — 2026-11-26 정부 보도자료·언론 보도와 대조해 일치 확인(한전 요금표 원문 직접 대조는 미수행). 제외: 기후환경요금·연료비조정요금·부가세·전력기금, 하계 1,000kWh 초과 슈퍼유저 요금. 아파트 종합계약이면 고압 단가가 적용될 수 있음. 가스·상하수도 단가는 근사 예시값(원문 확인 필요)",
+    "elec": { "tiers": [
+      { "upToKwh": 200, "basicWon": 910, "wonPerKwh": 120.0 },
+      { "upToKwh": 400, "basicWon": 1600, "wonPerKwh": 214.6 },
+      { "upToKwh": null, "basicWon": 7300, "wonPerKwh": 307.3 }
+    ],
+      "summer": {
+        "_note": "하계(7·8월) 누진 구간 300/450kWh. 단가·기본요금은 기타 계절과 같음. months는 달력 월(1~12)",
+        "months": [7, 8],
+        "tiers": [
+          { "upToKwh": 300, "basicWon": 910, "wonPerKwh": 120.0 },
+          { "upToKwh": 450, "basicWon": 1600, "wonPerKwh": 214.6 },
+          { "upToKwh": null, "basicWon": 7300, "wonPerKwh": 307.3 }
+        ]
+      }
+    },
+    "gas": { "wonPerUnit": 1100 },
+    "water": { "wonPerUnit": 1200 }
+  },
+  "evaluation": {
+    "_note": "2년차(12~23월)에 이상 주입. 1년차는 트윈 학습 기간",
+    "detectWindowMonths": 2,
+    "anomalies": {
+      "leak":    { "label": "누수",          "meter": "water", "type": "leak",   "size": 0.12, "unit": "m³/일", "startMonths": [12, 13, 14, 15, 16, 17, 18, 19, 20, 21] },
+      "boiler":  { "label": "보일러 효율 저하", "meter": "gas",   "type": "boiler", "size": 0.2,  "unit": "효율 감소비", "startMonths": [12, 13, 21, 22] },
+      "standby": { "label": "대기전력 증가",   "meter": "elec",  "type": "waste",  "size": 0.1,  "unit": "kW",    "startMonths": [12, 13, 14, 15, 16, 17, 18, 19, 20, 21] }
+    }
+  }
+}

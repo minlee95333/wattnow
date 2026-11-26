@@ -1,0 +1,242 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { makeRng } from '../src/rng.js';
+import { cost, elecTiers } from '../src/tariff.js';
+import { initCalibration, reconcileMonth } from '../src/reconcile.js';
+import { runScenario, params, accumulateVerify } from '../src/scenario.js';
+import { evaluate, evaluateRewind } from '../src/evaluate.js';
+import { applyRx, rewind } from '../src/rewind.js';
+import { betaSample, initPosterior, updatePosterior, chooseRx, runPersonalized } from '../src/personalize.js';
+
+const raw = (elec, gas, water) => ({
+  elec: { base: elec, seasonal: 0 }, gas: { base: gas, seasonal: 0 }, water: { base: water, seasonal: 0 },
+});
+// 학습을 마친 보정 상태 (오차 이력 5% 수준)
+function trained() {
+  const c = initCalibration();
+  for (const m of Object.keys(c)) c[m].base = { k: 1, n: 6, residuals: [0.05, -0.05, 0.04, -0.04, 0.05, -0.05] };
+  return c;
+}
+
+test('시드 난수는 재현되고 [0,1) 범위다', () => {
+  const a = makeRng(42), b = makeRng(42);
+  const xs = Array.from({ length: 1000 }, () => a.next());
+  assert.deepEqual(xs, Array.from({ length: 1000 }, () => b.next()));
+  assert.ok(xs.every((x) => x >= 0 && x < 1));
+});
+
+test('전기 누진 요금: 구간별 단가 + 최종 구간 기본요금', () => {
+  // 200×120 + 50×214.6 + 기본 1600
+  assert.equal(cost('elec', 250, params.tariff, 0), 36330);
+  assert.equal(cost('elec', 100, params.tariff, 0), 100 * 120 + 910);
+  assert.equal(cost('water', 10, params.tariff), 12000);
+});
+
+// 회귀: 요금 함수가 달을 몰라 7·8월에도 200kWh 경계로 누진을 매기고 입주민 화면이 잘못 경고했음
+test('전기 누진 요금: 7·8월은 하계 구간(300/450kWh), 9월은 다시 200/400kWh', () => {
+  for (const m of [6, 7, 18, 19]) { // 1·2년차 7월·8월
+    assert.equal(cost('elec', 250, params.tariff, m), 250 * 120 + 910, `month ${m}`);
+    assert.deepEqual(elecTiers(params.tariff, m).map((t) => t.upToKwh), [300, 450, null]);
+  }
+  // 300×120 + 150×214.6 + 50×307.3 + 기본 7300
+  assert.equal(Math.round(cost('elec', 500, params.tariff, 7)), Math.round(300 * 120 + 150 * 214.6 + 50 * 307.3 + 7300));
+  for (const m of [5, 8, 17, 20]) assert.equal(cost('elec', 250, params.tariff, m), 36330, `month ${m}`);
+  // 월을 빠뜨리면 조용히 기본 구간을 쓰지 않고 실패한다
+  assert.throws(() => cost('elec', 250, params.tariff));
+});
+
+test('대조: 8월 이상 손실액도 하계 누진 구간으로 계산된다', () => {
+  const r = reconcileMonth(raw(250, 10, 10), { elec: 320, gas: 10, water: 10 }, trained(), params, 7);
+  assert.equal(r.meters.elec.status, 'alert');
+  // 하계 구간이면 250→300은 1구간 단가, 300→320만 2구간 단가 (+ 기본요금 차이)
+  assert.equal(r.meters.elec.lossWon, Math.round(50 * 120 + 20 * 214.6 + 1600 - 910));
+});
+
+test('대조: 범위 안이면 정상이고 보정계수가 실측 쪽으로 움직인다', () => {
+  const { meters, calib } = reconcileMonth(raw(200, 10, 10), { elec: 210, gas: 10, water: 10 }, trained(), params);
+  assert.equal(meters.elec.status, 'normal');
+  assert.ok(calib.elec.base.k > 1 && calib.elec.base.k < 1.05);
+});
+
+test('대조: 수도 상한 초과 → 누수 경보, 손실액 계산, 이상 월은 학습하지 않는다', () => {
+  const before = trained();
+  const { meters, calib } = reconcileMonth(raw(200, 10, 10), { elec: 200, gas: 10, water: 15 }, before, params);
+  assert.equal(meters.water.status, 'alert');
+  assert.equal(meters.water.type, 'leak');
+  assert.equal(meters.water.lossWon, 5 * params.tariff.water.wonPerUnit);
+  assert.equal(calib.water.base.k, before.water.base.k);
+});
+
+test('대조: 학습 전 성분은 크게 틀려도 경보 없이 학습만 한다 (초기 고착 회귀)', () => {
+  // 수정 전 버그: 보정 전 첫 달이 범위 밖 → 경보 → 학습 제외 → 영원히 경보
+  const { meters, calib } = reconcileMonth(raw(200, 10, 10), { elec: 200, gas: 16, water: 10 }, initCalibration(), params);
+  assert.equal(meters.gas.status, 'learning');
+  assert.ok(Math.abs(calib.gas.base.k - 1.6) < 1e-9);
+});
+
+test('시나리오는 같은 입력이면 같은 출력', () => {
+  const a = runScenario({ householdId: 'family4', seed: 7 });
+  const b = runScenario({ householdId: 'family4', seed: 7 });
+  assert.deepEqual(a, b);
+});
+
+test('이상 주입은 해당 계량·시점 외에는 아무것도 바꾸지 않는다', () => {
+  const n = runScenario({ householdId: 'couple2', seed: 3 }).months;
+  const l = runScenario({ householdId: 'couple2', seed: 3, anomaly: { type: 'leak', startMonth: 15, size: 0.12 } }).months;
+  for (let m = 0; m < 24; m++) {
+    assert.equal(l[m].meters.elec.actual, n[m].meters.elec.actual);
+    assert.equal(l[m].meters.gas.actual, n[m].meters.gas.actual);
+    if (m < 15) assert.equal(l[m].meters.water.actual, n[m].meters.water.actual);
+  }
+});
+
+test('범위 바로 아래 누수도 누적 치우침(CUSUM)으로 잡는다 (보정 흡수 회귀)', () => {
+  // 수정 전 버그: 첫 누수 달이 상한 바로 아래(9 vs 9.3) → 정상으로 학습 → 이후 계속 정상
+  const r = runScenario({ householdId: 'elderly1', seed: 2, anomaly: { type: 'leak', startMonth: 15, size: 0.12 } }).months;
+  const hit = r.slice(15, 18).find((mo) => mo.meters.water.type === 'leak');
+  assert.ok(hit, '시작 후 3개월 안에 누수 판정');
+});
+
+test('난방철 보일러 효율 저하를 여름 잡음과 분리해 잡는다 (성분별 오차범위 회귀)', () => {
+  // 수정 전 버그: 여름 취사 가스(4~7㎥) 반올림 잡음이 겨울 난방 오차범위를 넓혀 미탐
+  const n = runScenario({ householdId: 'elderly1', seed: 1 }).months;
+  const rel = (mo) => (mo.meters.gas.high - mo.meters.gas.sim) / mo.meters.gas.sim;
+  assert.ok(rel(n[22]) < rel(n[19]) / 2, '겨울 가스 범위가 여름 범위에 끌려 넓어지지 않는다');
+  // 시작 월 12: 10월(21) 시작은 일사 반영 후 범위 경계 사례라 평가(evaluate)에서 탐지율로만 본다
+  const r = runScenario({ householdId: 'elderly1', seed: 1, anomaly: { type: 'boiler', startMonth: 12, size: 0.2 } }).months;
+  assert.ok(r.slice(12, 15).some((mo) => mo.meters.gas.type === 'boiler'));
+});
+
+test('대기전력 증가 → 전기 낭비 경보', () => {
+  const r = runScenario({ householdId: 'couple2', seed: 1, anomaly: { type: 'waste', startMonth: 15, size: 0.1 } }).months;
+  assert.equal(r[15].meters.elec.type, 'waste');
+});
+
+test('정량 기준: 정상 2년차 오탐 3% 미만, 오차범위 수렴, 이상 탐지율 기준 충족', () => {
+  const r = evaluate({ seeds: 5 });
+  assert.ok(r.normal.falseAlarmRateY2 < 0.03, `오탐률 ${r.normal.falseAlarmRateY2}`);
+  for (const m of ['elec', 'gas', 'water']) assert.ok(r.normal.bandRelEnd[m] < r.normal.bandRelStart[m]);
+  assert.ok(r.anomalies.leak.detectionRate >= 0.7);
+  assert.ok(r.anomalies.boiler.detectionRate >= 0.8);
+  assert.ok(r.anomalies.standby.detectionRate >= 0.9);
+});
+
+const rxOf = (id) => params.rewind.candidates.find((c) => c.id === id);
+
+test('처방 변환은 쾌적 한계를 넘지 않고, 이미 더 아끼던 시간은 건드리지 않는다', () => {
+  const c = params.rewind.comfort;
+  const day = { washer: 0, dish: 0, cook: 0, hours: [
+    { occ: true, heat: 21, cool: null, light: false, vent: false },
+    { occ: true, heat: c.heatMinC - 1, cool: null, light: false, vent: false },
+    { occ: true, heat: null, cool: 27, light: false, vent: false },
+  ] };
+  const [h] = applyRx([day], [rxOf('heat-2')], c);
+  assert.equal(h.hours[0].heat, c.heatMinC); // 21-2=19 → 한계 20
+  assert.equal(h.hours[1].heat, c.heatMinC - 1); // 원래 더 낮던 값은 올리지 않음
+  const [k] = applyRx([day], [rxOf('cool+2')], c);
+  assert.equal(k.hours[2].cool, c.coolMaxC); // 27+2=29 → 한계 28
+  assert.equal(day.hours[0].heat, 21, '원본 동작 로그는 바뀌지 않는다');
+});
+
+test('되감기: 종류당 1개, 절감액 큰 순, 함께 적용한 합은 개별 합 이하', () => {
+  const mo = runScenario({ householdId: 'couple2', seed: 1 }).months[12]; // 2년차 1월
+  const { items, combined } = mo.rewind;
+  assert.ok(items.length >= 1 && items.length <= params.rewind.top);
+  assert.equal(new Set(items.map((i) => i.kind)).size, items.length);
+  for (let i = 1; i < items.length; i++) assert.ok(items[i - 1].won >= items[i].won);
+  assert.ok(combined.won > 0 && combined.won <= items.reduce((s, i) => s + i.won, 0) + 1);
+});
+
+test('처방은 처방한 달까지는 아무것도 바꾸지 않고, 다음 달에 검증 결과를 낸다', () => {
+  const n = runScenario({ householdId: 'family4', seed: 2 }).months;
+  const r = runScenario({ householdId: 'family4', seed: 2, prescribeMonth: 12 }).months;
+  for (let m = 0; m <= 12; m++) assert.deepEqual(r[m].meters, n[m].meters);
+  assert.ok(r[13].verify && r[13].prescribed);
+  assert.equal(r[13].verify.promised, r[12].rewind.combined.won);
+  assert.ok(r[13].meters.gas.actual < n[13].meters.gas.actual, '처방을 따르면 실제 가스가 준다');
+  assert.ok(r[13].verify.band > 0, '확인값에는 보통 오차 범위가 붙는다');
+  assert.ok(r.slice(13).every((mo) => mo.verify), '처방 이후 매달 검증');
+});
+
+test('여러 달 합산: 절감은 더하고 범위는 제곱합 제곱근 (범위가 절감보다 느리게 커진다)', () => {
+  const r = runScenario({ householdId: 'couple2', seed: 1, prescribeMonth: 12 }).months;
+  assert.equal(accumulateVerify(r, 12), null);
+  const one = accumulateVerify(r, 13), three = accumulateVerify(r, 15);
+  assert.equal(one.measured, r[13].verify.measured);
+  assert.equal(three.months, 3);
+  assert.equal(three.measured, r[13].verify.measured + r[14].verify.measured + r[15].verify.measured);
+  const bands = [13, 14, 15].map((m) => r[m].verify.band);
+  assert.ok(Math.abs(three.band - Math.hypot(...bands)) <= 1);
+  assert.ok(three.band < bands.reduce((s, b) => s + b, 0));
+});
+
+test('정량 기준: 고지서로 확인한 절감이 참 절감과 맞는다 (월간 트윈 일사 누락 회귀)', () => {
+  // 수정 전 버그: 월간 트윈이 일사를 몰라 늦가을·한여름 기준선을 계통적으로 과소 추정 → 확인 절감이 참값의 1/3
+  const r = evaluateRewind({ seeds: 3 }).all;
+  assert.ok(r.measuredPositive >= 0.95, `절감 확인 비율 ${r.measuredPositive}`);
+  assert.ok(r.measuredAbsErr < 0.4 * r.truth, `확인 오차 ${r.measuredAbsErr} / 참 ${r.truth}`);
+  assert.ok(r.predictedAbsErr < 0.15 * r.truth, `예측 오차 ${r.predictedAbsErr} / 참 ${r.truth}`);
+});
+
+test('처방 개인화: Beta 표본은 재현되고 [0,1]이며, 사후 갱신은 원본을 바꾸지 않는다', () => {
+  const a = makeRng(7), b = makeRng(7);
+  const xs = Array.from({ length: 200 }, () => betaSample(3, 2, a));
+  assert.deepEqual(xs, Array.from({ length: 200 }, () => betaSample(3, 2, b)));
+  assert.ok(xs.every((x) => x >= 0 && x <= 1));
+  assert.ok(Math.abs(xs.reduce((s, x) => s + x, 0) / xs.length - 0.6) < 0.05, 'Beta(3,2) 평균 0.6');
+  const post = initPosterior(['heat-1', 'heat-2'], [1, 1]);
+  const next = updatePosterior(updatePosterior(post, 'heat-2', false), 'heat-1', true);
+  assert.deepEqual(post['heat-2'], { a: 1, b: 1 });
+  assert.deepEqual(next, { 'heat-1': { a: 2, b: 1 }, 'heat-2': { a: 1, b: 2 } });
+});
+
+test('처방 개인화: 2℃를 계속 거절하면 탐욕 정책은 1℃로 바꾼다 (고정 정책은 계속 2℃)', () => {
+  const items = [{ id: 'heat-2', won: 20000 }, { id: 'heat-1', won: 11000 }];
+  let post = initPosterior(['heat-1', 'heat-2'], [1, 1]);
+  assert.equal(chooseRx(items, 'greedy', { post }).id, 'heat-2');
+  for (let i = 0; i < 3; i++) post = updatePosterior(post, 'heat-2', false);
+  assert.equal(chooseRx(items, 'greedy', { post }).id, 'heat-1');
+  assert.equal(chooseRx(items, 'fixed', { post }).id, 'heat-2');
+  assert.equal(chooseRx(items, 'oracle', { trueP: { 'heat-1': 0.9, 'heat-2': 0.3 } }).id, 'heat-1');
+});
+
+test('처방 개인화: 같은 시드면 같은 결과, 정책끼리 숨은 이행률이 같다(공통 난수)', () => {
+  const x = runPersonalized({ householdId: 'couple2', seed: 3, policy: 'bandit' });
+  assert.deepEqual(x, runPersonalized({ householdId: 'couple2', seed: 3, policy: 'bandit' }));
+  assert.deepEqual(x.trueP, runPersonalized({ householdId: 'couple2', seed: 3, policy: 'fixed' }).trueP);
+  assert.equal(x.log.length, 23, '1년차 1월 처방부터 매달 다음 달에 결과');
+  // 따른 달은 요금이 늘지 않는다(계절이 바뀌어 처방이 무의미하면 0, 예: 4월 난방 처방을 5월에 따름)
+  assert.ok(x.log.filter((e) => e.followed).every((e) => e.saved >= 0), '따른 달은 고지 요금이 늘지 않는다');
+  assert.ok(x.log.filter((e) => e.followed).reduce((s, e) => s + e.saved, 0) > 0);
+  // 직전 달도 안 따랐으면 그림자 세대와 같다 (직전 달을 따랐으면 실내 온도가 이어져 약간 다를 수 있음)
+  const prevFollowed = new Set(x.log.filter((e) => e.followed).map((e) => e.month + 1));
+  assert.ok(x.log.filter((e) => !e.followed && !prevFollowed.has(e.month)).every((e) => e.saved === 0));
+});
+
+// 회귀: 출력 배율 보정은 열손실 오차가 햇빛·실내 발열과 섞여 달마다 다르게 보여 계절 치우침을 만들었다
+test('보정: 난방철 가스는 출력 배율이 아니라 트윈 열손실 계수 θ를 고지서로 역추정한다', () => {
+  const c = trained();
+  c.gas.seasonal = { k: 1, n: 6, residuals: [0.05, -0.05, 0.04, -0.04, 0.05, -0.05] }; // 난방 성분도 학습을 마친 상태(정상 판정 → alpha 걸음)
+  const raw0 = { ...raw(200, 2, 10), gas: { base: 2, seasonal: 100, dTheta: 80 } };
+  const { calib } = reconcileMonth(raw0, { elec: 200, gas: 110, water: 10 }, c, params, 0);
+  // 기록 1개: 목표 = θ + J·e/(J²(1+릿지)) = 1 + 0.1/(1+릿지). 정상 달은 alpha만큼 이동. 배율 k는 1 그대로
+  const target = 1 + 0.1 / (1 + params.reconcile.ridge);
+  assert.ok(Math.abs(calib.gas.seasonal.theta - (1 + params.reconcile.alpha * (target - 1))) < 1e-12);
+  assert.equal(calib.gas.seasonal.k, 1);
+  // 학습 중(첫 난방철)에는 한 번에 목표까지
+  const first = reconcileMonth(raw0, { elec: 200, gas: 110, water: 10 }, trained(), params, 0).calib;
+  assert.ok(Math.abs(first.gas.seasonal.theta - target) < 1e-12);
+  // 같은 오차가 두 달 연속이면 기록 2개를 함께 맞춰 목표가 0.1에 더 다가간다(릿지 비중 감소)
+  const second = reconcileMonth(raw0, { elec: 200, gas: 110 + 80 * (first.gas.seasonal.theta - 1), water: 10 }, first, params, 1).calib;
+  assert.ok(second.gas.seasonal.hist.length === 2 && second.gas.seasonal.theta > first.gas.seasonal.theta);
+});
+
+test('보정: 추정 열손실 θ는 가구와 무관하게 비슷한 값으로 수렴하고 2년차에 안정적이다', () => {
+  const truthRatio = params.unit.asBuilt.uaKwPerK / params.unit.design.uaKwPerK;
+  for (const hid of Object.keys(params.households)) {
+    const ms = runScenario({ householdId: hid, seed: 3 }).months;
+    const y2 = ms.slice(12).map((m) => m.uaScale);
+    assert.ok(Math.abs(ms[12].uaScale - truthRatio) < 0.15, `${hid} θ ${ms[12].uaScale} vs 실제 비율 ${truthRatio}`);
+    assert.ok(Math.max(...y2) - Math.min(...y2) < 0.1, `${hid} 2년차 θ 변동`);
+  }
+});

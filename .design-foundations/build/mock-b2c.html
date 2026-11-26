@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<!-- No DESIGN.md found — wireframe mode: greyscale defaults. Run /design-for-ai to establish tokens. -->
+<!-- No JOURNEY.md found — structure derived from plan 2026-11-26-wattnow-landing.md (Context + Phase 4 scope). -->
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>와트나우 B2C 랜딩 — wireframe mock</title>
+<style>
+:root{--background:#fff;--surface:#f5f5f5;--surface-hover:#ebebeb;--border-subtle:#e0e0e0;--border:#bdbdbd;--border-strong:#9e9e9e;--text-secondary:#616161;--text:#212121;--accent-solid:#424242;--accent-on-solid:#fff;--accent-text:#212121}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,"Malgun Gothic",sans-serif;background:var(--background);color:var(--text);line-height:1.5;word-break:keep-all;overflow-wrap:anywhere}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+.flag{background:var(--accent-solid);color:var(--accent-on-solid);font-size:.8rem;padding:.4rem 1rem;text-align:center}
+.wrap{max-width:1200px;margin:0 auto;padding:0 1rem}
+header.top{border-bottom:2px solid var(--border)}
+header.top .wrap{display:flex;justify-content:space-between;align-items:center;min-height:56px;gap:1rem}
+a{color:var(--accent-text)}
+.btn{display:inline-flex;align-items:center;min-height:44px;padding:.6rem 1.1rem;background:var(--accent-solid);color:var(--accent-on-solid);text-decoration:none;font-weight:700}
+.btn.ghost{background:var(--background);color:var(--text);border:2px solid var(--text)}
+.tag{display:inline-block;font-size:.7rem;border:1px solid var(--border-strong);padding:0 .35rem;margin-left:.3rem;font-weight:400}
+section{padding:3rem 0;border-bottom:2px solid var(--border-subtle)}
+.wire{font-size:.7rem;color:var(--text-secondary);display:block;margin-bottom:.4rem}
+h1{font-size:clamp(2rem,5.5vw,3.6rem);line-height:1.15}
+h2{font-size:clamp(1.4rem,3.4vw,2.2rem);line-height:1.25;margin-bottom:.6rem}
+.lead{font-size:1.05rem;color:var(--text-secondary);margin:.8rem 0 1.4rem;max-width:38em}
+.ph{background:var(--border-subtle);border:2px dashed var(--border-strong);min-height:140px;display:flex;align-items:center;justify-content:center;color:var(--text-secondary);font-size:.85rem;text-align:center;padding:1rem}
+.note{font-size:.78rem;color:var(--text-secondary)}
+.dash{display:grid;gap:1.25rem;border:2px solid var(--border);padding:1rem;background:var(--surface)}
+.ctl{display:grid;gap:.9rem}
+.ctl label{display:grid;grid-template-columns:1fr auto;gap:.2rem .6rem;font-size:.9rem}
+.ctl input{grid-column:1/3;width:100%;min-height:44px}
+.ctl output{font-weight:700}
+.fixed{font-size:.8rem;color:var(--text-secondary);border-top:1px dashed var(--border);padding-top:.5rem}
+.kpi{display:grid;grid-template-columns:1fr 1fr;gap:.75rem}
+.kpi div{background:var(--background);border:2px solid var(--border);padding:.75rem}
+.kpi b{display:block;font-size:clamp(1.5rem,4vw,2.2rem)}
+.tier{position:relative;height:28px;display:flex;border:2px solid var(--text);margin:1.6rem 0 .3rem}
+.tier i{display:block;height:100%}
+.tier i:nth-child(1){background:var(--surface-hover)}.tier i:nth-child(2){background:var(--border)}.tier i:nth-child(3){background:var(--border-strong)}
+.marker{position:absolute;top:-1.5rem;transform:translateX(-50%);font-size:.75rem;font-weight:700;white-space:nowrap}
+.marker::after{content:"";position:absolute;left:50%;top:1.2rem;width:3px;height:36px;background:var(--text);transform:translateX(-50%)}
+.ticks{position:relative;height:1.2rem;font-size:.7rem;color:var(--text-secondary)}
+.ticks span{position:absolute;transform:translateX(-50%)}
+.bars{list-style:none;display:grid;gap:.4rem}
+.bars li{display:grid;grid-template-columns:6.5em 1fr 4.5em;gap:.5rem;align-items:center;font-size:.82rem}
+.bars .track{height:14px;border-left:2px solid var(--text)}
+.bars .fill{height:100%;background:var(--accent-solid)}
+.bars em{font-style:normal;text-align:right}
+.hint{border:2px dashed var(--border-strong);padding:.5rem;font-size:.8rem}
+.box{border:2px solid var(--border-strong);padding:1rem;background:var(--surface)}
+.cols{display:grid;gap:1rem}
+footer{padding:2rem 0;font-size:.8rem;color:var(--text-secondary)}
+@media (min-width:1024px){
+  .dash{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);padding:1.5rem}
+  .cols{grid-template-columns:1fr 1fr 1fr}
+  .hero{display:grid;grid-template-columns:1.2fr 1fr;gap:2rem;align-items:center}
+}
+</style>
+</head>
+<body>
+<p class="flag">Design isn't locked yet — wireframe checkpoint (DESIGN.md·JOURNEY.md 없음, 구조는 계획서에서 도출)</p>
+<header class="top"><div class="wrap">
+  <strong>[와트나우 로고]</strong>
+  <nav aria-label="대상 전환"><a href="#b2b">건설사·관리 주체이신가요? →</a></nav>
+</div></header>
+
+<main>
+<section aria-labelledby="hero"><div class="wrap hero">
+  <div>
+    <span class="wire">[Hero — 헤드라인만 읽어도 "왜 사야 하나" · Phase 3 문구]</span>
+    <h1 id="hero">고지서 오기 전에,<br>이번 달 전기요금을 미리 압니다</h1>
+    <p class="lead">[본문 1–2문장: 우리 집 조건을 넣으면 요금이 계산되고, 아낄 방법까지 알려 줍니다]</p>
+    <a class="btn" href="/web/resident.html">데모 체험<span class="tag">데모</span></a>
+    <a href="#dash" style="margin-left:1rem">우리 집 요금 계산해 보기 ↓</a>
+  </div>
+  <div class="ph">[이미지 자리: 입주민 앱 화면 / 영수증 스타일 예시 결과물]</div>
+</div></section>
+
+<section id="dash" aria-labelledby="s1"><div class="wrap">
+  <span class="wire">[① 증명: 입력 조건으로 계산하는 디지털 트윈 — 계기판(Phase 4), B2B와 공유·문구만 분기]</span>
+  <h2 id="s1">조건을 바꾸면, 요금이 바로 다시 계산됩니다</h2>
+  <p class="lead">[본문: 우리 집 기기와 사용 습관을 넣어 보세요. 아래 숫자는 이 입력으로 계산된 이론 계산값입니다]</p>
+
+  <div class="dash">
+    <form class="ctl" aria-label="입력 조건" onsubmit="return false">
+      <label>계절(월)<output id="o-m"></output><input type="range" id="m" min="1" max="12" value="8"></label>
+      <label>에어컨 하루 사용<output id="o-ac"></output><input type="range" id="ac" min="0" max="16" value="6"></label>
+      <label>에어컨 설정 온도<output id="o-t"></output><input type="range" id="t" min="18" max="28" value="24"></label>
+      <label>의류건조기 주당<output id="o-dr"></output><input type="range" id="dr" min="0" max="10" value="3"></label>
+      <label>전기히터 하루 사용<output id="o-ht"></output><input type="range" id="ht" min="0" max="12" value="0"></label>
+      <label>식기세척기 주당<output id="o-dw"></output><input type="range" id="dw" min="0" max="14" value="5"></label>
+      <p class="fixed">고정: 냉장고 0.045kW · 대기전력 0.035kW (24시간)</p>
+    </form>
+
+    <div aria-live="polite">
+      <p class="note" id="inputs">[입력값 요약이 결과 옆에 함께 표시됨]</p>
+      <div class="kpi" style="margin-top:.6rem">
+        <div><span class="note">월 사용량 · 이론 계산값</span><b id="kwh">–</b></div>
+        <div><span class="note">월 요금 · 이론 계산값</span><b id="won">–</b></div>
+      </div>
+      <p class="wire" style="margin-top:1rem">[누진 구간 바 — kWh 선형 축, 7·8월 300/450 · 그 외 200/400]</p>
+      <div class="tier" id="tier" role="img" aria-label="누진 구간 위치"><i></i><i></i><i></i><span class="marker" id="mk"></span></div>
+      <div class="ticks" id="ticks"></div>
+      <p class="hint" id="hint" hidden></p>
+      <p class="wire" style="margin-top:1rem">[기기별 기여 — kWh 비례, 기준선 0, 같은 축척]</p>
+      <ul class="bars" id="bars"></ul>
+      <p class="note" style="margin-top:.8rem">한전 주택용 저압 누진제 기준(2023-05-16 시행), 기후환경·연료비조정요금·부가세·전력기금 제외</p>
+      <p class="note">※ 와이어프레임 근사식 — build에서는 src/tariff.js·data/params.json 계산으로 교체(입주민 데모와 같은 숫자)</p>
+    </div>
+  </div>
+</div></section>
+
+<section aria-labelledby="s2"><div class="wrap">
+  <span class="wire">[② 증명: 경우의 수 시뮬레이션으로 아낄 방법]</span>
+  <h2 id="s2">여러 경우를 먼저 돌려 보고, 가장 아끼는 방법을 고릅니다</h2>
+  <p class="lead">[본문: 설정 온도·사용 시간·시간대를 바꾼 경우들을 비교해 처방을 제시]</p>
+  <div class="cols">
+    <div class="box">[경우 A 카드 — 입력 + 계산 요금]</div>
+    <div class="box">[경우 B 카드 — 입력 + 계산 요금]</div>
+    <div class="box">[추천 처방 카드 — 영수증 스타일, "이 입력으로 계산됨" 표기]</div>
+  </div>
+</div></section>
+
+<section aria-labelledby="s3"><div class="wrap">
+  <span class="wire">[③ 증명: 따른 처방을 학습하는 맞춤 처방 — 성과 숫자 없음, 작동 방식으로만]</span>
+  <h2 id="s3">따라 한 처방을 기억해, 우리 집에 맞게 다듬습니다</h2>
+  <div class="cols">
+    <div class="box">[1단계: 처방 제시]</div>
+    <div class="box">[2단계: 따랐는지 기록]</div>
+    <div class="box">[3단계: 다음 처방에 반영]</div>
+  </div>
+  <div class="box" style="margin-top:1rem">
+    <strong>아직 확인하지 못한 것</strong>
+    <p class="note">[합성 평가에서 절감 효과가 채택 기준에 미달 — 실제 가구 데이터로 확인 전 · 실데이터/시뮬레이션 배지 구분]</p>
+  </div>
+</div></section>
+
+<section aria-labelledby="cta"><div class="wrap">
+  <h2 id="cta">[마무리 CTA 헤드라인]</h2>
+  <a class="btn" href="/web/resident.html">데모 체험<span class="tag">데모</span></a>
+  <a class="btn ghost" href="#b2b" style="margin-left:.6rem">건설사·관리 주체용 보기</a>
+</div></section>
+</main>
+<footer><div class="wrap">[푸터: 계산 근거·실측 대조는 월 1회 고지서 · 요금 기준 표기 · 연락처]</div></footer>
+
+<script>
+// 와이어프레임 예시 계산 — 근사식. build는 src/tariff.js + params.json 사용
+const T=[-2.4,0.4,5.7,12.5,17.8,22.2,24.9,25.7,21.2,14.8,7.2,0.4];
+const $=id=>document.getElementById(id);
+function tiers(m){return (m===7||m===8)?[[300,910,120.0],[450,1600,214.6],[Infinity,7300,307.3]]:[[200,910,120.0],[400,1600,214.6],[Infinity,7300,307.3]]}
+function bill(k,m){let w=0,p=0,b=0,n=0;for(const[t,bs,r]of tiers(m)){if(k>p){w+=(Math.min(k,t)-p)*r;b=bs;n++}p=t}return[w+b,n]}
+function calc(){
+  const m=+$('m').value,ac=+$('ac').value,t=+$('t').value,dr=+$('dr').value,ht=+$('ht').value,dw=+$('dw').value;
+  const cool=Math.max(0,(T[m-1]-18)/8)*(1+(26-t)*0.08); // 계절 부하(근사)
+  const rows=[["에어컨",ac*30*3.5*0.45*cool],["전기히터",ht*30*1.5],["의류건조기",dr*4.3*2.0],["식기세척기",dw*4.3*0.9],["냉장고",0.045*720],["대기전력",0.035*720]];
+  const kwh=rows.reduce((s,r)=>s+r[1],0),[won,tier]=bill(kwh,m),tb=tiers(m);
+  $('o-m').textContent=m+'월';$('o-ac').textContent=ac+'시간';$('o-t').textContent=t+'℃';$('o-dr').textContent=dr+'회';$('o-ht').textContent=ht+'시간';$('o-dw').textContent=dw+'회';
+  $('inputs').textContent=`입력: ${m}월 · 에어컨 ${ac}시간/${t}℃ · 건조기 주${dr}회 · 히터 ${ht}시간 · 식세기 주${dw}회`;
+  $('kwh').textContent=Math.round(kwh)+' kWh';$('won').textContent=Math.round(won).toLocaleString()+'원';
+  const max=Math.max(tb[1][0]*1.5,kwh*1.05),seg=$('tier').children;
+  seg[0].style.width=tb[0][0]/max*100+'%';seg[1].style.width=(tb[1][0]-tb[0][0])/max*100+'%';seg[2].style.width=(max-tb[1][0])/max*100+'%';
+  $('mk').style.left=Math.min(kwh/max*100,100)+'%';$('mk').textContent=`${Math.round(kwh)}kWh · ${tier}구간`;
+  $('tier').setAttribute('aria-label',`누진 ${tier}구간, ${Math.round(kwh)}kWh. 경계 ${tb[0][0]}·${tb[1][0]}kWh`);
+  $('ticks').innerHTML=[0,tb[0][0],tb[1][0]].map(v=>`<span style="left:${v/max*100}%">${v}</span>`).join('');
+  const h=$('hint');h.hidden=!(ac>0&&cool===0);h.textContent='[안내: '+m+'월은 기온이 낮아 에어컨 냉방 부하가 거의 0으로 계산됩니다]';
+  const top=Math.max(...rows.map(r=>r[1]),1);
+  $('bars').innerHTML=rows.map(([n,v])=>`<li><span>${n}</span><span class="track"><span class="fill" style="display:block;width:${v/top*100}%"></span></span><em>${Math.round(v)}kWh</em></li>`).join('');
+}
+document.querySelectorAll('.ctl input').forEach(i=>i.addEventListener('input',calc));calc();
+</script>
+</body>
+</html>

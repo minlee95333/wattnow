@@ -1,0 +1,25 @@
+{
+  "contract": "landing.html — 대상: 해커톤 심사위원·건설사/관리사무소 담당자. 1차 행동: 데모 체험하기(/web/resident.html), 2차: 시범 적용 문의 폼. 방향: 고지서(utility bill) editorial — 예시 데이터는 영수증 스타일, 전기/가스/수도 계량 색 코드, 카드 중첩 제거. 목표 뷰포트 390x844, 1440x900.",
+  "targetViewports": ["390x844", "1440x900"],
+  "accessibility": {
+    "status": "pass",
+    "evidence": "렌더 측정: 계량 태그 대비 5.66/5.76/6.34, 경고 줄 5.48, 누수 의심 4.69, 영수증 머리글 4.61, 타임라인 라벨 4.15→수정 후 8.12. Tab 첫 포커스 logo에 3px solid outline. 390px에서 40px 미만 터치 대상은 로고 링크(26px, WCAG 2.2 AA 24px 이상)뿐. prefers-reduced-motion CSS 규칙은 소스로만 확인(렌더 에뮬레이션 미수행)."
+  },
+  "responsive": {
+    "status": "pass",
+    "evidence": "390x844에서 scrollWidth=clientWidth=390, 화면 밖으로 넘치는 요소 0개. 타임라인은 820px 이하에서 세로선으로 전환, 기능 2열은 860px 이하 1열, 검증 밴드 3열은 860px 이하 1열(구분선 가로로 전환) 확인."
+  },
+  "contentStates": {
+    "loading": { "status": "not-applicable", "reason": "정적 페이지로 비동기 데이터 로드가 없다. 예시 수치는 HTML에 고정돼 있다." },
+    "empty": { "status": "not-applicable", "reason": "목록·검색 등 비어 있을 수 있는 데이터 영역이 없다." },
+    "error": { "status": "pass", "evidence": "빈 폼 제출 시 '이름을 입력해 주세요.'가 role=alert로 표시되고 포커스가 fName으로 이동함을 렌더에서 확인." },
+    "partial": { "status": "not-applicable", "reason": "부분 로드되는 데이터가 없다. 미검증 항목은 '아직 확인하지 못한 것' 박스로 정적으로 표기된다." },
+    "success": { "status": "pass", "evidence": "필수 3칸 입력 후 제출 시 #fDone.show 표시(데모라 전송하지 않음 문구 포함)를 렌더에서 확인." },
+    "permission": { "status": "not-applicable", "reason": "로그인·권한 경계가 없는 공개 소개 페이지다." }
+  },
+  "renderedEvidence": [
+    { "viewport": "1440x900", "artifact": "landing-1440x900.jpeg", "observation": "전체 페이지: 타임라인 가로선 + 점 4개, 기능 3개 좌우 교차 배치에 영수증(톱니 하단·검은 머리선·점선 줄), 검증 밴드 3열 괘선. 카드 중첩 없음." },
+    { "viewport": "390x844", "artifact": "landing-390x844.jpeg", "observation": "전체 페이지 1열, 가로 넘침 없음, 타임라인 세로선 전환." },
+    { "viewport": "390x844", "artifact": "receipt-390x844.jpeg", "observation": "고지서 대조 영수증: 전기/가스/수도 태그 색 구분, 누수 의심 줄 형광펜 강조, 줄바꿈 없이 들어맞음." }
+  ]
+}

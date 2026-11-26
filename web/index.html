@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>우리집 에너지 디지털 트윈 — 프로토타입</title>
+<link rel="stylesheet" href="/web/ui.css">
+<style>
+  main { max-width: 1180px; margin: 0 auto; padding: 16px 20px 40px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .sub { color: var(--ink2); margin: 0 0 16px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-bottom: 16px; }
+  label { display: grid; gap: 2px; font-size: 12px; color: var(--ink2); }
+  select, input { font: inherit; padding: 4px 6px; border: 1px solid var(--grid); border-radius: 6px; background: var(--surface); }
+  .grid { display: grid; grid-template-columns: 1fr 340px; gap: 16px; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 12px; }
+  .head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+  .monthnav { display: inline-flex; align-items: center; gap: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 8px; }
+  .monthnav b { min-width: 92px; text-align: center; font-size: 15px; }
+  .monthnav .hint { font-size: 12px; color: var(--muted); margin-left: 4px; }
+  .card h2 { font-size: 14px; margin: 0 0 6px; }
+  .legend { display: flex; gap: 14px; font-size: 12px; color: var(--ink2); margin-bottom: 4px; flex-wrap: wrap; }
+  .sw { display: inline-block; width: 14px; height: 10px; border-radius: 2px; vertical-align: middle; margin-right: 4px; }
+  svg { width: 100%; height: auto; display: block; }
+  svg text { font-size: 11px; fill: var(--muted); }
+  .hit { cursor: pointer; }
+  .alerts { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; max-height: 320px; overflow: auto; }
+  .alerts li { border-left: 3px solid var(--critical); padding: 4px 8px; background: #fff; border-radius: 4px; cursor: pointer; }
+  .alerts li.suspect { border-color: var(--warning); }
+  .alerts li.check { border-color: var(--muted); }
+  .alerts small { color: var(--ink2); }
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; font-size: 13px; }
+  .kv dt { color: var(--ink2); }
+  .kv dd { margin: 0; font-variant-numeric: tabular-nums; }
+  table { border-collapse: collapse; width: 100%; font-size: 12px; font-variant-numeric: tabular-nums; }
+  th, td { border-bottom: 1px solid var(--grid); padding: 3px 6px; text-align: right; }
+  th:first-child, td:first-child { text-align: left; }
+  .note { font-size: 12px; color: var(--muted); }
+  .rx { border-top: 1px solid var(--grid); margin-top: 10px; padding-top: 8px; }
+  .rx ol { margin: 4px 0; padding-left: 20px; }
+  .rx .big { font-size: 15px; margin: 4px 0 8px; }
+  .verify { background: #f0f7ef; border: 1px solid #cfe5cc; border-radius: 8px; padding: 8px 10px; }
+  .rx button { font: inherit; font-weight: 600; padding: 8px 12px; border: 1px solid var(--twin); border-radius: 8px; background: var(--twin); color: #fff; cursor: pointer; transition: transform 160ms var(--ease-out); }
+  .rx button:active:not(:disabled) { transform: scale(0.97); }
+  .rx button:disabled { opacity: 0.4; cursor: default; }
+  #rxCancel { background: var(--surface); color: var(--twin); }
+</style>
+</head>
+<body>
+<nav class="appnav" data-page="analysis"></nav>
+<main>
+  <h1>월간 대조 분석</h1>
+  <p class="sub">입주민 동작 → 트윈 시뮬레이션 → 월말 고지서 대조 → 보정·진단. 24개월을 한눈에 보는 분석 화면이에요.</p>
+
+  <div class="head">
+  <div class="controls" style="margin:0">
+    <label>세대 유형 <select id="hh"></select></label>
+    <label>시나리오 <select id="scen"></select></label>
+    <label>이상 시작 (2년차) <select id="start"></select></label>
+    <label>시드 <input id="seed" type="number" min="1" value="1" style="width:70px"></label>
+  </div>
+  <div class="monthnav" role="group" aria-label="선택한 달">
+    <button id="prevM" class="btn ghost" type="button" aria-label="이전 달">‹</button>
+    <b id="selLabel" class="num"></b>
+    <button id="nextM" class="btn ghost" type="button" aria-label="다음 달">›</button>
+    <span class="hint">차트를 눌러도 돼요 · ← → 키</span>
+  </div>
+  </div>
+
+  <div class="grid">
+    <section>
+      <div class="legend" aria-hidden="true">
+        <span><span class="sw" style="background:var(--band)"></span>트윈 오차범위</span>
+        <span><span class="sw" style="background:var(--twin);height:2px"></span>트윈 시뮬레이션</span>
+        <span>● 실제 고지서</span>
+        <span style="color:var(--critical)">▲ 경보</span>
+        <span>◆ 의심</span>
+        <span>회색 구간 = 학습 중(판정 없음)</span>
+      </div>
+      <div id="charts"></div>
+      <details class="card"><summary>표로 보기</summary><div id="table"></div></details>
+    </section>
+    <aside>
+      <div class="card"><h2>진단 알림</h2><ul class="alerts" id="alerts"></ul></div>
+      <div class="card" id="detail"></div>
+    </aside>
+  </div>
+</main>
+<script type="module" src="/web/nav.js"></script>
+<script type="module" src="/web/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,35 @@
+{
+  "detector": "detect.mjs",
+  "version": 1,
+  "attribution": "Rule subset ported from Impeccable (pbakaus/impeccable), Apache-2.0, with modifications — see file header. Catalog: references/visual/ai-tells.md.",
+  "status": "ran",
+  "sources": [
+    "C:/Users/wf/바탕 화면/현대건설 AI해커톤/twin/.design-foundations/build/mock-entry.html",
+    "C:/Users/wf/바탕 화면/현대건설 AI해커톤/twin/.design-foundations/build/mock-b2c.html"
+  ],
+  "rules": 16,
+  "findings": [
+    {
+      "source": "C:/Users/wf/바탕 화면/현대건설 AI해커톤/twin/.design-foundations/build/mock-entry.html",
+      "rule": "em-dash-overuse",
+      "category": "copy",
+      "severity": "medium",
+      "evidence": "10 em-dashes in body copy",
+      "line": null
+    },
+    {
+      "source": "C:/Users/wf/바탕 화면/현대건설 AI해커톤/twin/.design-foundations/build/mock-b2c.html",
+      "rule": "em-dash-overuse",
+      "category": "copy",
+      "severity": "medium",
+      "evidence": "12 em-dashes in body copy",
+      "line": null
+    }
+  ],
+  "counts": {
+    "total": 2,
+    "byRule": {
+      "em-dash-overuse": 2
+    }
+  }
+}

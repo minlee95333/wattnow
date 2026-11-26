@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<!-- No DESIGN.md found — wireframe mode: greyscale defaults. Run /design-for-ai to establish tokens. -->
+<!-- No JOURNEY.md found — structure derived from plan 2026-11-26-wattnow-landing.md (Context + Phase 5 scope). -->
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>와트나우 입구 — wireframe mock</title>
+<style>
+:root{--background:#fff;--surface:#f5f5f5;--surface-hover:#ebebeb;--border-subtle:#e0e0e0;--border:#bdbdbd;--border-strong:#9e9e9e;--text-secondary:#616161;--text:#212121;--accent-solid:#424242;--accent-on-solid:#fff;--accent-text:#212121}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,"Malgun Gothic",sans-serif;background:var(--background);color:var(--text);line-height:1.5;word-break:keep-all;overflow-wrap:anywhere}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+.flag{background:var(--accent-solid);color:var(--accent-on-solid);font-size:.8rem;padding:.4rem 1rem;text-align:center}
+.stage{position:relative;min-height:calc(100vh - 2rem);display:grid;grid-template-columns:minmax(0,1fr);overflow:hidden}
+.scene{position:absolute;inset:0;background:repeating-linear-gradient(45deg,var(--surface) 0 18px,var(--surface-hover) 18px 36px);display:flex;align-items:center;justify-content:center;color:var(--text-secondary);font-size:.9rem;text-align:center;padding:1rem}
+.scene span{max-width:100%;min-width:0;background:var(--background);border:2px dashed var(--border-strong);padding:.5rem .8rem;margin-top:30vh}
+.hot{position:absolute;width:44px;height:44px;border:2px dashed var(--border-strong);border-radius:50%;background:var(--background);font-size:.65rem;display:flex;align-items:center;justify-content:center}
+.hot.on{background:var(--accent-solid);color:var(--accent-on-solid)}
+.overlay{position:relative;z-index:1;display:grid;gap:1.25rem;padding:1.5rem 1rem;align-content:start}
+.scrim{background:rgba(255,255,255,.88);border:2px solid var(--border);padding:1rem}
+h1{font-size:clamp(2.2rem,7vw,4.8rem);line-height:1.1;font-weight:800}
+.note{font-size:.75rem;color:var(--text-secondary)}
+.meter .big{font-size:clamp(1.4rem,4vw,2.2rem);font-weight:800}
+.meter ul{list-style:none;font-size:.85rem;margin-top:.4rem}
+.devs{display:flex;flex-wrap:wrap;gap:.5rem}
+.devs button{min-height:44px;padding:.4rem .7rem;border:2px solid var(--border-strong);background:var(--background);font:inherit;font-size:.85rem;cursor:pointer}
+.devs button[aria-pressed=true]{background:var(--accent-solid);color:var(--accent-on-solid)}
+.choice{display:grid;gap:.75rem}
+.choice a{display:block;min-height:44px;padding:1rem;border:2px solid var(--text);background:var(--background);color:var(--text);text-decoration:none;font-weight:700;font-size:1.05rem}
+.choice a small{display:block;font-weight:400;font-size:.8rem;color:var(--text-secondary)}
+label.wire{font-size:.7rem;color:var(--text-secondary);display:block;margin-bottom:.25rem}
+@media (min-width:1024px){
+  .overlay{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);padding:3rem;gap:2rem;align-items:start}
+  .head{grid-column:1/2}.meter{grid-column:2/3;grid-row:1/3}.choice{grid-column:1/2;grid-template-columns:1fr 1fr}.devwrap{grid-column:2/3}
+}
+</style>
+</head>
+<body>
+<p class="flag">Design isn't locked yet — wireframe checkpoint (DESIGN.md·JOURNEY.md 없음, 구조는 계획서에서 도출)</p>
+<main class="stage">
+  <div class="scene" aria-hidden="true">
+    <span>[배경: 3D 아파트 세대 — 기존 web/home3d.js 재사용 · 기기 클릭 가능 · WebGL 불가 시 정지 이미지]</span>
+  </div>
+  <div class="overlay">
+    <header class="head scrim">
+      <label class="wire">[훅 헤드라인 — Phase 3 문구 소유, 3D 위 스크림 필수]</label>
+      <h1>에어컨 한 번 켜면,<br>이번 달 요금이 바로 보입니다</h1>
+      <p class="note">[서브카피 1줄 — 아래 기기를 켜 보세요]</p>
+    </header>
+
+    <section class="meter scrim" aria-labelledby="mt" aria-live="polite">
+      <label class="wire" id="mt">[속도형 계기 — Phase 5 소유]</label>
+      <p>이대로 하루 <select id="hrs" aria-label="하루 사용 시간"><option>1</option><option>2</option><option selected>4</option><option>8</option></select>시간이면</p>
+      <p class="big">한 달 <span id="delta">+0원</span></p>
+      <p class="note">켠 기기 합계 <b id="kw">0.00kW</b> · 기준 가구 월 250kWh 대비 증가분 · 이론 계산값</p>
+      <ul id="labels"><li class="note">[아무것도 켜지 않은 초기 상태 — "기기를 눌러 켜 보세요"]</li></ul>
+      <p class="note">한전 주택용 저압 누진제 기준(2023-05-16 시행), 기후환경·연료비조정요금·부가세·전력기금 제외</p>
+    </section>
+
+    <section class="devwrap scrim" aria-labelledby="dv">
+      <label class="wire" id="dv">[기기 버튼 목록 — 3D 기기와 동일 기능, 키보드 조작]</label>
+      <div class="devs" id="devs"></div>
+    </section>
+
+    <nav class="choice" aria-label="대상 선택">
+      <a href="mock-b2c.html">입주민이라면 — 우리 집 요금, 켜기 전에 미리 계산해 보세요<small>[B2C 랜딩으로 → 가치 문장 버튼]</small></a>
+      <a href="#b2b">건설사·관리 주체라면 — 입주민 관리비 문의를 계산 화면으로 줄이세요<small>[B2B 랜딩으로 → 이번 mock 범위 밖]</small></a>
+    </nav>
+  </div>
+</main>
+<script>
+// 와이어프레임 예시 계산 — build에서는 src/tariff.js + data/params.json 으로 교체
+const DEV=[["전등",0.1],["TV",0.12],["에어컨",3.5],["전기히터",1.5],["의류건조기",2.0],["전자레인지",1.0],["헤어드라이어",1.5]];
+const TIERS=[[200,910,120.0],[400,1600,214.6],[Infinity,7300,307.3]];
+const bill=k=>{let w=0,p=0,b=0;for(const[t,bs,r]of TIERS){if(k>p){w+=(Math.min(k,t)-p)*r;b=bs}p=t}return w+b};
+const on=new Set(),box=document.getElementById('devs'),pos=[[18,62],[30,48],[62,22],[74,70],[46,78],[84,40],[10,30]];
+DEV.forEach(([n,kw],i)=>{
+  const b=document.createElement('button');b.textContent=`${n} ${kw}kW`;b.setAttribute('aria-pressed','false');b.onclick=()=>toggle(i);box.append(b);
+  const h=document.createElement('div');h.className='hot';h.style.left=pos[i][0]+'%';h.style.top=pos[i][1]+'%';h.textContent=n.slice(0,3);h.id='h'+i;document.querySelector('.scene').append(h);
+});
+function toggle(i){on.has(i)?on.delete(i):on.add(i);box.children[i].setAttribute('aria-pressed',on.has(i));document.getElementById('h'+i).classList.toggle('on',on.has(i));render()}
+function render(){
+  const h=+document.getElementById('hrs').value,kw=[...on].reduce((s,i)=>s+DEV[i][1],0);
+  const d=Math.round(bill(250+kw*h*30)-bill(250));
+  document.getElementById('delta').textContent='+'+d.toLocaleString()+'원';
+  document.getElementById('kw').textContent=kw.toFixed(2)+'kW';
+  const ul=document.getElementById('labels');
+  ul.innerHTML=on.size?[...on].map(i=>`<li>${DEV[i][0]} +${DEV[i][1]}kW · 한 달 +${Math.round(DEV[i][1]*h*30)}kWh</li>`).join(''):'<li class="note">[아무것도 켜지 않은 초기 상태 — "기기를 눌러 켜 보세요"]</li>';
+}
+document.getElementById('hrs').onchange=render;
+</script>
+</body>
+</html>
