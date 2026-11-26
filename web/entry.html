@@ -6,6 +6,7 @@
 <title>와트나우 — 켜는 순간, 요금이 계산됩니다</title>
 <meta name="description" content="3D 우리 집에서 기기를 켜 보면, 한 달 전기요금이 얼마나 오르는지 한전 누진제로 계산해 보여 드려요.">
 <script type="importmap">{ "imports": { "three": "/node_modules/three/build/three.module.js", "three/addons/": "/node_modules/three/examples/jsm/" } }</script>
+<link rel="icon" href="data:,">
 <link rel="stylesheet" href="/web/tokens.css">
 <style>
 *, *::before, *::after { box-sizing: border-box; }
@@ -26,7 +27,7 @@ h1 span { display: block; }
 .sub { margin: 0; font-size: var(--text-sm); color: var(--text-secondary); max-width: var(--measure); }
 
 .stage { order: 2; position: relative; height: 44svh; min-height: 320px; margin-top: var(--space-2); overflow: hidden; background: #1f2633; }
-.stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+.stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: pan-y; cursor: grab; }
 .stage canvas:active { cursor: grabbing; }
 .stage .still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none; }
 .stage[data-mode="still"] .still { display: block; }
@@ -126,6 +127,7 @@ body.still .hint-line { display: none; }
 
 .foot { order: 6; padding: var(--space-4) var(--gutter) var(--space-5); font-size: var(--text-xs); color: var(--text-secondary); }
 .foot p { margin: 0 0 var(--space-1); max-width: var(--measure); }
+.first { display: contents; } /* 모바일: 자식이 .entry의 flex 항목(order 유지). 데스크톱에서 한 열로 */
 
 /* ===== ≥60em: 3D가 화면 전체 배경. 왼쪽 위 헤드라인·대상 선택, 왼쪽 아래 계기 카드 ===== */
 /* ===== 흐름(스크롤 단계) ===== */
@@ -141,9 +143,7 @@ body.still .scroll-cue { display: inline-block; }
 .pts { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-2); color: var(--text-secondary); font-size: var(--text-sm); }
 .pts b { color: var(--text); }
 /* 단계별 장면 설명(3D 위) */
-.note { position: absolute; z-index: 1; left: var(--space-3); right: var(--space-3); bottom: var(--space-3); margin: 0; padding: var(--space-3) var(--space-4); background: var(--scrim); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); font-size: var(--text-sm); opacity: 0; transform: translateY(8px); pointer-events: none; transition: opacity var(--dur-state) var(--ease-out), transform var(--dur-state) var(--ease-out); }
-body[data-step="1"] .note[data-note="1"], body[data-step="2"] .note[data-note="2"], body[data-step="3"] .note[data-note="3"], body[data-step="4"] .note[data-note="4"], body[data-step="5"] .note[data-note="5"] { opacity: 1; transform: none; }
-.stage[data-mode="still"] .note { display: none; }
+.note { margin: var(--space-4) 0 0; padding: var(--space-3) var(--space-4); background: var(--scrim); border: 1px solid var(--border-subtle); border-left: 3px solid var(--elec-fill); border-radius: var(--radius-md); font-size: var(--text-sm); max-width: 560px; }
 .note-h { margin: 0 0 var(--space-2); font-size: var(--text-xs); letter-spacing: 0.06em; color: var(--text-secondary); }
 .note-s { margin: var(--space-2) 0 0; font-size: var(--text-xs); color: var(--text-secondary); }
 .tl, .loop { display: flex; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
@@ -187,8 +187,7 @@ body.scrolled .toast { display: none; }
 @media (max-width: 59.99em) {
   .stage { position: sticky; top: 0; z-index: 3; }
   .scroll-cue { display: none; }
-  .note { left: var(--space-2); right: var(--space-2); bottom: var(--space-2); padding: var(--space-2) var(--space-3); font-size: var(--text-xs); max-height: 58%; overflow: hidden; }
-  .note-s { display: none; }
+  .note { padding: var(--space-2) var(--space-3); }
   .cmp li { padding: 2px 0; }
   .cmp li:nth-child(n+4) { display: none; }
   .eq b, .range b { font-size: var(--text-lg); }
@@ -200,16 +199,15 @@ body.scrolled .toast { display: none; }
   /* 글 뒤 그늘: 글이 놓이는 왼쪽 44%까지 --scrim(84%) 이상, 62%에서 장면이 완전히 드러난다 */
   .shade { display: block; position: absolute; inset: 0; pointer-events: none;
     background: linear-gradient(90deg, rgba(21,26,31,0.92) 0, rgba(21,26,31,0.86) 44%, rgba(21,26,31,0) 62%); }
-  .hero, .card, .pick { position: absolute; z-index: 2; padding: 0; }
-  .hero { left: clamp(40px, 6vw, 112px); top: 6svh; width: min(40vw, 600px); }
+  .first { position: relative; z-index: 2; display: flex; flex-direction: column; gap: var(--space-4); min-height: 100svh; width: min(40vw, 600px); margin-left: clamp(40px, 6vw, 112px); padding: 6svh 0 var(--space-5); }
+  .hero, .card, .pick { padding: 0; order: 0; } /* 모바일 order를 풀고 원래 순서(헤드라인 → 대상 선택 → 누적 카드)로 */
   .toast { right: var(--gutter); top: var(--space-5); max-width: 46vw; }
   h1 { margin: var(--space-3) 0 var(--space-4); }
   .sub { font-size: var(--text-base); max-width: 30em; }
-  .pick { left: clamp(40px, 6vw, 112px); top: calc(6svh + var(--hero-h, 300px) + var(--space-4)); width: min(40vw, 600px); }
   .pickrow { gap: var(--space-3); }
   .foot { display: none; }
   /* 계기 카드: 왼쪽 아래 */
-  .card { left: clamp(40px, 6vw, 112px); top: calc(100svh - var(--space-5)); transform: translateY(-100%); width: min(40vw, 520px); padding: var(--space-4) var(--space-5); background: var(--scrim); border: 1px solid var(--border-subtle); border-left: 3px solid var(--elec-fill); border-radius: var(--radius-md); }
+  .card { margin-top: auto; width: min(40vw, 520px); padding: var(--space-4) var(--space-5); background: var(--scrim); border: 1px solid var(--border-subtle); border-left: 3px solid var(--elec-fill); border-radius: var(--radius-md); }
   .card-h { display: flex; }
   .big { margin-top: var(--space-1); }
   .big .v { font-size: 3rem; }
@@ -221,16 +219,15 @@ body.scrolled .toast { display: none; }
   .stage[data-mode="still"] ~ .dock { position: absolute; z-index: 2; right: var(--gutter); bottom: var(--space-5); width: 420px; padding: var(--space-3) 0; background: var(--scrim); border-radius: var(--radius-md); }
   .stillnote { left: 46%; right: auto; bottom: auto; top: var(--space-5); }
   /* 흐름: 왼쪽 글 열이 스크롤되고 오른쪽 3D가 단계마다 바뀐다 */
-  .story { position: relative; z-index: 2; margin-top: 100svh; padding: 0 0 20svh; }
+  .story { position: relative; z-index: 2; padding: 0 0 20svh; }
   .step { width: min(40vw, 560px); margin-left: clamp(40px, 6vw, 112px); min-height: 88svh; padding: 0; display: flex; flex-direction: column; justify-content: center; }
   .step h2 { font-size: var(--text-3xl); }
-  .note { left: auto; right: var(--gutter); bottom: var(--space-5); width: 440px; }
   .mini { left: 46%; top: var(--space-5); }
   .proof-in { padding: var(--space-9) clamp(40px, 6vw, 112px); }
   .facts { grid-template-columns: 1fr 1fr; }
 }
 @media (min-width: 60em) and (max-height: 820px) {
-  .hero { top: 5svh; } .pick { top: calc(5svh + var(--hero-h, 300px) + var(--space-4)); }
+  .first { padding-top: 4svh; gap: var(--space-3); }
   h1 { margin: var(--space-2) 0 var(--space-3); }
   .more .line:first-child { display: none; }
 }
@@ -242,13 +239,6 @@ body.scrolled .toast { display: none; }
 </head>
 <body data-surface="gauge">
 <main class="entry" id="entry">
-  <header class="hero" id="hero">
-    <p class="eyebrow">와트나우 · 우리 집 전기 트윈</p>
-    <h1><span>켜는 순간,</span><span>요금이 계산됩니다</span></h1>
-    <p class="sub">시간이 흐르면 집이 날씨와 생활 시간표대로 전기를 써요. 이 화면을 켜 둔 동안 쓴 요금이 한전 누진제로 쌓여요. 집 안의 점을 눌러 직접 켜고 꺼 볼 수도 있어요.</p>
-    <p class="hint-line">끌어서 돌려 보기 · 휠로 확대</p>
-    <a class="scroll-cue" href="#s1">와트나우가 하는 일 보기 ↓</a>
-  </header>
 
   <section class="stage" id="stage" data-mode="still" aria-label="3D 아파트 장면. 같은 조작은 기기 목록(Tab)에서도 할 수 있어요">
     <canvas id="cv" aria-hidden="true"></canvas>
@@ -258,31 +248,12 @@ body.scrolled .toast { display: none; }
     <div class="tags" id="tags"></div>
     <button type="button" class="skip" id="skip">건너뛰기</button>
     <p class="toast" id="autoLog" aria-hidden="true"></p>
-    <!-- 스크롤 단계별 장면 설명(3D 위). 숫자는 entry.js가 같은 엔진으로 채운다 -->
-    <div class="note" data-note="1" aria-hidden="true">
-      <p class="note-h">4월 전기요금이 보이는 날</p>
-      <ol class="tl"><li><b>4월 1일 ~ 30일</b><span>전기를 쓴다</span></li><li><b>5월 중순</b><span>고지서가 온다</span></li><li class="late"><b>그제서야</b><span>얼마였는지 안다</span></li></ol>
-    </div>
-    <div class="note" data-note="2" aria-hidden="true">
-      <p class="note-h">지금 이 집의 계산 · 이론값</p>
-      <p class="eq"><span><b class="num" id="nKw">0</b>kW</span><i>×</i><span>흐른 시간</span><i>=</i><span><b class="num" id="nKwh">0</b>kWh</span><i>→</i><span><b class="num" id="nWon">0</b>원</span></p>
-      <p class="note-s" id="nWhy">켜진 기기 kW를 모두 더해 시간만큼 쌓고, 한전 누진 단가로 요금을 매겨요.</p>
-    </div>
-    <div class="note" data-note="3" aria-hidden="true">
-      <p class="note-h">4월 한 달, 하나만 바꿔 보면 · 이론값</p>
-      <ul class="cmp" id="cmp"></ul>
-      <p class="note-s">같은 날씨·같은 시간표로 한 달을 다시 계산한 결과예요.</p>
-    </div>
-    <div class="note" data-note="4" aria-hidden="true">
-      <p class="note-h">맞춤 처방이 돌아가는 방식 · 예시</p>
-      <ol class="loop"><li><b>처방</b><span>TV를 22시에 끄기</span></li><li><b>따라 한 기록</b><span>3일 중 2일 따라 함</span></li><li><b>다음 처방</b><span>잘 따른 쪽부터 먼저 권함</span></li></ol>
-    </div>
-    <div class="note" data-note="5" aria-hidden="true">
-      <p class="note-h">이번 달 예측 범위 · 이론값</p>
-      <p class="range"><b class="num" id="rLo">0</b><span>~</span><b class="num" id="rHi">0</b>원</p>
-      <div class="band"><i id="rBar"></i></div>
-      <p class="note-s">날씨 순서를 다섯 가지로 바꿔 계산한 범위예요. 고지서가 오면 이 범위와 맞춰 봐요.</p>
-    </div>
+    
+    
+    
+    
+    
+    
     <p class="mini" id="mini" aria-hidden="true"></p>
   </section>
   <script>
@@ -297,6 +268,23 @@ body.scrolled .toast { display: none; }
     <ul class="chips" id="chips"></ul>
   </section>
 
+
+
+  <div class="first">
+  <header class="hero" id="hero">
+    <p class="eyebrow">와트나우 · 우리 집 전기 트윈</p>
+    <h1><span>켜는 순간,</span><span>요금이 계산됩니다</span></h1>
+    <p class="sub">시간이 흐르면 집이 날씨와 생활 시간표대로 전기를 써요. 이 화면을 켜 둔 동안 쓴 요금이 한전 누진제로 쌓여요. 집 안의 점을 눌러 직접 켜고 꺼 볼 수도 있어요.</p>
+    <p class="hint-line">끌어서 돌려 보기 · Ctrl+휠로 확대</p>
+    <a class="scroll-cue" href="#s1">와트나우가 하는 일 보기 ↓</a>
+  </header>
+  <section class="pick" id="pick" aria-labelledby="ph">
+    <p id="ph">어느 쪽에서 보시나요?</p>
+    <div class="pickrow">
+      <a class="cta" href="/web/resident.html"><b>입주민</b><span>고지서 오기 전에 우리 집 요금을 알고 싶어요</span></a>
+      <a class="cta" href="/web/landing.html"><b>건설사·관리 주체</b><span>우리 단지 입주민에게 요금 계산 화면을 드리고 싶습니다</span></a>
+    </div>
+  </section>
   <section class="card" aria-labelledby="cardh">
     <h2 class="card-h" id="cardh"><span>켜 둔 동안 쓴 전기요금 · 이론 계산</span><span class="num" id="tierChip"></span></h2>
     <p class="line status" id="status"></p>
@@ -311,14 +299,7 @@ body.scrolled .toast { display: none; }
     </div>
     <div class="sr" role="status" aria-live="polite" id="live"></div>
   </section>
-
-  <section class="pick" id="pick" aria-labelledby="ph">
-    <p id="ph">어느 쪽에서 보시나요?</p>
-    <div class="pickrow">
-      <a class="cta" href="/web/resident.html"><b>입주민</b><span>고지서 오기 전에 우리 집 요금을 알고 싶어요</span></a>
-      <a class="cta" href="/web/landing.html"><b>건설사·관리 주체</b><span>우리 단지 입주민에게 요금 계산 화면을 드리고 싶습니다</span></a>
-    </div>
-  </section>
+  </div>
 
   <footer class="foot">
     <p id="baseLabM"></p>
@@ -333,29 +314,53 @@ body.scrolled .toast { display: none; }
       <h2 id="h-s1">이번 달 요금은 보통 다음 달에 알게 돼요</h2>
       <p>고지서와 앱은 이미 쓴 양을 보여 줘요. 하지만 지금 이 기기를 켜면 요금이 얼마나 오르는지는 알려 주지 않아요.</p>
       <ul class="pts"><li><b>켜는 순간의 요금을 알기 어려워요.</b> "이 기기를 지금 켜면 얼마"는 따로 계산해야 해요.</li><li><b>많이 나온 이유를 가르기 어려워요.</b> 날씨 때문인지 생활 때문인지 고지서 숫자만으로는 구분하기 어려워요.</li><li><b>아낀 효과를 가늠하기 어려워요.</b> 날씨가 바뀌면 줄었는지 판단하기 어려워요.</li></ul>
+      <div class="note" data-note="1">
+        <p class="note-h">4월 전기요금이 보이는 날</p>
+        <ol class="tl"><li><b>4월 1일 ~ 30일</b><span>전기를 쓴다</span></li><li><b>5월 중순</b><span>고지서가 온다</span></li><li class="late"><b>그제서야</b><span>얼마였는지 안다</span></li></ol>
+      </div>
     </section>
     <section class="step" id="s2" data-step="2" aria-labelledby="h-s2">
       <p class="kicker">① 디지털 트윈 계산</p>
       <h2 id="h-s2">켜는 대로 계산해요</h2>
       <p>집 제원과 기기 전력, 날씨, 생활 시간표를 넣으면 디지털 트윈이 15분마다 사용량을 계산하고 한전 누진제로 요금을 매겨요. 계량기를 읽는 게 아니라 입력한 조건으로 계산한 이론값이에요.</p>
       <p class="aside">지금 3D 집에서 켜진 기기와 쌓이는 요금이 그대로 이 계산이에요. 점을 눌러 기기를 켜 보세요.</p>
+      <div class="note" data-note="2">
+        <p class="note-h">지금 이 집의 계산 · 이론값</p>
+        <p class="eq"><span><b class="num" id="nKw">0</b>kW</span><i>×</i><span>흐른 시간</span><i>=</i><span><b class="num" id="nKwh">0</b>kWh</span><i>→</i><span><b class="num" id="nWon">0</b>원</span></p>
+        <p class="note-s" id="nWhy">켜진 기기 kW를 모두 더해 시간만큼 쌓고, 한전 누진 단가로 요금을 매겨요.</p>
+      </div>
     </section>
     <section class="step" id="s3" data-step="3" aria-labelledby="h-s3">
       <p class="kicker">② 경우의 수 시뮬레이션</p>
       <h2 id="h-s3">이렇게 하면 얼마나 줄까요</h2>
       <p>같은 입력에서 값 하나만 바꿔 한 달을 다시 계산해 비교해요. 처방은 쾌적함을 해치지 않는 범위 안에서 효과가 큰 순서로 보여 드려요.</p>
-      <p class="aside">장면 위 숫자는 이 화면의 계산 엔진으로 지금 바로 계산한 4월 한 달 결과예요.</p>
+      <p class="aside">아래 숫자는 이 화면의 계산 엔진으로 지금 바로 계산한 4월 한 달 결과예요.</p>
+      <div class="note" data-note="3">
+        <p class="note-h">4월 한 달, 하나만 바꿔 보면 · 이론값</p>
+        <ul class="cmp" id="cmp"></ul>
+        <p class="note-s">같은 날씨·같은 시간표로 한 달을 다시 계산한 결과예요.</p>
+      </div>
     </section>
     <section class="step" id="s4" data-step="4" aria-labelledby="h-s4">
       <p class="kicker">③ 학습하는 맞춤 처방</p>
       <h2 id="h-s4">따라 한 처방을 학습해 먼저 권해요</h2>
       <p>처방을 드리고, 내가 따라 한 기록을 학습해서, 우리 집에 맞는 방법을 다음 처방에서 먼저 권해요. 처방 → 따라 한 기록 → 다음 처방, 3단계예요.</p>
       <p class="limit">맞춤 처방의 절감 효과는 실제 가구 데이터로 아직 확인하지 않았어요.</p>
+      <div class="note" data-note="4">
+        <p class="note-h">맞춤 처방이 돌아가는 방식 · 예시</p>
+        <ol class="loop"><li><b>처방</b><span>TV를 22시에 끄기</span></li><li><b>따라 한 기록</b><span>3일 중 2일 따라 함</span></li><li><b>다음 처방</b><span>잘 따른 쪽부터 먼저 권함</span></li></ol>
+      </div>
     </section>
     <section class="step" id="s5" data-step="5" aria-labelledby="h-s5">
       <p class="kicker">고지서와 맞춰 보기</p>
       <h2 id="h-s5">매달 고지서와 비교해요</h2>
       <p>화면의 숫자는 이론값이라 실제와 다를 수 있어요. 그래서 트윈이 예측한 범위와 월말 고지서를 비교하고, 범위를 벗어나면 날씨 때문인지 생활 때문인지 원인을 짚어 드려요.</p>
+      <div class="note" data-note="5">
+        <p class="note-h">이번 달 예측 범위 · 이론값</p>
+        <p class="range"><b class="num" id="rLo">0</b><span>~</span><b class="num" id="rHi">0</b>원</p>
+        <div class="band"><i id="rBar"></i></div>
+        <p class="note-s">날씨 순서를 다섯 가지로 바꿔 계산한 범위예요. 고지서가 오면 이 범위와 맞춰 봐요.</p>
+      </div>
     </section>
   </div>
 

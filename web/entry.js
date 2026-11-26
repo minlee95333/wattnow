@@ -443,7 +443,10 @@ function build3d(THREE, { OrbitControls }, { building }, { buildShell, buildDevi
   }
   const fastForward = () => { if (!introDone) rate = Math.max(rate, (1 - prog) * INTRO_MS / 800); }; // 건너뛰기: 남은 연출을 0.8초에 감는다
   $('skip').addEventListener('click', fastForward);
-  if (matchMedia('(pointer: coarse)').matches) document.querySelector('.hint-line').textContent = '끌어서 돌려 보기 · 두 손가락으로 확대';
+  // 스크롤과 3D 확대가 겹치지 않게: 휠은 페이지 스크롤(3D로 보내지 않음, Ctrl+휠만 3D 확대), 터치는 세로로 밀면 스크롤·가로로 밀면 회전
+  $('cv').addEventListener('wheel', (e) => { if (!e.ctrlKey) e.stopImmediatePropagation(); }, { capture: true });
+  $('cv').style.touchAction = 'pan-y'; // OrbitControls가 none으로 바꿔 둔 것을 되돌린다
+  document.querySelector('.hint-line').textContent = matchMedia('(pointer: coarse)').matches ? '옆으로 밀어 돌려 보기 · 두 손가락으로 확대' : '끌어서 돌려 보기 · Ctrl+휠로 확대';
 
   function layout() {
     W = stage.clientWidth; H_ = stage.clientHeight; renderer.setSize(W, H_, false); cam.aspect = W / H_;
