@@ -48,12 +48,28 @@ h1 span { display: block; }
 .tag.spot::after { content: ""; position: absolute; inset: 4px; border-radius: 50%; border: 1.5px solid var(--text); opacity: 0; animation: ping 2.4s var(--ease-out) infinite; }
 @keyframes rise { from { opacity: 0; margin-top: 8px; } to { opacity: 1; margin-top: 0; } }
 @keyframes ping { 0% { transform: scale(0.6); opacity: 0.9; } 70%, 100% { transform: scale(1.6); opacity: 0; } }
-/* 장면 시계·날씨 (연출, 계산과 무관) */
-.hud { position: absolute; right: var(--space-3); top: var(--space-3); margin: 0; padding: var(--space-1) var(--space-2); background: var(--scrim); border-radius: var(--radius-md); font-family: var(--font-num); font-size: var(--text-xs); color: var(--text-secondary); }
-.hud:empty { display: none; }
+/* 장면을 끌어 돌릴 때 글자가 선택(파란 블록)되지 않게 */
+.stage, .stage * { -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+/* 시뮬레이터 제어: 시계·날씨 (장면 연출, 요금 계산과 별개) */
+.hud { position: absolute; left: var(--space-3); right: var(--space-3); top: var(--space-3); display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); background: var(--scrim); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); font-size: var(--text-xs); color: var(--text-secondary); }
+.hud .ttl { width: 100%; display: flex; justify-content: space-between; letter-spacing: 0.08em; }
+.hud .ttl small { letter-spacing: 0; font-size: inherit; }
+.hud button { min-width: 36px; min-height: 32px; padding: 0 var(--space-2); background: var(--surface); border: 1px solid var(--border-field); border-radius: var(--radius-md); color: var(--text); font-size: var(--text-xs); cursor: pointer; }
+.hud button[aria-pressed="true"] { background: var(--surface-raised); border-color: var(--text); }
+.hud input[type="range"] { flex: 1 1 120px; min-width: 100px; accent-color: var(--text); height: 24px; cursor: pointer; }
+.hud output { font-family: var(--font-num); font-variant-numeric: tabular-nums; color: var(--text); min-width: 14em; }
+.hud .wx { display: flex; gap: var(--space-1); }
+@media (max-width: 59.99em) { /* 모바일: 장면 아래쪽에 한 줄로, 제목 줄 숨김 */
+  .hud { top: auto; bottom: var(--space-2); left: var(--space-2); right: var(--space-2); padding: var(--space-1) var(--space-2); gap: var(--space-1) var(--space-2); }
+  .hud .ttl { display: none; }
+  .hud output { min-width: 0; order: 3; }
+  .hud .wx { margin-left: auto; order: 4; }
+  .hud input[type="range"] { order: 2; flex: 1 1 calc(100% - 60px); }
+  .hud #play { order: 1; }
+}
 .skip { position: absolute; right: var(--space-3); bottom: var(--space-3); display: none; min-height: 36px; padding: 0 var(--space-3); background: var(--scrim); border: 1px solid var(--border-field); border-radius: var(--radius-md); color: var(--text); font-size: var(--text-xs); cursor: pointer; }
 body.intro .skip { display: block; }
-body.intro .tags { visibility: hidden; }
+body.intro .tags, body.intro .hud { visibility: hidden; }
 .hint-line { margin: var(--space-1) 0 0; font-size: var(--text-xs); color: var(--text-secondary); }
 body.still .hint-line { display: none; }
 
@@ -119,7 +135,7 @@ body.still .hint-line { display: none; }
   .big .v { font-size: 3rem; }
   .ruler { display: block; margin: var(--space-2) 0 0; }
   .more { display: block; }
-  .hud { right: var(--gutter); top: var(--space-5); }
+  .hud { left: auto; right: var(--gutter); top: var(--space-5); width: 460px; }
   .skip { right: var(--gutter); bottom: var(--space-5); }
   .stage[data-mode="3d"] ~ .dock:focus-within { left: auto; right: var(--gutter); top: auto; bottom: var(--space-5); width: 420px; }
   .stage[data-mode="still"] ~ .dock { position: absolute; z-index: 2; right: var(--gutter); bottom: var(--space-5); width: 420px; padding: var(--space-3) 0; background: var(--scrim); border-radius: var(--radius-md); }
@@ -151,7 +167,13 @@ body.still .hint-line { display: none; }
     <div class="shade" aria-hidden="true"></div>
     <p class="stillnote">3D를 표시할 수 없어 정지 이미지로 보여 드려요. 기기는 목록 버튼으로 켜요.</p>
     <div class="tags" id="tags"></div>
-    <p class="hud" id="hud" aria-hidden="true" title="장면 시계·날씨(연출이며 요금 계산과 무관해요)"></p>
+    <div class="hud" id="hud" role="group" aria-label="시뮬레이터 시계와 날씨">
+      <span class="ttl"><span>시뮬레이터</span><small>장면 연출 · 요금 계산과 별개</small></span>
+      <button type="button" id="play" aria-label="시간 멈추기">❚❚</button>
+      <input type="range" id="clock" min="0" max="23.99" step="0.05" value="18.5" aria-label="장면 시각">
+      <output id="clockOut" for="clock"></output>
+      <span class="wx" id="wx" role="group" aria-label="날씨"><button type="button" data-wx="clear" aria-pressed="true">맑음</button><button type="button" data-wx="cloudy" aria-pressed="false">흐림</button><button type="button" data-wx="precip" aria-pressed="false">비</button></span>
+    </div>
     <button type="button" class="skip" id="skip">건너뛰기</button>
   </section>
   <script>

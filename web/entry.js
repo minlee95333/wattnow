@@ -33,7 +33,8 @@ const tierOf = (k) => TIERS.findIndex((t) => t.upToKwh === null || k <= t.upToKw
 const pre = (n) => params.devices.presets.find((p) => p.label === n);
 const AC_KW = params.unit.design.acMaxKw / params.unit.design.acCop;
 const D = [
-  { id: 'light',  name: '전등',         kw: params.appliance.lightKw, h: 6 },
+  // 전등: 방마다 따로 켠다. 집 전체 조명 합 appliance.lightKw를 전등 수로 나눈다(src/live.js와 같은 규칙)
+  ...[['living', '거실'], ['kitchen', '주방'], ['bed1', '안방'], ['bed2', '방2']].map(([r, n]) => ({ id: `light_${r}`, room: r, name: `${n} 전등`, kw: params.appliance.lightKw / 4, h: 6 })),
   { id: 'ac',     name: '에어컨',       kw: AC_KW, h: 4 },
   { id: 'tv',     name: 'TV',           kw: pre('TV').kw, h: 4 },
   { id: 'heater', name: '전기히터',     kw: pre('전기히터').kw, h: 3 },
@@ -42,17 +43,18 @@ const D = [
   { id: 'hair',   name: '헤어드라이어', kw: pre('헤어드라이어').kw, h: pre('헤어드라이어').autoOffMin / 60 },
   { id: 'air',    name: '공기청정기',   kw: pre('공기청정기').kw, h: 24 },
 ];
+const kwTxt = (kw) => fmt(kw, kw < 0.1 ? 3 : 2);
 const hoursTxt = (h) => (h >= 1 ? `하루 ${fmt(h, h % 1 ? 1 : 0)}시간` : `하루 ${Math.round(h * 60)}분`);
 for (const d of D) { d.kwh = d.kw * d.h * DAYS; d.on = false; }
 
 /* 3. 기기 목록: 화면에는 숨김. 키보드(Tab으로 들어오면 나타남)·스크린리더·3D 미지원 경로 */
 $('chips').innerHTML = D.map((d) => `<li><button type="button" class="dev" data-id="${d.id}" aria-pressed="false">
-  <span class="dot"></span><span class="nm">${d.name}</span><span class="kw">+${fmt(d.kw, 2)}kW</span><span class="sr">, ${hoursTxt(d.h)} 사용 가정</span></button></li>`).join('');
+  <span class="dot"></span><span class="nm">${d.name}</span><span class="kw">+${kwTxt(d.kw)}kW</span><span class="sr">, ${hoursTxt(d.h)} 사용 가정</span></button></li>`).join('');
 $('chips').addEventListener('click', (e) => { const b = e.target.closest('.dev'); if (b) toggle(b.dataset.id); });
 $('reset').addEventListener('click', () => { D.forEach((d) => (d.on = false)); sync(true); });
 const baseTxt = `기준: 맞벌이 2인 · ${M + 1}월 · 월 ${fmt(BASE)}kWh(${fmt(BASE_WON)}원), 냉난방·조명 없이. 켠 기기는 그 위에 더해져요.`;
 $('baseLab').textContent = baseTxt; $('baseLabM').textContent = baseTxt;
-const preset = Q.get('on'); if (preset) preset === 'all' ? D.forEach((d) => (d.on = true)) : preset.split(',').forEach((id) => { const d = D.find((x) => x.id === id); if (d) d.on = true; });
+const preset = Q.get('on'); if (preset) preset === 'all' ? D.forEach((d) => (d.on = true)) : preset.split(',').forEach((id) => D.forEach((d) => { if (d.id === id || (id === 'light' && d.room)) d.on = true; })); // ?on=light 는 전등 전부
 
 const hero = $('hero');
 new ResizeObserver(() => document.documentElement.style.setProperty('--hero-h', hero.offsetHeight + 'px')).observe(hero);
@@ -115,7 +117,7 @@ function build3d(THREE, { OrbitControls }, { building }, { buildShell, buildDevi
   catch { return useStill('webgl-unavailable'); }
   const lowSpec = (navigator.hardwareConcurrency ?? 8) <= 4 || matchMedia('(pointer: coarse)').matches;
   renderer.setPixelRatio(Math.min(devicePixelRatio, lowSpec ? 1.25 : 1.5)); // 전체 화면 렌더라 상한(메모리·발열)
-  renderer.shadowMap.enabled = !lowSpec; renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.enabled = !lowSpec; renderer.shadowMap.type = THREE.PCFShadowMap; // 이 three 버전은 PCFSoft를 없앴다. 부드러움은 shadow.radius로
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
 
   // --- 동(아파트): src/building.js 제원 그대로 (층수·세대 수·필로티·세대 외곽 크기)
@@ -128,11 +130,11 @@ function build3d(THREE, { OrbitControls }, { building }, { buildShell, buildDevi
   const sc = new THREE.Scene();
   sc.background = new THREE.Color(0x1f2633);
   sc.fog = new THREE.Fog(0x1f2633, 110, 320);
-  const cam = new THREE.PerspectiveCamera(40, 1, 0.1, 700);
+  const cam = new THREE.PerspectiveCamera(40, 1, 0.1, 900);
   const hemi = new THREE.HemisphereLight(0xa9b8dc, 0x4a463f, 0.75);
   const sun = new THREE.DirectionalLight(0xffffff, 0.6);
-  sun.castShadow = !lowSpec; sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02;
-  Object.assign(sun.shadow.camera, { left: -12, right: 12, top: 12, bottom: -12, near: 1, far: 120 });
+  sun.castShadow = !lowSpec; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03; sun.shadow.radius = 3;
+  Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, near: 1, far: 80 });
   sc.add(hemi, sun, sun.target);
 
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), new THREE.MeshStandardMaterial({ color: 0x2a3344, roughness: 1 }));
@@ -150,6 +152,7 @@ function build3d(THREE, { OrbitControls }, { building }, { buildShell, buildDevi
       const wm = new THREE.MeshStandardMaterial({ color: 0x8aa2bb, emissive: 0xffd59a, emissiveIntensity: 0, roughness: 0.3, transparent: true });
       wm.userData.lit = rnd() < 0.6; windowMats.push(wm);
       const glass = new THREE.Mesh(winGeo, wm); glass.position.set(-DX / 2 - 0.02, 0.2, 0); glass.rotation.y = -Math.PI / 2; m.add(glass);
+      const back = new THREE.Mesh(winGeo, wm); back.position.set(DX / 2 + 0.02, 0.2, 0); back.rotation.y = Math.PI / 2; m.add(back); // 북측 창(북쪽에서 다가갈 때도 불빛이 보이게)
       m.castShadow = m.receiveShadow = !lowSpec; city.add(m); cityMats.add(m.material); cityMats.add(wm);
       if (main) unitBoxes.push({ m, f, k, mats: [m.material, wm] });
     }
@@ -181,7 +184,7 @@ function build3d(THREE, { OrbitControls }, { building }, { buildShell, buildDevi
     let L = null; if (lamp) { L = new THREE.PointLight(0xffd59a, 0, 6, 1.5); L.position.set(p.at[0], 1.85, p.at[1]); unit.add(L); }
     (vis[id] ??= []).push({ ...model, top, lamp: L });
   };
-  for (const r of ['living', 'kitchen', 'bed1', 'bed2']) add('light', buildDevice('light'), LAYOUT.place[`light_${r}`], true);
+  for (const d of D.filter((x) => x.room)) add(d.id, buildDevice('light'), LAYOUT.place[`light_${d.room}`], true);
   add('ac', buildDevice('ac'), LAYOUT.place.ac);
   add('tv', buildCustom('TV'), slot('living', 1));
   add('heater', buildCustom('전기히터'), slot('living', 3));
@@ -197,28 +200,67 @@ function build3d(THREE, { OrbitControls }, { building }, { buildShell, buildDevi
   const drops = new THREE.Points(dropGeo, new THREE.PointsMaterial({ color: 0x9db4d6, size: 0.06, transparent: true, opacity: 0.75 }));
   drops.position.copy(UNIT_ORIGIN); drops.visible = false; sc.add(drops);
 
-  // --- 장면 시계·날씨 (params.weather.presets 순환, 외기온은 src/weather.js). 계산과 무관한 연출
-  const DAY_MS = 96000, WX_MS = 24000, WX = ['clear', 'cloudy', 'precip', 'clear', 'cloudy'].map((id) => params.weather.presets.find((w) => w.id === id));
-  const SKY = { day: new THREE.Color(0xbfd6ee), overcast: new THREE.Color(0x9aa3ad), night: new THREE.Color(0x141a24), tmp: new THREE.Color(), a: new THREE.Color(), g: new THREE.Color() };
-  const clock0 = performance.now() - Number(Q.get('t') ?? 0) * DAY_MS / 24; // ?t=시간 만큼 앞당겨 시작(검증용)
-  let solar = WX[0].solar;
-  const hourAt = (now) => (18.5 + (Math.max(0, now - clock0) / DAY_MS) * 24) % 24; // 저녁 6시 반에 시작(불 켜진 창이 보이도록)
+  // --- 해·달 궤적 돔 (참고: Shadowmap의 시간 슬라이더, 3D 태양 궤적도). 세대 위 반구에 실제 태양 고도·방위를 그린다
+  // 서울 위도 37.5°, 4월 중순 적위 +9.4°. 평면 좌표: 남 = −x, 동 = +z
+  const LAT = 37.5 * Math.PI / 180, DEC = 9.4 * Math.PI / 180, DOME = 9.5;
+  const skyDir = (hr, dec) => {
+    const Hn = ((hr - 12) * 15) * Math.PI / 180, el = Math.asin(Math.sin(LAT) * Math.sin(dec) + Math.cos(LAT) * Math.cos(dec) * Math.cos(Hn));
+    const az = Math.atan2(Math.sin(Hn), Math.cos(Hn) * Math.sin(LAT) - Math.tan(dec) * Math.cos(LAT)); // 남쪽 기준, 서쪽이 +
+    return { el, v: new THREE.Vector3(-Math.cos(el) * Math.cos(az), Math.sin(el), -Math.cos(el) * Math.sin(az)) };
+  };
+  const dial = new THREE.Group(); dial.position.copy(UNIT_C); dial.visible = false; sc.add(dial);
+  const pathPts = []; for (let h = 0; h <= 24; h += 0.1) { const sd = skyDir(h, DEC); if (sd.el > 0) pathPts.push(sd.v.clone().multiplyScalar(DOME)); }
+  const sunPath = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pathPts), new THREE.LineDashedMaterial({ color: 0xf2c98a, dashSize: 0.35, gapSize: 0.25, transparent: true, opacity: 0.55, fog: false }));
+  sunPath.computeLineDistances(); dial.add(sunPath);
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0x8b96a6, transparent: true, opacity: 0.5, side: THREE.DoubleSide, fog: false });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(DOME - 0.04, DOME + 0.04, 96), ringMat); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.02; dial.add(ring);
+  for (let i = 0; i < 8; i++) { const t = new THREE.Mesh(new THREE.PlaneGeometry(i % 2 ? 0.25 : 0.6, 0.06), ringMat), an = i * Math.PI / 4; t.position.set(Math.cos(an) * (DOME + 0.3), 0.02, Math.sin(an) * (DOME + 0.3)); t.rotation.set(-Math.PI / 2, 0, -an); dial.add(t); }
+  const glowTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.25, 'rgba(255,255,255,0.45)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
+  const orb = (color, size, glow) => { const g = new THREE.Group(); g.add(new THREE.Mesh(new THREE.SphereGeometry(size, 24, 16), new THREE.MeshBasicMaterial({ color, fog: false })));
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); sp.scale.setScalar(size * glow); g.add(sp); dial.add(g); return g; };
+  const sunOrb = orb(0xffd27a, 0.42, 9), moonOrb = orb(0xdfe7f5, 0.3, 5);
+  const N_STARS = 400, starPos = new Float32Array(N_STARS * 3);
+  for (let i = 0; i < N_STARS; i++) { const y = 0.15 + rnd() * 0.85, th = rnd() * Math.PI * 2, r = Math.sqrt(1 - y * y); starPos.set([Math.cos(th) * r * 150, y * 150, Math.sin(th) * r * 150], i * 3); }
+  const stars = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(starPos, 3)), new THREE.PointsMaterial({ color: 0xffffff, size: 1.2, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false }));
+  dial.add(stars);
+
+  // --- 시뮬레이터 시계·날씨: ▶/❚❚, 시각 슬라이더, 날씨 선택(직접 고르기 전까지는 자동 순환). 요금 계산(4월 기준)과는 별개인 장면 연출
+  const DAY_MS = 96000, WX_MS = 24000, WX_IDS = ['clear', 'cloudy', 'precip'], WXP = Object.fromEntries(params.weather.presets.map((w) => [w.id, w]));
+  const SKY = { day: new THREE.Color(0xbfd6ee), overcast: new THREE.Color(0x9aa3ad), night: new THREE.Color(0x141a24), dusk: new THREE.Color(0x5a4a5e), tmp: new THREE.Color(), a: new THREE.Color(), g: new THREE.Color() };
+  let simHour = (18.5 + Number(Q.get('t') ?? 0)) % 24, playing = !reduce, wxAuto = true, wxId = 'clear', wxClock = 0, solar = 1;
+  const clockIn = $('clock'), playBtn = $('play');
+  const setPlaying = (on) => { playing = on; playBtn.setAttribute('aria-label', on ? '시간 멈추기' : '시간 흐르게 하기'); playBtn.textContent = on ? '❚❚' : '▶'; };
+  setPlaying(playing);
+  playBtn.addEventListener('click', () => setPlaying(!playing));
+  clockIn.addEventListener('input', () => { simHour = Number(clockIn.value); });
+  const setWx = (id, auto) => { wxId = id; wxAuto = auto; document.querySelectorAll('#wx button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.wx === id))); };
+  document.querySelectorAll('#wx button').forEach((b) => b.addEventListener('click', () => setWx(b.dataset.wx, false)));
+  setWx('clear', true);
+  const hhmm = (h) => `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`;
+  const NOON_EL = Math.PI / 2 - LAT + DEC;
   function ambience(now, dt) {
-    const el0 = Math.max(0, now - clock0), hr = reduce ? 18.5 : hourAt(clock0 + el0), w = WX[reduce ? 0 : Math.floor(el0 / WX_MS) % WX.length]; // rAF 시각이 시작 시각보다 앞설 수 있어 0으로 막는다
-    solar += (w.solar - solar) * Math.min(1, dt * 0.8);
-    const day = Math.max(0, Math.sin(((hr - 6) / 12) * Math.PI));
-    sun.intensity = 0.35 + 1.4 * day * (0.25 + 0.75 * solar); hemi.intensity = 0.75 + 0.35 * day; // 밤에도 집 안이 읽히도록 달빛·하늘빛 하한
-    const az = ((hr - 12) * Math.PI) / 12, el = 0.15 + 0.95 * day, c = UNIT_C;
-    sun.position.set(c.x - Math.cos(az) * Math.cos(el) * 40, c.y + Math.sin(el) * 40 + 6, c.z - Math.sin(az) * Math.cos(el) * 40); sun.target.position.copy(c);
-    sun.color.setHSL(day > 0.05 ? 0.09 : 0.6, day > 0.05 ? 0.8 * (1 - day) + 0.1 : 0.35, 0.72 + 0.22 * day); // 밤은 푸른 달빛
-    SKY.tmp.copy(SKY.overcast).lerp(SKY.day, solar); SKY.a.copy(SKY.night).lerp(SKY.tmp, Math.min(1, day * 1.5));
+    if (playing) { simHour = (simHour + dt * 24000 / DAY_MS) % 24; if (wxAuto && (wxClock += dt * 1000) > WX_MS) { wxClock = 0; setWx(WX_IDS[(WX_IDS.indexOf(wxId) + 1) % WX_IDS.length], true); } }
+    if (document.activeElement !== clockIn) clockIn.value = simHour.toFixed(2);
+    const w = WXP[wxId], hr = simHour;
+    solar += (w.solar - solar) * Math.min(1, dt * 1.5);
+    const S = skyDir(hr, DEC), Mo = skyDir((hr + 12) % 24, -DEC), up = S.el > 0, day = Math.max(0, Math.sin(S.el)) / Math.sin(NOON_EL);
+    const dusk = Math.max(0, 1 - Math.abs(S.el) / 0.2); // 해 뜨고 질 무렵
+    sunOrb.position.copy(S.v).multiplyScalar(DOME); sunOrb.visible = S.el > -0.05;
+    moonOrb.position.copy(Mo.v).multiplyScalar(DOME); moonOrb.visible = Mo.el > -0.05 && !up;
+    sunOrb.children[1].material.opacity = 0.35 + 0.65 * solar;
+    // 빛 방향 = 보이는 해(낮) 또는 달(밤). 그림자도 그 방향으로 진다
+    const L = up ? S.v : Mo.v; sun.position.copy(UNIT_C).addScaledVector(L, 30); sun.target.position.copy(UNIT_C);
+    sun.intensity = up ? 0.3 + 1.7 * day * (0.25 + 0.75 * solar) : 0.25 + 0.3 * Math.max(0, Mo.el);
+    sun.color.setHSL(up ? 0.09 : 0.6, up ? 0.15 + 0.7 * dusk : 0.35, up ? 0.82 + 0.1 * day : 0.78);
+    hemi.intensity = 0.7 + 0.45 * day;
+    SKY.tmp.copy(SKY.overcast).lerp(SKY.day, solar); SKY.a.copy(SKY.night).lerp(SKY.tmp, Math.min(1, day * 1.6)).lerp(SKY.dusk, dusk * 0.35 * solar);
     sc.background.copy(SKY.a); sc.fog.color.copy(SKY.a);
-    ground.material.color.setHex(0x2a3344).lerp(SKY.g.copy(SKY.tmp).multiplyScalar(0.55), day * 0.7);
-    for (const m of windowMats) m.emissiveIntensity = m.userData.lit ? 1.3 * (1 - day) : 0;
+    ground.material.color.setHex(0x2a3344).lerp(SKY.g.copy(SKY.tmp).multiplyScalar(0.62), day * 0.75);
+    stars.material.opacity = Math.max(0, 1 - day * 4) * (0.3 + 0.7 * solar);
+    for (const m of windowMats) m.emissiveIntensity = m.userData.lit ? 1.3 * (1 - Math.min(1, day * 2)) : 0;
     drops.visible = w.precip && !reduce && unit.visible;
     if (drops.visible) { const pos = dropGeo.attributes.position; for (let i = 0; i < N_DROPS; i++) { let y = pos.getY(i) - 7 * dt; if (y < 0) y += 10; pos.setY(i, y); } pos.needsUpdate = true; }
-    const h0 = Math.floor(hr), mm = Math.floor((hr % 1) * 60);
-    $('hud').textContent = `${String(h0).padStart(2, '0')}:${String(mm).padStart(2, '0')} · ${w.label} · 외기 ${fmt(outdoorTemp(params, M, h0, w.offsetC), 1)}℃`;
+    $('clockOut').textContent = `${hhmm(hr)} · ${w.label} · 외기 ${fmt(outdoorTemp(params, M, Math.floor(hr), w.offsetC), 1)}℃`;
   }
 
   // --- 이름표: 켠 기기는 "이름 +kW", 꺼진 기기는 누를 수 있는 점(3D를 직접 조작). 키보드는 숨은 목록이 맡는다
@@ -228,13 +270,13 @@ function build3d(THREE, { OrbitControls }, { building }, { buildShell, buildDevi
     el.addEventListener('click', () => toggle(d.id)); $('tags').append(el); tagEl[d.id] = el;
   }
   let hover = null, ready = false, W = 1, H_ = 1;
-  const v3 = new THREE.Vector3();
+  const v3 = new THREE.Vector3(); const hud = $('hud');
   function placeTags() {
     const pos = [];
     for (const d of D) {
       const el = tagEl[d.id], v = vis[d.id][0], big = d.on || hover === d.id;
       el.classList.toggle('on', ready && d.on); el.classList.toggle('spot', ready && !big); el.classList.toggle('hint', ready && !d.on && hover === d.id);
-      const html = d.on ? `${d.name} <span class="k num">+${fmt(d.kw, 2)}kW</span>` : hover === d.id ? `${d.name} <span class="k num">+${fmt(d.kw, 2)}kW · 눌러서 켜기</span>` : '';
+      const html = d.on ? `${d.name} <span class="k num">+${kwTxt(d.kw)}kW</span>` : hover === d.id ? `${d.name} <span class="k num">+${kwTxt(d.kw)}kW · 눌러서 켜기</span>` : '';
       if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
       if (!ready) continue;
       v3.set(v.root.position.x, v.top, v.root.position.z).add(UNIT_ORIGIN).project(cam);
@@ -242,7 +284,8 @@ function build3d(THREE, { OrbitControls }, { building }, { buildShell, buildDevi
       pos.push({ el, x: (v3.x + 1) / 2 * W, y: (1 - v3.y) / 2 * H_, big });
     }
     // 글 이름표만 겹침을 푼다(점은 기기 바로 위). 원래 자리에서 위·아래 번갈아 빈 줄 찾기, 화면 안 고정
-    pos.sort((a, b) => a.y - b.y); const placed = [];
+    pos.sort((a, b) => a.y - b.y); const placed = [], hb = hud.getBoundingClientRect(), sb = stage.getBoundingClientRect();
+    const hudR = { left: hb.left - sb.left - 4, right: hb.right - sb.left + 4, top: hb.top - sb.top - 4, bottom: hb.bottom - sb.top + 4 };
     for (const t of pos) if (!t.big) { // 점 먼저: 기기 바로 위, 화면 끝에서 잘리지 않게. 글 이름표는 점을 피한다
       const x = Math.min(W - 16, Math.max(16, t.x)), y = Math.min(H_ - 16, Math.max(16, t.y));
       t.el.style.left = x + 'px'; t.el.style.top = y + 'px'; placed.push({ x, y: y + 14, w: 28 });
@@ -250,7 +293,8 @@ function build3d(THREE, { OrbitControls }, { building }, { buildShell, buildDevi
     for (const t of pos) {
       if (!t.big) continue;
       const w = t.el.offsetWidth, hw = w / 2 + 4, x = Math.min(W - hw, Math.max(hw, t.x));
-      const free = (y) => y >= 34 && y <= H_ - 4 && !placed.some((p) => Math.abs(p.x - x) < (p.w + w) / 2 + 6 && Math.abs(p.y - y) < 28);
+      const free = (y) => y >= 34 && y <= H_ - 4 && !placed.some((p) => Math.abs(p.x - x) < (p.w + w) / 2 + 6 && Math.abs(p.y - y) < 28)
+        && !(x + w / 2 > hudR.left && x - w / 2 < hudR.right && y - 30 < hudR.bottom && y > hudR.top); // 시뮬레이터 패널 밑으로 숨지 않게
       let y = t.y; for (let i = 1; i < 16 && !free(y); i++) y = t.y + (i % 2 ? -1 : 1) * Math.ceil(i / 2) * 30;
       t.el.style.left = x + 'px'; t.el.style.top = y + 'px'; placed.push({ x, y, w });
     }
@@ -262,24 +306,25 @@ function build3d(THREE, { OrbitControls }, { building }, { buildShell, buildDevi
   // --- 카메라: 마우스로 회전·확대 (OrbitControls). 처음에는 동 전체 → 세대로 확대 연출
   const controls = new OrbitControls(cam, $('cv'));
   Object.assign(controls, { enableDamping: true, dampingFactor: 0.08, enablePan: false, minDistance: 7, maxDistance: 70, maxPolarAngle: Math.PI * 0.46, minPolarAngle: Math.PI * 0.08, enabled: false });
-  const k = wide.matches ? 1.12 : 0.92;
-  // 끝 시점: 남쪽(앞면, −x) 바깥에서 비스듬히 내려다본다 → 확대 경로가 동 몸체를 뚫지 않는다
-  const END_T = UNIT_C.clone(), END_P = new THREE.Vector3(UNIT_C.x - 8.4 * SPAN * k, UNIT_C.y + 8.2 * SPAN * k, UNIT_C.z + 4.6 * SPAN * k);
-  const START_T = new THREE.Vector3(DX / 2, HEIGHT * 0.42, WIDTH / 2), START_P = new THREE.Vector3(-105, HEIGHT * 1.1, WIDTH / 2 + 70);
+  const k = wide.matches ? 1.5 : 1.25;
+  // 끝 시점: 북쪽(+x) 바깥 위에서 남쪽을 본다 → 해가 늘 앞(남쪽 하늘)을 지나 보이고, 그림자는 보는 쪽으로 진다(오전 해 왼쪽, 오후 해 오른쪽)
+  const END_T = UNIT_C.clone(), END_P = new THREE.Vector3(UNIT_C.x + 8.4 * SPAN * k, UNIT_C.y + 8.2 * SPAN * k, UNIT_C.z - 3.2 * SPAN * k);
+  const START_T = new THREE.Vector3(DX / 2, HEIGHT * 0.42, WIDTH / 2), START_P = new THREE.Vector3(DX + 105, HEIGHT * 1.1, WIDTH / 2 - 70); // 북동쪽 멀리서 시작(경로가 동 몸체 바깥)
   const INTRO_MS = 5200, upper = unitBoxes.filter((b) => b.f > UF || (b.f === UF && b.k === UK));
   let introT0 = performance.now(), introDone = false; const FREEZE = Q.get('introAt');
   const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
   function setUpper(a) { for (const b of upper) { for (const m of b.mats) m.opacity = a; b.m.visible = a > 0.01; } }
-  function setCity(a) { for (const m of cityMats) m.opacity = Math.min(m.opacity, a); city.visible = a > 0.01; } // 세대만 남기고 동·이웃 동·기둥을 지운다
+  function setCity(a) { for (const m of cityMats) m.opacity = Math.min(m.opacity, a); city.visible = a > 0.01; if (!city.visible) ground.position.y = UNIT_ORIGIN.y - 0.2; }
+  // ↑ 세대만 남기고 동·이웃 동·기둥을 지운다. 지면은 세대 바닥 바로 아래로 올려 그림자가 붙어 보이게(공중에 뜬 그림자 방지)
   function finishIntro() {
     if (introDone) return;
-    introDone = true; cam.position.copy(END_P); controls.target.copy(END_T); setUpper(0); setCity(0); unit.visible = true; ready = true;
+    introDone = true; cam.position.copy(END_P); controls.target.copy(END_T); setUpper(0); setCity(0); unit.visible = true; dial.visible = true; ready = true;
     controls.enabled = true; controls.update(); document.body.classList.remove('intro'); $('cv').style.cursor = 'grab'; sync(false);
   }
   function intro(now) {
     const t = FREEZE != null ? Number(FREEZE) : Math.min(1, Math.max(0, now - introT0) / INTRO_MS), e = ease(t); // ?introAt=0~1 은 연출 중간을 멈춰 보는 검증용
     cam.position.lerpVectors(START_P, END_P, e); controls.target.lerpVectors(START_T, END_T, e); cam.lookAt(controls.target);
-    const f = Math.min(1, Math.max(0, (t - 0.45) / 0.3)); setUpper(1 - f); unit.visible = f > 0;
+    const f = Math.min(1, Math.max(0, (t - 0.45) / 0.3)); setUpper(1 - f); unit.visible = f > 0; dial.visible = t > 0.8;
     if (t > 0.75) setCity(1 - (t - 0.75) / 0.25); // 마지막 25%에 나머지 동 모형이 사라진다
     if (t >= 1 && FREEZE == null) finishIntro();
   }
@@ -308,7 +353,7 @@ function build3d(THREE, { OrbitControls }, { building }, { buildShell, buildDevi
   cv.addEventListener('pointerleave', () => { hover = null; });
   cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); cancelAnimationFrame(loopRaf); useStill('context-lost'); });
 
-  scene = { refresh, cam, vis, controls, finishIntro, renderer, sc, placeTags, get introDone() { return introDone; }, hour: () => hourAt(performance.now()) };
+  scene = { refresh, cam, vis, controls, finishIntro, renderer, sc, placeTags, get introDone() { return introDone; }, hour: () => simHour };
   stage.dataset.mode = '3d';
   addEventListener('resize', layout); wide.addEventListener('change', () => location.reload());
   layout(); refresh();
