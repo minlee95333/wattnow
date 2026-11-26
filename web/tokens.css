@@ -1,0 +1,147 @@
+/* DESIGN.md 토큰 블록 사본 (원본: DESIGN.md, 수정은 DESIGN.md에서 하고 다시 복사) */
+/* ===== WattNow DESIGN.md token block — 이 블록을 그대로 복사해 쓴다 ===== */
+:root {
+  /* --- 원시 램프 (직접 참조 금지, 별칭으로만) --- */
+  --slate-bg: #151a1f;      /* B dark accent-2 */
+  --slate-surface: #172330; /* B dark accent-3 */
+  --slate-raise: #192c3e;   /* B dark accent-4 */
+  --slate-line-1: #383c41;  /* B dark neutral-6 */
+  --slate-line-2: #444a50;  /* B dark neutral-7 */
+  --slate-line-3: #5a6169;  /* B dark neutral-8 */
+  --slate-tick: #8a939d;    /* B dark neutral-9 */
+  --slate-text-2: #b2b8be;  /* B dark neutral-11 */
+  --slate-text: #e5e8ec;    /* B dark neutral-12 */
+  --slate-blue-9: #4d97df;  /* B dark accent-9 */
+  --slate-blue-11: #91bce8; /* B dark accent-11 */
+  --amber-fill: #e8a95c;    /* B dark amber-9 */
+  --amber-text-d: #d6b085;  /* B dark amber-11 */
+  --amber-paper-12: #fce3cb;/* A dark accent-12 */
+  --verm-9: #e36749;        /* C dark accent-9 */
+  --paper-1: #fdfdfc;       /* A light neutral-1 */
+  --paper-2: #faf8f7;       /* A light neutral-2 */
+  --paper-3: #f2f0ee;       /* A light neutral-3 */
+  --paper-line-1: #d7d1cb;  /* A light neutral-6 */
+  --paper-line-2: #c9c2bb;  /* A light neutral-7 */
+  --paper-line-3: #b2a9a1;  /* A light neutral-8 */
+  --paper-text-2: #68625d;  /* A light neutral-11 */
+  --paper-text: #302d2b;    /* A light neutral-12 */
+  --paper-blue-3: #e5f2ff;  /* A light blue-3 */
+  --paper-blue-11: #3e678b; /* A light blue-11 */
+  --amber-ink: #8a5514;     /* D light accent-11 */
+  --amber-tint: #ffeddc;    /* D light accent-3 */
+  --verm-11: #924d3c;       /* C light accent-11 */
+  --verm-3: #ffece7;        /* C light accent-3 */
+
+  /* --- 서체 --- */
+  --font-sans: "Pretendard", "Pretendard Variable", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+  --font-num: "Bahnschrift", "DIN Alternate", "Pretendard", "Malgun Gothic", sans-serif;
+
+  /* --- 타입 스케일 (390px → 1440px 유동, 이후 고정) --- */
+  --text-xs: clamp(0.75rem, 0.7268rem + 0.095vw, 0.8125rem);
+  --text-sm: clamp(0.875rem, 0.8518rem + 0.095vw, 0.9375rem);
+  --text-base: clamp(1rem, 0.9768rem + 0.095vw, 1.0625rem);
+  --text-lg: clamp(1.125rem, 1.0786rem + 0.19vw, 1.25rem);
+  --text-xl: clamp(1.3125rem, 1.2429rem + 0.286vw, 1.5rem);
+  --text-2xl: clamp(1.5625rem, 1.4464rem + 0.476vw, 1.875rem);
+  --text-3xl: clamp(1.875rem, 1.6429rem + 0.952vw, 2.5rem);
+  --text-4xl: clamp(2.375rem, 1.5857rem + 3.238vw, 4.5rem);
+  --leading-body: 1.65; --leading-head: 1.2; --leading-display: 1.12; --leading-num: 1;
+  --tracking-display: -0.03em;
+  --measure: 36em;
+
+  /* --- 공간·모양 --- */
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 24px;
+  --space-6: 32px; --space-7: 48px; --space-8: 64px; --space-9: 96px;
+  --gutter: clamp(16px, 0.4286rem + 2.286vw, 40px);  /* 390: 16px → 1440: 40px */
+  --section-pad: clamp(56px, 2.5rem + 3.81vw, 96px);
+  --wrap: 1200px;
+  --radius-sm: 2px;  /* 막대·칩·눈금 캡 */
+  --radius-md: 6px;  /* 버튼·입력·스크림·영수증 윗모서리 */
+  --hairline: 1px;
+  --target-min: 44px;
+
+  /* --- 모션 예산 --- */
+  --dur-micro: 120ms;   /* 누름, 켬/끔 토글 */
+  --dur-state: 220ms;   /* 구간 색 전환, 상태 변화, 펼침 */
+  --dur-count: 480ms;   /* 숫자 롤링(값 트윈) — 표현 순간 전용 */
+  --dur-scene-turn: 90s;/* 3D 대기 회전 1바퀴 (선택, Phase 5) */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);   /* 들어옴·숫자 정착 (landing.html 연속) */
+  --ease-in: cubic-bezier(0.7, 0, 0.84, 0);     /* 나감 */
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);/* 토글·위치 교환 */
+
+  /* --- 스크림 (3D 위 텍스트 판) --- */
+  --scrim: rgba(21, 26, 31, 0.84); /* = --slate-bg @84%, 최소 0.80 */
+}
+
+/* ===== 종이 표면 (기본) + 영수증 ===== */
+:root, [data-surface="paper"], .receipt {
+  --background: var(--paper-3);
+  --surface: var(--paper-2);
+  --surface-raised: var(--paper-1);
+  --surface-hover: var(--paper-1);
+  --border-subtle: var(--paper-line-1);
+  --border: var(--paper-line-2);
+  --border-strong: var(--paper-line-3);  /* 장식 구분선 전용 — 조작 요소 테두리 금지 */
+  --border-field: var(--paper-text-2);   /* 조작 요소 테두리(입력·2차 버튼·토글) ≥3:1 */
+  --text: var(--paper-text);
+  --text-secondary: var(--paper-text-2);
+  --accent-solid: var(--paper-text);      /* 1차 버튼 = 잉크 키 */
+  --accent-solid-hover: var(--paper-text-2);
+  --accent-on-solid: var(--paper-1);
+  --accent-text: var(--paper-blue-11);    /* 링크 */
+  --focus: var(--paper-blue-11);
+  --ruler: var(--paper-text-2);
+  --elec: var(--amber-ink);               /* 전기 값 글자 */
+  --elec-fill: var(--amber-ink);          /* 전기 바늘·막대 */
+  --elec-bg: var(--amber-tint);
+  --tier-1: var(--paper-blue-11);  --tier-1-bg: var(--paper-blue-3);
+  --tier-2: var(--amber-ink);      --tier-2-bg: var(--amber-tint);
+  --tier-3: var(--verm-11);        --tier-3-bg: var(--verm-3);
+  --error-bg: #ffebe9;   --error-solid: #974843;   --error-text: #974843;   /* A light error-3/-11 */
+  --success-bg: #e0f8e0; --success-solid: #337437; --success-text: #337437; /* A light success-3/-11 */
+  --warning-bg: #f9f0dd; --warning-solid: #76602f; --warning-text: #76602f; /* A light warning-3/-11 */
+  --info-bg: #e3f3ff;    --info-solid: #3d6886;    --info-text: #3d6886;    /* A light info-3/-11 */
+  --shadow-receipt: drop-shadow(0 1px 1px rgba(48, 45, 43, 0.08)) drop-shadow(0 10px 22px rgba(48, 45, 43, 0.10));
+  color-scheme: light;
+}
+.receipt { background: var(--surface-raised); color: var(--text); }
+
+/* ===== 계기 표면 (어두움) ===== */
+[data-surface="gauge"] {
+  --background: var(--slate-bg);
+  --surface: var(--slate-surface);
+  --surface-raised: var(--slate-raise);
+  --surface-hover: var(--slate-raise);
+  --border-subtle: var(--slate-line-1);
+  --border: var(--slate-line-2);
+  --border-strong: var(--slate-line-3);  /* 장식 구분선 전용 — 조작 요소 테두리 금지 */
+  --border-field: var(--slate-tick);      /* 조작 요소 테두리(입력·2차 버튼·토글) ≥3:1 */
+  --text: var(--slate-text);
+  --text-secondary: var(--slate-text-2);
+  --accent-solid: var(--slate-text);      /* 1차 버튼 = 종이색 키 */
+  --accent-solid-hover: var(--amber-paper-12);
+  --accent-on-solid: var(--slate-bg);
+  --accent-text: var(--slate-blue-11);    /* 링크 */
+  --focus: var(--slate-blue-11);
+  --ruler: var(--slate-tick);
+  --elec: var(--amber-text-d);
+  --elec-fill: var(--amber-fill);         /* 계기 주 값·바늘 */
+  --elec-bg: #2a2014;                     /* B dark amber-3 */
+  --tier-1: var(--slate-blue-9);   --tier-1-bg: #172330;
+  --tier-2: var(--amber-fill);     --tier-2-bg: #2a2014;
+  --tier-3: var(--verm-9);         --tier-3-bg: #311c16; /* C dark accent-3 */
+  --error-bg: #331a18;   --error-solid: #e1524f;   --error-text: #f49c95;   /* B dark error-3/-9/-11 */
+  --success-bg: #152715; --success-solid: #5ad664; --success-text: #88cb8a; /* B dark success */
+  --warning-bg: #282113; --warning-solid: #dbb155; --warning-text: #cdb482; /* B dark warning */
+  --info-bg: #17242d;    --info-solid: #5baee5;    --info-text: #90bedf;    /* B dark info */
+  --shadow-receipt: none; /* 잉크 위 종이는 이미 최대 대비 — 그림자 불필요 */
+  color-scheme: dark;
+  background: var(--background);
+  color: var(--text);
+}
+
+/* ===== 모션 축소 ===== */
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur-micro: 0.01ms; --dur-state: 0.01ms; --dur-count: 0.01ms; }
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
