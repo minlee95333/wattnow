@@ -74,7 +74,9 @@ h1 span { display: block; }
 }
 .skip { position: absolute; right: var(--space-3); bottom: var(--space-3); display: none; min-height: 36px; padding: 0 var(--space-3); background: var(--scrim); border: 1px solid var(--border-field); border-radius: var(--radius-md); color: var(--text); font-size: var(--text-xs); cursor: pointer; }
 body.intro .skip { display: block; }
-body.intro .tags, body.intro .hud { visibility: hidden; }
+.tags { transition: opacity 600ms var(--ease-out); }
+body.intro .tags { opacity: 0; pointer-events: none; }
+.card, .toast { transition: opacity 600ms var(--ease-out); }
 .hint-line { margin: var(--space-1) 0 0; font-size: var(--text-xs); color: var(--text-secondary); }
 body.still .hint-line { display: none; }
 

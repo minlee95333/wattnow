@@ -370,25 +370,49 @@ function build3d(THREE, { OrbitControls }, { building }, { buildShell, buildDevi
   const END_T = UNIT_C.clone(), END_P = new THREE.Vector3(UNIT_C.x + 8.4 * SPAN * k, UNIT_C.y + 8.2 * SPAN * k, UNIT_C.z - 3.2 * SPAN * k);
   // 시작: 단지와 주변 도시를 높은 사선 항공 시점으로(분양 조감도 구도). 북동쪽 하늘에서 동 중간 높이를 본다
   const START_T = new THREE.Vector3(DX / 2, HEIGHT * 0.3, WIDTH / 2), START_P = new THREE.Vector3(DX + 115, HEIGHT * 1.9, WIDTH / 2 - 95);
-  const INTRO_MS = 5200, upper = unitBoxes.filter((b) => b.f > UF || (b.f === UF && b.k === UK));
-  let introT0 = performance.now(), introDone = false; const FREEZE = Q.get('introAt');
-  const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
-  function setUpper(a) { for (const b of upper) { for (const m of b.mats) m.opacity = a; b.m.visible = a > 0.01; } }
-  function setCity(a) { for (const m of cityMats) m.opacity = Math.min(m.opacity, a); city.visible = a > 0.01; if (!city.visible) ground.position.y = UNIT_ORIGIN.y - 0.2; }
-  // ↑ 세대만 남기고 동·주변 도시를 지운다. 지면은 세대 바닥 바로 아래로 올려 그림자가 붙어 보이게(공중에 뜬 그림자 방지)
+  // 확대 연출(7초): 카메라는 직선이 아니라 목표점을 중심으로 거리·높이·방향을 따로 풀어 곡선으로 돌아 내려온다.
+  // 위층은 꼭대기부터 한 층씩 들려 나가며 사라지고(마지막이 시연 세대의 지붕), 주변 도시는 서서히 걷히며 지면이 세대 바닥까지 함께 올라온다
+  const INTRO_MS = 7000, FREEZE = Q.get('introAt');
+  const clamp01 = (x) => Math.min(1, Math.max(0, x)), seg = (t, a, b) => clamp01((t - a) / (b - a));
+  const inOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2), inOutSine = (t) => -(Math.cos(Math.PI * t) - 1) / 2;
+  const upper = unitBoxes.filter((b) => b.f > UF || (b.f === UF && b.k === UK)).map((b) => {
+    const order = b.f === UF ? 1 : (VIS_FLOORS - b.f) / Math.max(1, VIS_FLOORS - UF - 1); // 0 = 맨 위층 … 1 = 시연 세대 지붕
+    return { ...b, y0: b.m.position.y, a: 0.34 + order * 0.28 };
+  });
+  const upperMats = new Set(upper.flatMap((b) => b.mats)), restMats = [...cityMats].filter((m) => !upperMats.has(m));
+  const sphA = new THREE.Spherical().setFromVector3(START_P.clone().sub(START_T)), sphB = new THREE.Spherical().setFromVector3(END_P.clone().sub(END_T));
+  if (sphB.theta - sphA.theta > Math.PI) sphB.theta -= 2 * Math.PI; else if (sphA.theta - sphB.theta > Math.PI) sphB.theta += 2 * Math.PI; // 짧은 쪽으로 돈다
+  const sph = new THREE.Spherical(), off = new THREE.Vector3();
+  const dialMats = []; dial.traverse((o) => { if (o.material) { o.material.transparent = true; dialMats.push([o.material, o.material.opacity]); } });
+  let prog = 0, rate = 1, introDone = false;
+  function stagePose(t) {
+    // 처음 5%는 조감도 구도에서 천천히 떠 있다가 곡선으로 내려온다
+    const m = t < 0.05 ? t * 0.4 : 0.02 + (t - 0.05) / 0.95 * 0.98;
+    const r = inOutSine(m), ang = inOutSine(m), tg = inOutCubic(clamp01(m * 1.08));
+    controls.target.lerpVectors(START_T, END_T, tg);
+    sph.radius = sphA.radius + (sphB.radius - sphA.radius) * r;
+    sph.phi = sphA.phi + (sphB.phi - sphA.phi) * inOutSine(clamp01(m * 1.15));
+    sph.theta = sphA.theta + (sphB.theta - sphA.theta) * ang;
+    cam.position.copy(controls.target).add(off.setFromSpherical(sph)); cam.lookAt(controls.target);
+    for (const b of upper) { const p = seg(t, b.a, b.a + 0.12), e = inOutSine(p); for (const mt of b.mats) mt.opacity = 1 - e; b.m.position.y = b.y0 + e * H * 3; b.m.visible = p < 1; }
+    unit.visible = t > 0.5;
+    const cf = inOutSine(seg(t, 0.7, 0.95)); // 주변 도시·아래층이 걷히며 지면이 세대 바닥으로
+    for (const mt of restMats) mt.opacity = 1 - cf;
+    city.visible = cf < 1; ground.position.y = cf * (UNIT_ORIGIN.y - 0.2);
+    const df = inOutSine(seg(t, 0.82, 1)); dial.visible = df > 0; for (const [mt, base] of dialMats) mt.opacity = base * df;
+  }
   function finishIntro() {
     if (introDone) return;
-    introDone = true; cam.position.copy(END_P); controls.target.copy(END_T); setUpper(0); setCity(0); unit.visible = true; dial.visible = true; ready = true;
+    introDone = true; prog = 1; stagePose(1); unit.visible = true; dial.visible = true; ready = true;
     controls.enabled = true; controls.update(); document.body.classList.remove('intro'); $('cv').style.cursor = 'grab'; sync(false);
   }
-  function intro(now) {
-    const t = FREEZE != null ? Number(FREEZE) : Math.min(1, Math.max(0, now - introT0) / INTRO_MS), e = ease(t); // ?introAt=0~1 은 연출 중간을 멈춰 보는 검증용
-    cam.position.lerpVectors(START_P, END_P, e); controls.target.lerpVectors(START_T, END_T, e); cam.lookAt(controls.target);
-    const f = Math.min(1, Math.max(0, (t - 0.45) / 0.3)); setUpper(1 - f); unit.visible = f > 0; dial.visible = t > 0.8;
-    if (t > 0.75) setCity(1 - (t - 0.75) / 0.25); // 마지막 25%에 나머지 동·주변 도시가 사라진다
-    if (t >= 1 && FREEZE == null) finishIntro();
+  function intro(now, dt) {
+    if (FREEZE != null) return stagePose(Number(FREEZE)); // ?introAt=0~1 은 연출 중간을 멈춰 보는 검증용
+    prog = Math.min(1, prog + dt * 1000 / INTRO_MS * rate); stagePose(prog);
+    if (prog >= 1) finishIntro();
   }
-  $('skip').addEventListener('click', finishIntro);
+  const fastForward = () => { if (!introDone) rate = Math.max(rate, (1 - prog) * INTRO_MS / 800); }; // 건너뛰기: 남은 연출을 0.8초에 감는다
+  $('skip').addEventListener('click', fastForward);
   if (matchMedia('(pointer: coarse)').matches) document.querySelector('.hint-line').textContent = '끌어서 돌려 보기 · 두 손가락으로 확대';
 
   function layout() {
@@ -404,7 +428,7 @@ function build3d(THREE, { OrbitControls }, { building }, { buildShell, buildDevi
     let o = ray.intersectObjects(roots, true)[0]?.object; while (o && o.userData.id === undefined) o = o.parent; return o?.userData.id ?? null;
   };
   let down = null;
-  cv.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; finishIntro(); });
+  cv.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; fastForward(); }); // 연출 중 클릭도 남은 연출을 빠르게 감는다
   cv.addEventListener('pointerup', (e) => { if (!down || !ready || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return; down = null; const id = pickAt(e); if (id) toggle(id); });
   let hoverRaf = 0;
   if (matchMedia('(hover: hover)').matches) cv.addEventListener('pointermove', (e) => {
@@ -420,11 +444,11 @@ function build3d(THREE, { OrbitControls }, { building }, { buildShell, buildDevi
 
   // 매 프레임 코어 루프가 부른다
   function frame(now, dt, c) {
-    if (!introDone) intro(now); else controls.update();
+    if (!introDone) intro(now, dt); else controls.update();
     ambience(c, dt);
     renderer.render(sc, cam); placeTags();
   }
-  scene = { refresh, frame, cam, vis, controls, finishIntro, renderer, sc, placeTags, get introDone() { return introDone; } };
+  scene = { refresh, frame, cam, vis, controls, finishIntro, stagePose, renderer, sc, placeTags, get introDone() { return introDone; } };
 }
 
 /* 6. 코어 루프: 3D가 없어도 시간이 흐르고 누적된다. 탭이 숨으면 브라우저가 멈추고, 돌아오면 이어서 흐른다 */
