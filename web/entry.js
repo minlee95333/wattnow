@@ -1,6 +1,6 @@
 // 와트나우 입구: 아파트 동 전체 → 한 세대로 확대 → 3D 안 기기를 직접 켜면 한 달 요금 증가분을 계산한다.
 // 계산은 src/tariff.js·src/twin.js·data/params.json만 쓴다(계기판·입주민 데모와 같은 엔진).
-// 장면 시계(낮·밤), 날씨, 구성원 이동은 분위기 연출이며 요금 계산에 들어가지 않는다(기준은 4월 고정).
+// 장면 시계(낮·밤), 날씨는 분위기 연출이며 요금 계산에 들어가지 않는다(기준은 4월 고정).
 // 3D는 동적 import: 실패해도 목록·숫자는 동작하고 정지 이미지가 남는다.
 import { cost, elecTiers } from '/src/tariff.js';
 import { simulateMonth } from '/src/twin.js';
@@ -77,7 +77,7 @@ function sync(announce) {
   setWon(T.won);
   document.querySelectorAll('.dev').forEach((b) => b.setAttribute('aria-pressed', D.find((x) => x.id === b.dataset.id).on));
   $('sumLine').innerHTML = T.n ? `켠 기기 ${T.n}개 · 합계 <span class="num">${fmt(T.kw, 2)}</span>kW · 한 달 <span class="num">+${fmt(T.kwh, 1)}</span>kWh`
-    : stage.dataset.mode === '3d' ? '아직 켠 기기가 없어요. 집 안의 점을 눌러 기기를 켜 보세요.' : '아직 켠 기기가 없어요. 기기 목록을 눌러 켜 보세요.';
+    : stage.dataset.mode === 'still' ? '아직 켠 기기가 없어요. 기기 목록을 눌러 켜 보세요.' : '아직 켠 기기가 없어요. 집 안의 점을 눌러 기기를 켜 보세요.';
   const up = T.tier > 1;
   $('tierLine').textContent = T.n ? `합계 ${fmt(T.tot)}kWh · ${T.tier}구간${up ? ` (${fmt(TIERS[T.tier - 2].upToKwh)}kWh 초과분 kWh당 ${fmt(TIERS[T.tier - 1].wonPerKwh, 1)}원, 기본요금 ${fmt(TIERS[T.tier - 2].basicWon)}→${fmt(TIERS[T.tier - 1].basicWon)}원)` : ''}` : `기준 ${fmt(BASE)}kWh · 1구간`;
   $('tierChip').textContent = `${T.tier}구간`;
@@ -139,7 +139,7 @@ function build3d(THREE, { OrbitControls }, { building }, { buildShell, buildDevi
   ground.rotation.x = -Math.PI / 2; ground.position.set(DX / 2, 0, WIDTH / 2); ground.receiveShadow = true; sc.add(ground);
 
   // 동 상자: 세대마다 상자 하나 + 남측 창 띠(밤에는 집집마다 불이 켜진다). 이웃 동 2개는 맥락용
-  const unitBoxes = [], windowMats = [];
+  const unitBoxes = [], windowMats = [], city = new THREE.Group(), cityMats = new Set(); sc.add(city); // 동 모형 전체(확대가 끝나면 걷어낸다)
   const boxGeo = new THREE.BoxGeometry(DX - 0.15, H - 0.18, DZ - 0.15), winGeo = new THREE.PlaneGeometry(DZ * 0.8, H * 0.32);
   let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647); // 시드 고정 난수(재현성)
   function tower(ox, oz, main) {
@@ -150,12 +150,12 @@ function build3d(THREE, { OrbitControls }, { building }, { buildShell, buildDevi
       const wm = new THREE.MeshStandardMaterial({ color: 0x8aa2bb, emissive: 0xffd59a, emissiveIntensity: 0, roughness: 0.3, transparent: true });
       wm.userData.lit = rnd() < 0.6; windowMats.push(wm);
       const glass = new THREE.Mesh(winGeo, wm); glass.position.set(-DX / 2 - 0.02, 0.2, 0); glass.rotation.y = -Math.PI / 2; m.add(glass);
-      m.castShadow = m.receiveShadow = !lowSpec; sc.add(m);
+      m.castShadow = m.receiveShadow = !lowSpec; city.add(m); cityMats.add(m.material); cityMats.add(wm);
       if (main) unitBoxes.push({ m, f, k, mats: [m.material, wm] });
     }
-    if (BASEY) { const colMat = new THREE.MeshStandardMaterial({ color: 0x3a4352 }), colGeo = new THREE.BoxGeometry(0.45, H, 0.45);
+    if (BASEY) { const colMat = new THREE.MeshStandardMaterial({ color: 0x3a4352, transparent: true }), colGeo = new THREE.BoxGeometry(0.45, H, 0.45);
       for (let k = 0; k < B.unitsPerFloor; k++) for (const x of [0.5, DX - 0.5]) for (const z of [0.5, DZ - 0.5]) {
-        const c = new THREE.Mesh(colGeo, colMat); c.position.set(ox + x, H / 2, oz + k * (DZ + GAP) + z); sc.add(c);
+        cityMats.add(colMat); const c = new THREE.Mesh(colGeo, colMat); c.position.set(ox + x, H / 2, oz + k * (DZ + GAP) + z); city.add(c);
       } }
   }
   tower(0, 0, true); tower(16, -WIDTH - 28, false); tower(16, WIDTH + 28, false);
@@ -190,38 +190,6 @@ function build3d(THREE, { OrbitControls }, { building }, { buildShell, buildDevi
   add('micro', buildCustom('전자레인지'), slot('kitchen', 1));
   add('hair', buildCustom('헤어드라이어'), slot('bed1', 0));
 
-  // --- 구성원 2명 (couple2 시간표: 기상·외출·귀가·취침). 방을 잇는 길(문 근처 경유점)을 따라 걷는다
-  const R = Object.fromEntries(LAYOUT.rooms.map((r) => [r.id, [r.x + r.w / 2, r.z + r.d / 2]]));
-  const NODES = { L1: [2.6, 6.2], L2: [4.2, 8.0], J: [5.6, 5.0], H: R.hall ?? [5.7, 2.6], B1: [3.2, 2.0], B2: [7.6, 3.6],
-    K1: [6.7, 6.9], K2: [8.9, 7.2], E: R.entry ?? [7.2, 9.9], H2: R.hall2 ?? [5.6, 9.9], B3: [2.8, 10.6] };
-  const EDGES = [['L1', 'L2'], ['L1', 'J'], ['L2', 'J'], ['J', 'H'], ['H', 'B1'], ['H', 'B2'], ['J', 'K1'], ['L2', 'K1'], ['K1', 'K2'], ['K1', 'E'], ['L2', 'H2'], ['H2', 'B3'], ['H2', 'E']];
-  const NB = {}; for (const [a, b] of EDGES) { (NB[a] ??= []).push(b); (NB[b] ??= []).push(a); }
-  const route = (a, b) => { const prev = { [a]: null }, q = [a]; while (q.length) { const n = q.shift(); if (n === b) break; for (const m of NB[n]) if (!(m in prev)) { prev[m] = n; q.push(m); } } const p = []; for (let n = b; n; n = prev[n]) p.unshift(n); return p; };
-  const people = [0xe5e8ec, 0xb2b8be].map((color, i) => {
-    const g = new THREE.Group(), m = new THREE.MeshStandardMaterial({ color, roughness: 0.7 });
-    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.16, 0.78, 4, 10), m); body.position.y = 0.6;
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 14, 10), m); head.position.y = 1.28;
-    body.castShadow = head.castShadow = !lowSpec; g.add(body, head); unit.add(g);
-    const at = i ? 'K1' : 'L1'; g.position.set(NODES[at][0], 0, NODES[at][1]);
-    return { g, at, path: [], wait: 1 + i * 2, home: i ? ['K1', 'K2', 'L2', 'B2'] : ['L1', 'L2', 'K1', 'B3'] };
-  });
-  const isAway = (hr) => hh.weekdayAway.some(([s, e]) => hr >= s && hr < e);
-  const isAsleep = (hr) => hr < hh.wake || hr >= hh.sleep;
-  function walk(p, dt, hr, now) {
-    const want = isAway(hr) ? 'E' : isAsleep(hr) ? 'B1' : null;
-    if (!p.path.length) {
-      p.g.visible = !(want === 'E' && p.at === 'E'); // 외출 중엔 현관에서 사라진다
-      if ((p.wait -= dt) > 0) return;
-      const goal = want ?? p.home[Math.floor(rnd() * p.home.length)];
-      if (goal === p.at) { p.wait = 2 + rnd() * 3; return; }
-      p.path = route(p.at, goal).slice(1);
-    }
-    p.g.visible = true;
-    const [tx, tz] = NODES[p.path[0]], dx = tx - p.g.position.x, dz = tz - p.g.position.z, dist = Math.hypot(dx, dz), step = 1.1 * dt;
-    if (dist <= step) { p.g.position.x = tx; p.g.position.z = tz; p.g.position.y = 0; p.at = p.path.shift(); if (!p.path.length) p.wait = 2 + rnd() * 4; }
-    else { p.g.position.x += dx / dist * step; p.g.position.z += dz / dist * step; p.g.rotation.y = Math.atan2(dx, dz); p.g.position.y = Math.abs(Math.sin(now / 160)) * 0.04; }
-  }
-
   // --- 비: 세대 위 상자 안에서 낙하·순환 (home3d.js와 같은 방식)
   const N_DROPS = lowSpec ? 500 : 1200, dropPos = new Float32Array(N_DROPS * 3);
   for (let i = 0; i < N_DROPS; i++) dropPos.set([CX - 9 * SPAN + (((i * 7919) % 1800) / 100) * SPAN, ((i * 104729) % 1000) / 100, CZ - 9 * SPAN + (((i * 1299709) % 1800) / 100) * SPAN], i * 3);
@@ -249,7 +217,6 @@ function build3d(THREE, { OrbitControls }, { building }, { buildShell, buildDevi
     for (const m of windowMats) m.emissiveIntensity = m.userData.lit ? 1.3 * (1 - day) : 0;
     drops.visible = w.precip && !reduce && unit.visible;
     if (drops.visible) { const pos = dropGeo.attributes.position; for (let i = 0; i < N_DROPS; i++) { let y = pos.getY(i) - 7 * dt; if (y < 0) y += 10; pos.setY(i, y); } pos.needsUpdate = true; }
-    if (!reduce && unit.visible) for (const p of people) walk(p, dt, hr, now);
     const h0 = Math.floor(hr), mm = Math.floor((hr % 1) * 60);
     $('hud').textContent = `${String(h0).padStart(2, '0')}:${String(mm).padStart(2, '0')} · ${w.label} · 외기 ${fmt(outdoorTemp(params, M, h0, w.offsetC), 1)}℃`;
   }
@@ -303,15 +270,17 @@ function build3d(THREE, { OrbitControls }, { building }, { buildShell, buildDevi
   let introT0 = performance.now(), introDone = false; const FREEZE = Q.get('introAt');
   const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
   function setUpper(a) { for (const b of upper) { for (const m of b.mats) m.opacity = a; b.m.visible = a > 0.01; } }
+  function setCity(a) { for (const m of cityMats) m.opacity = Math.min(m.opacity, a); city.visible = a > 0.01; } // 세대만 남기고 동·이웃 동·기둥을 지운다
   function finishIntro() {
     if (introDone) return;
-    introDone = true; cam.position.copy(END_P); controls.target.copy(END_T); setUpper(0); unit.visible = true; ready = true;
+    introDone = true; cam.position.copy(END_P); controls.target.copy(END_T); setUpper(0); setCity(0); unit.visible = true; ready = true;
     controls.enabled = true; controls.update(); document.body.classList.remove('intro'); $('cv').style.cursor = 'grab'; sync(false);
   }
   function intro(now) {
     const t = FREEZE != null ? Number(FREEZE) : Math.min(1, Math.max(0, now - introT0) / INTRO_MS), e = ease(t); // ?introAt=0~1 은 연출 중간을 멈춰 보는 검증용
     cam.position.lerpVectors(START_P, END_P, e); controls.target.lerpVectors(START_T, END_T, e); cam.lookAt(controls.target);
     const f = Math.min(1, Math.max(0, (t - 0.45) / 0.3)); setUpper(1 - f); unit.visible = f > 0;
+    if (t > 0.75) setCity(1 - (t - 0.75) / 0.25); // 마지막 25%에 나머지 동 모형이 사라진다
     if (t >= 1 && FREEZE == null) finishIntro();
   }
   $('skip').addEventListener('click', finishIntro);
@@ -339,7 +308,7 @@ function build3d(THREE, { OrbitControls }, { building }, { buildShell, buildDevi
   cv.addEventListener('pointerleave', () => { hover = null; });
   cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); cancelAnimationFrame(loopRaf); useStill('context-lost'); });
 
-  scene = { refresh, cam, vis, controls, finishIntro, people, renderer, sc, placeTags, get introDone() { return introDone; }, hour: () => hourAt(performance.now()) };
+  scene = { refresh, cam, vis, controls, finishIntro, renderer, sc, placeTags, get introDone() { return introDone; }, hour: () => hourAt(performance.now()) };
   stage.dataset.mode = '3d';
   addEventListener('resize', layout); wide.addEventListener('change', () => location.reload());
   layout(); refresh();

@@ -31,6 +31,7 @@ h1 span { display: block; }
 .stage .still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none; }
 .stage[data-mode="still"] .still { display: block; }
 .stage[data-mode="still"] canvas, .stage[data-mode="still"] .hud { display: none; }
+.stage[data-mode="loading"] .tags, .stage[data-mode="loading"] .hud { visibility: hidden; }
 .shade { display: none; }
 .stillnote, .tags, .hud, .skip { z-index: 1; }
 .stillnote { position: absolute; left: var(--space-3); right: var(--space-3); bottom: var(--space-3); margin: 0; padding: var(--space-2) var(--space-3); background: var(--scrim); color: var(--text); font-size: var(--text-xs); border-radius: var(--radius-md); display: none; }
@@ -68,7 +69,7 @@ body.still .hint-line { display: none; }
 .dev[aria-pressed="true"] .dot { background: var(--elec-fill); border-color: var(--elec-fill); }
 .dev[aria-pressed="true"] .kw { color: var(--elec-fill); }
 @media (hover: hover) { .dev:hover { background: var(--surface-hover); } }
-.stage[data-mode="3d"] ~ .dock:not(:focus-within) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); padding: 0; }
+.stage[data-mode="loading"] ~ .dock:not(:focus-within), .stage[data-mode="3d"] ~ .dock:not(:focus-within) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); padding: 0; }
 .stage[data-mode="3d"] ~ .dock:focus-within { position: absolute; z-index: 5; left: var(--gutter); right: var(--gutter); top: var(--space-3); padding: var(--space-3) 0; background: var(--surface); border: 1px solid var(--border-field); border-radius: var(--radius-md); }
 
 .card { order: 4; padding: var(--space-2) var(--gutter) 0; }
@@ -153,6 +154,12 @@ body.still .hint-line { display: none; }
     <p class="hud" id="hud" aria-hidden="true" title="장면 시계·날씨(연출이며 요금 계산과 무관해요)"></p>
     <button type="button" class="skip" id="skip">건너뛰기</button>
   </section>
+  <script>
+    // 스크립트가 돌면 3D를 불러오는 동안 빈 장면으로 둔다(정지 이미지·목록이 잠깐 비쳤다가 바뀌는 깜빡임 방지).
+    // 스크립트가 없거나 10초 안에 3D도 정지 이미지도 정해지지 않으면 정지 이미지 + 목록으로 되돌린다.
+    (function () { var st = document.getElementById('stage'); st.dataset.mode = 'loading';
+      setTimeout(function () { if (st.dataset.mode === 'loading') { st.dataset.mode = 'still'; st.dataset.why = 'timeout'; document.body.classList.add('still'); } }, 10000); })();
+  </script>
 
   <section class="dock" aria-labelledby="dockh">
     <h2 class="dock-h" id="dockh">기기 목록 · 눌러서 켜고 끄기</h2>
