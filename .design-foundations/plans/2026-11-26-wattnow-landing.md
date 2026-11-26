@@ -3,6 +3,7 @@
 - 날짜: 2026-11-26 · 트랙: Standard · 진입 단계: Discover (DESIGN.md·JOURNEY.md 없음)
 - 시드: `twin/.design-foundations/research/2026-11-26-landing-judges.md` (draft. 이후 대화에서 대상이 "심사위원"에서 "B2C·B2B 영업"으로 바뀜 — 아래 Context가 우선)
 - 산출물 위치: `twin/JOURNEY.md`, `twin/DESIGN.md`, 화면은 `twin/web/`
+- **Status:** in-progress · **Started:** 2026-11-26 · **Current Phase:** 1 · 작업 공간: `twin/` 로컬 git, 브랜치 `feature/wattnow-landing` (기준선 `c51b2a3` on main)
 
 ## Context
 **Problem:** 와트나우를 입주민(B2C)과 건설사·관리 주체(B2B)에게 각각 파는 영업용 랜딩을 디자인한다. 입구 화면은 직접 만져 보는 3D 트윈 위에서 대상을 고르게 하고, 두 랜딩은 같은 강점 세 가지(① 입력 조건으로 계산하는 디지털 트윈 ② 경우의 수 시뮬레이션으로 아낄 방법 제시 ③ 사용자가 따른 처방을 학습하는 맞춤 처방)를 각 대상의 언어로 판다.
