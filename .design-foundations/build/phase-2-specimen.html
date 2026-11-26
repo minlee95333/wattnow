@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>와트나우 토큰 견본</title>
+<!-- Phase 2 token specimen. Token block below is injected verbatim from twin/DESIGN.md (build-specimen.mjs). Status: proposed — awaiting user lock. -->
+<style>
+/* ===== WattNow DESIGN.md token block — 이 블록을 그대로 복사해 쓴다 ===== */
+:root {
+  /* --- 원시 램프 (직접 참조 금지, 별칭으로만) --- */
+  --slate-bg: #151a1f;      /* B dark accent-2 */
+  --slate-surface: #172330; /* B dark accent-3 */
+  --slate-raise: #192c3e;   /* B dark accent-4 */
+  --slate-line-1: #383c41;  /* B dark neutral-6 */
+  --slate-line-2: #444a50;  /* B dark neutral-7 */
+  --slate-line-3: #5a6169;  /* B dark neutral-8 */
+  --slate-tick: #8a939d;    /* B dark neutral-9 */
+  --slate-text-2: #b2b8be;  /* B dark neutral-11 */
+  --slate-text: #e5e8ec;    /* B dark neutral-12 */
+  --slate-blue-9: #4d97df;  /* B dark accent-9 */
+  --slate-blue-11: #91bce8; /* B dark accent-11 */
+  --amber-fill: #e8a95c;    /* B dark amber-9 */
+  --amber-text-d: #d6b085;  /* B dark amber-11 */
+  --amber-paper-12: #fce3cb;/* A dark accent-12 */
+  --verm-9: #e36749;        /* C dark accent-9 */
+  --paper-1: #fdfdfc;       /* A light neutral-1 */
+  --paper-2: #faf8f7;       /* A light neutral-2 */
+  --paper-3: #f2f0ee;       /* A light neutral-3 */
+  --paper-line-1: #d7d1cb;  /* A light neutral-6 */
+  --paper-line-2: #c9c2bb;  /* A light neutral-7 */
+  --paper-line-3: #b2a9a1;  /* A light neutral-8 */
+  --paper-text-2: #68625d;  /* A light neutral-11 */
+  --paper-text: #302d2b;    /* A light neutral-12 */
+  --paper-blue-3: #e5f2ff;  /* A light blue-3 */
+  --paper-blue-11: #3e678b; /* A light blue-11 */
+  --amber-ink: #8a5514;     /* D light accent-11 */
+  --amber-tint: #ffeddc;    /* D light accent-3 */
+  --verm-11: #924d3c;       /* C light accent-11 */
+  --verm-3: #ffece7;        /* C light accent-3 */
+
+  /* --- 서체 --- */
+  --font-sans: "Pretendard", "Pretendard Variable", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+  --font-num: "Bahnschrift", "DIN Alternate", "Pretendard", "Malgun Gothic", sans-serif;
+
+  /* --- 타입 스케일 (390px → 1440px 유동, 이후 고정) --- */
+  --text-xs: clamp(0.75rem, 0.7268rem + 0.095vw, 0.8125rem);
+  --text-sm: clamp(0.875rem, 0.8518rem + 0.095vw, 0.9375rem);
+  --text-base: clamp(1rem, 0.9768rem + 0.095vw, 1.0625rem);
+  --text-lg: clamp(1.125rem, 1.0786rem + 0.19vw, 1.25rem);
+  --text-xl: clamp(1.3125rem, 1.2429rem + 0.286vw, 1.5rem);
+  --text-2xl: clamp(1.5625rem, 1.4464rem + 0.476vw, 1.875rem);
+  --text-3xl: clamp(1.875rem, 1.6429rem + 0.952vw, 2.5rem);
+  --text-4xl: clamp(2.375rem, 1.5857rem + 3.238vw, 4.5rem);
+  --leading-body: 1.65; --leading-head: 1.2; --leading-display: 1.12; --leading-num: 1;
+  --tracking-display: -0.03em;
+  --measure: 36em;
+
+  /* --- 공간·모양 --- */
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 24px;
+  --space-6: 32px; --space-7: 48px; --space-8: 64px; --space-9: 96px;
+  --gutter: clamp(16px, 0.4286rem + 2.286vw, 40px);  /* 390: 16px → 1440: 40px */
+  --section-pad: clamp(56px, 2.5rem + 3.81vw, 96px);
+  --wrap: 1200px;
+  --radius-sm: 2px;  /* 막대·칩·눈금 캡 */
+  --radius-md: 6px;  /* 버튼·입력·스크림·영수증 윗모서리 */
+  --hairline: 1px;
+  --target-min: 44px;
+
+  /* --- 모션 예산 --- */
+  --dur-micro: 120ms;   /* 누름, 켬/끔 토글 */
+  --dur-state: 220ms;   /* 구간 색 전환, 상태 변화, 펼침 */
+  --dur-count: 480ms;   /* 숫자 롤링(값 트윈) — 표현 순간 전용 */
+  --dur-scene-turn: 90s;/* 3D 대기 회전 1바퀴 (선택, Phase 5) */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);   /* 들어옴·숫자 정착 (landing.html 연속) */
+  --ease-in: cubic-bezier(0.7, 0, 0.84, 0);     /* 나감 */
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);/* 토글·위치 교환 */
+
+  /* --- 스크림 (3D 위 텍스트 판) --- */
+  --scrim: rgba(21, 26, 31, 0.84); /* = --slate-bg @84%, 최소 0.80 */
+}
+
+/* ===== 종이 표면 (기본) + 영수증 ===== */
+:root, [data-surface="paper"], .receipt {
+  --background: var(--paper-3);
+  --surface: var(--paper-2);
+  --surface-raised: var(--paper-1);
+  --surface-hover: var(--paper-1);
+  --border-subtle: var(--paper-line-1);
+  --border: var(--paper-line-2);
+  --border-strong: var(--paper-line-3);  /* 장식 구분선 전용 — 조작 요소 테두리 금지 */
+  --border-field: var(--paper-text-2);   /* 조작 요소 테두리(입력·2차 버튼·토글) ≥3:1 */
+  --text: var(--paper-text);
+  --text-secondary: var(--paper-text-2);
+  --accent-solid: var(--paper-text);      /* 1차 버튼 = 잉크 키 */
+  --accent-solid-hover: var(--paper-text-2);
+  --accent-on-solid: var(--paper-1);
+  --accent-text: var(--paper-blue-11);    /* 링크 */
+  --focus: var(--paper-blue-11);
+  --ruler: var(--paper-text-2);
+  --elec: var(--amber-ink);               /* 전기 값 글자 */
+  --elec-fill: var(--amber-ink);          /* 전기 바늘·막대 */
+  --elec-bg: var(--amber-tint);
+  --tier-1: var(--paper-blue-11);  --tier-1-bg: var(--paper-blue-3);
+  --tier-2: var(--amber-ink);      --tier-2-bg: var(--amber-tint);
+  --tier-3: var(--verm-11);        --tier-3-bg: var(--verm-3);
+  --error-bg: #ffebe9;   --error-solid: #974843;   --error-text: #974843;   /* A light error-3/-11 */
+  --success-bg: #e0f8e0; --success-solid: #337437; --success-text: #337437; /* A light success-3/-11 */
+  --warning-bg: #f9f0dd; --warning-solid: #76602f; --warning-text: #76602f; /* A light warning-3/-11 */
+  --info-bg: #e3f3ff;    --info-solid: #3d6886;    --info-text: #3d6886;    /* A light info-3/-11 */
+  --shadow-receipt: drop-shadow(0 1px 1px rgba(48, 45, 43, 0.08)) drop-shadow(0 10px 22px rgba(48, 45, 43, 0.10));
+  color-scheme: light;
+}
+.receipt { background: var(--surface-raised); color: var(--text); }
+
+/* ===== 계기 표면 (어두움) ===== */
+[data-surface="gauge"] {
+  --background: var(--slate-bg);
+  --surface: var(--slate-surface);
+  --surface-raised: var(--slate-raise);
+  --surface-hover: var(--slate-raise);
+  --border-subtle: var(--slate-line-1);
+  --border: var(--slate-line-2);
+  --border-strong: var(--slate-line-3);  /* 장식 구분선 전용 — 조작 요소 테두리 금지 */
+  --border-field: var(--slate-tick);      /* 조작 요소 테두리(입력·2차 버튼·토글) ≥3:1 */
+  --text: var(--slate-text);
+  --text-secondary: var(--slate-text-2);
+  --accent-solid: var(--slate-text);      /* 1차 버튼 = 종이색 키 */
+  --accent-solid-hover: var(--amber-paper-12);
+  --accent-on-solid: var(--slate-bg);
+  --accent-text: var(--slate-blue-11);    /* 링크 */
+  --focus: var(--slate-blue-11);
+  --ruler: var(--slate-tick);
+  --elec: var(--amber-text-d);
+  --elec-fill: var(--amber-fill);         /* 계기 주 값·바늘 */
+  --elec-bg: #2a2014;                     /* B dark amber-3 */
+  --tier-1: var(--slate-blue-9);   --tier-1-bg: #172330;
+  --tier-2: var(--amber-fill);     --tier-2-bg: #2a2014;
+  --tier-3: var(--verm-9);         --tier-3-bg: #311c16; /* C dark accent-3 */
+  --error-bg: #331a18;   --error-solid: #e1524f;   --error-text: #f49c95;   /* B dark error-3/-9/-11 */
+  --success-bg: #152715; --success-solid: #5ad664; --success-text: #88cb8a; /* B dark success */
+  --warning-bg: #282113; --warning-solid: #dbb155; --warning-text: #cdb482; /* B dark warning */
+  --info-bg: #17242d;    --info-solid: #5baee5;    --info-text: #90bedf;    /* B dark info */
+  --shadow-receipt: none; /* 잉크 위 종이는 이미 최대 대비 — 그림자 불필요 */
+  color-scheme: dark;
+  background: var(--background);
+  color: var(--text);
+}
+
+/* ===== 모션 축소 ===== */
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur-micro: 0.01ms; --dur-state: 0.01ms; --dur-count: 0.01ms; }
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+
+/* ---- 견본 레이아웃 (토큰 별칭만 참조) ---- */
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; font: var(--text-base)/var(--leading-body) var(--font-sans); background: var(--background); color: var(--text); word-break: keep-all; overflow-wrap: anywhere; -webkit-font-smoothing: antialiased; }
+section { padding: var(--section-pad) var(--gutter); }
+.wrap { max-width: var(--wrap); margin: 0 auto; }
+.num { font-family: var(--font-num); font-variant-numeric: tabular-nums; line-height: var(--leading-num); }
+h1, h2, h3 { margin: 0; line-height: var(--leading-head); }
+h1 { font-size: var(--text-4xl); line-height: var(--leading-display); letter-spacing: var(--tracking-display); font-weight: 800; }
+h2 { font-size: var(--text-3xl); letter-spacing: var(--tracking-display); font-weight: 700; }
+h3 { font-size: var(--text-xl); font-weight: 700; }
+p { margin: 0; max-width: var(--measure); }
+.label { font-size: var(--text-xs); color: var(--text-secondary); font-weight: 600; letter-spacing: .02em; }
+.muted { color: var(--text-secondary); }
+a { color: var(--accent-text); }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+.stack > * + * { margin-top: var(--space-4); }
+.rule { border: 0; border-top: var(--hairline) solid var(--border-subtle); margin: var(--space-7) 0; }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; min-height: var(--target-min); padding: 0 var(--space-5); border-radius: var(--radius-md); font: 700 var(--text-lg)/1.2 var(--font-sans); border: var(--hairline) solid transparent; background: var(--accent-solid); color: var(--accent-on-solid); cursor: pointer; text-decoration: none; transition: background-color var(--dur-micro) var(--ease-out), transform var(--dur-micro) var(--ease-out); }
+.btn:active { transform: scale(.97); }
+.btn.line { background: transparent; color: var(--text); border-color: var(--border-field); }
+@media (hover: hover) { .btn:hover { background: var(--accent-solid-hover); } .btn.line:hover { background: var(--surface-hover); } }
+@media (pointer: coarse) { .btn { min-height: 48px; } }
+
+/* 입구 견본: Split Stage */
+.stage { display: grid; gap: var(--space-6); }
+.choice { display: grid; gap: var(--space-3); margin-top: var(--space-6); }
+.choice .btn { justify-content: space-between; text-align: left; padding: var(--space-3) var(--space-4); }
+.choice small { display: block; font-weight: 400; font-size: var(--text-sm); }
+.scene { position: relative; min-height: 340px; border-radius: var(--radius-md); overflow: hidden;
+  background: linear-gradient(180deg, #ffffff 0%, #cfe3f5 55%, #ffd59a 100%); }
+.scene .tag { position: absolute; top: var(--space-3); left: var(--space-3); font-size: var(--text-xs); color: #302d2b; background: #fdfdfc; padding: 2px 6px; border-radius: var(--radius-sm); }
+.scrimbox { position: absolute; left: var(--space-4); right: var(--space-4); bottom: var(--space-4); background: var(--scrim); border-radius: var(--radius-md); padding: var(--space-4); }
+.scrimbox .big { font-size: var(--text-3xl); color: var(--elec-fill); font-weight: 600; }
+@media (min-width: 60em) { .stage { grid-template-columns: 38fr 62fr; align-items: start; } .scene { min-height: 420px; } }
+
+/* 계량 눈금자 + 누진 구간 바 (실제 축척: 0–600 kWh) */
+.meter { margin-top: var(--space-7); }
+.readout { display: flex; align-items: baseline; gap: var(--space-3); flex-wrap: wrap; }
+.readout .v { font-size: var(--text-4xl); color: var(--elec-fill); font-weight: 600; }
+.readout .u { font-size: var(--text-lg); color: var(--elec); }
+.devs { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-4) 0 var(--space-5); }
+.dev { min-height: var(--target-min); padding: 0 var(--space-4); border-radius: var(--radius-md); border: var(--hairline) solid var(--border-field); background: transparent; color: var(--text); font: 600 var(--text-sm) var(--font-sans); cursor: pointer; transition: background-color var(--dur-micro) var(--ease-out), color var(--dur-micro) var(--ease-out); }
+.dev[aria-pressed="true"] { background: var(--elec-bg); border-color: var(--elec-fill); color: var(--elec); }
+.dev .num { margin-left: 6px; }
+.ruler { position: relative; height: 64px; }
+.bar { position: absolute; left: 0; right: 0; top: 0; height: 10px; display: flex; }
+.bar span { height: 100%; transition: opacity var(--dur-state) var(--ease-out); opacity: .35; }
+.bar span.on { opacity: 1; }
+.bar .t1 { background: var(--tier-1); } .bar .t2 { background: var(--tier-2); } .bar .t3 { background: var(--tier-3); }
+.tick { position: absolute; top: 12px; width: var(--hairline); background: var(--ruler); height: 6px; }
+.tick.mid { height: 10px; } .tick.edge { height: 18px; top: 0; height: 30px; }
+.tick b { position: absolute; top: 34px; transform: translateX(-50%); font: 400 var(--text-xs)/1 var(--font-num); font-variant-numeric: tabular-nums; color: var(--text-secondary); white-space: nowrap; }
+.tick.mid b { top: 14px; }
+.needle { position: absolute; top: -8px; left: 0; width: 2px; height: 26px; background: var(--elec-fill); transform: translateX(0); transition: transform var(--dur-count) var(--ease-out); }
+.tiers { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); margin-top: var(--space-3); font-size: var(--text-sm); }
+.tiers i { display: inline-block; width: 10px; height: 10px; border-radius: var(--radius-sm); margin-right: 6px; vertical-align: -1px; }
+.tiers .cur { font-weight: 700; color: var(--text); }
+
+/* 토큰 장부 (카드 대신 행) */
+.ledger { width: 100%; border-collapse: collapse; margin-top: var(--space-5); font-size: var(--text-sm); }
+.ledger th, .ledger td { text-align: left; padding: var(--space-2) var(--space-2); border-bottom: var(--hairline) dashed var(--border); vertical-align: middle; }
+.ledger th { font-size: var(--text-xs); color: var(--text-secondary); font-weight: 600; border-bottom: 2px solid var(--text); }
+.ledger td.r { text-align: right; }
+.sw { display: inline-block; width: 28px; height: 18px; border-radius: var(--radius-sm); border: var(--hairline) solid var(--border-subtle); vertical-align: middle; }
+.ledger code { font-family: var(--font-num); font-size: var(--text-xs); }
+.ok { color: var(--success-text); font-weight: 700; }
+.bad { color: var(--error-text); font-weight: 700; }
+.scroll-x { overflow-x: auto; }
+
+/* 영수증 (기존 .demo-box 규칙) */
+.receipt { position: relative; border-radius: var(--radius-md) var(--radius-md) 0 0; padding: var(--space-4) var(--space-5) var(--space-5); margin: var(--space-6) 0 9px; font-size: var(--text-sm); filter: var(--shadow-receipt); max-width: 30rem; }
+.receipt::after { content: ""; position: absolute; left: 0; right: 0; bottom: -9px; height: 9px;
+  background: linear-gradient(135deg, var(--surface-raised) 33%, transparent 33.1%) 0 0 / 14px 9px repeat-x, linear-gradient(225deg, var(--surface-raised) 33%, transparent 33.1%) 0 0 / 14px 9px repeat-x; }
+.receipt .head { display: flex; justify-content: space-between; gap: var(--space-3); font-size: var(--text-xs); color: var(--text-secondary); padding-bottom: var(--space-2); border-bottom: 2px solid var(--text); }
+.receipt .head b { color: var(--text); letter-spacing: .04em; }
+.receipt .row { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-4); padding: 10px 0; border-bottom: var(--hairline) dashed var(--border); }
+.receipt .row:last-child { border-bottom: 0; }
+.receipt .row b { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+.receipt .row.hl { margin: 6px -10px; padding: 10px; border-radius: var(--radius-sm); border-bottom: 0; background: var(--warning-bg); color: var(--warning-text); }
+.receipt .basis { font-size: var(--text-xs); color: var(--text-secondary); padding-top: var(--space-2); }
+.elec { color: var(--elec); font-weight: 700; }
+
+/* 종이 표면 견본 */
+.scale { margin-top: var(--space-5); }
+.scale div { display: grid; grid-template-columns: 5.5rem 1fr; gap: var(--space-3); align-items: baseline; padding: var(--space-2) 0; border-bottom: var(--hairline) solid var(--border-subtle); }
+.scale code { font: 400 var(--text-xs) var(--font-num); color: var(--text-secondary); }
+.scale span { line-height: var(--leading-head); }
+.cols { display: grid; gap: var(--space-7); }
+@media (min-width: 44em) { .cols { grid-template-columns: 1fr 1fr; } }
+.fn { display: flex; gap: var(--space-3); align-items: flex-start; padding: var(--space-3); border-radius: var(--radius-sm); font-size: var(--text-sm); margin-top: var(--space-2); }
+.fn i { font-style: normal; font-weight: 800; width: 1.25rem; height: 1.25rem; display: inline-grid; place-items: center; border-radius: 50%; flex: none; font-size: var(--text-xs); }
+.fn.error { background: var(--error-bg); color: var(--error-text); } .fn.error i { background: var(--error-solid); color: var(--background); }
+.fn.success { background: var(--success-bg); color: var(--success-text); } .fn.success i { background: var(--success-solid); color: var(--background); }
+.fn.warning { background: var(--warning-bg); color: var(--warning-text); } .fn.warning i { background: var(--warning-solid); color: var(--background); }
+.fn.info { background: var(--info-bg); color: var(--info-text); } .fn.info i { background: var(--info-solid); color: var(--background); }
+.chip { display: inline-block; font-size: var(--text-xs); font-weight: 700; padding: 2px 8px; border-radius: var(--radius-sm); margin-right: var(--space-2); }
+.chip.t1 { background: var(--tier-1-bg); color: var(--tier-1); } .chip.t2 { background: var(--tier-2-bg); color: var(--tier-2); } .chip.t3 { background: var(--tier-3-bg); color: var(--tier-3); }
+.field { display: grid; gap: var(--space-1); margin-top: var(--space-4); max-width: 22rem; }
+.field input { min-height: var(--target-min); border: var(--hairline) solid var(--border-field); border-radius: var(--radius-md); background: var(--surface-raised); color: var(--text); font: inherit; padding: 0 var(--space-3); }
+.motion td:first-child { white-space: nowrap; }
+</style>
+</head>
+<body>
+
+<!-- ============ 계기 표면 ============ -->
+<section data-surface="gauge" aria-labelledby="g-h">
+  <div class="wrap">
+    <p class="label">토큰 견본 · 계량 눈금 · proposed</p>
+    <div class="stage" style="margin-top:var(--space-5)">
+      <div>
+        <h1 id="g-h">켜는 순간,<br>요금이 계산됩니다</h1>
+        <p class="muted" style="margin-top:var(--space-4);font-size:var(--text-lg)">입구 헤드라인 크기 <code class="num">--text-4xl</code>. 아래 버튼은 1차 = 종이색 키, 2차 = 선. 색은 쓰지 않는다.</p>
+        <div class="choice">
+          <a class="btn" href="#paper">입주민 <small>(문구 Phase 3)</small><span aria-hidden="true">→</span></a>
+          <a class="btn line" href="#paper">건설사·관리 주체 <small class="muted">(문구 Phase 3)</small><span aria-hidden="true">→</span></a>
+        </div>
+      </div>
+      <div class="scene" role="img" aria-label="3D 장면 대역: 흰색·낮 하늘·전등 빛으로 가장 밝은 조건을 흉내 낸 배경">
+        <span class="tag">장면 대역 · 최악 밝기 (#ffffff → #cfe3f5 → #ffd59a)</span>
+        <div class="scrimbox">
+          <p class="label" style="color:var(--text-secondary)">스크림 <code class="num">--scrim</code> 84% 위 텍스트</p>
+          <p style="font-size:var(--text-2xl);font-weight:800;margin-top:var(--space-2)">켜는 순간, 요금이 계산됩니다</p>
+          <p class="num big" style="margin-top:var(--space-2)">+420 kWh</p>
+          <p class="muted" style="font-size:var(--text-sm);margin-top:var(--space-2)">보조 문장 · 흰 배경 위 최악 대비 5.32:1</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- 시그니처: 계량 눈금자 -->
+    <div class="meter" aria-labelledby="m-h">
+      <h3 id="m-h">시그니처 · 계량 눈금자 (실제 축척 0–600 kWh)</h3>
+      <p class="muted" style="font-size:var(--text-sm);margin-top:var(--space-2)">견본 산수: 기기 kW × 하루 시간 × 30일 (kW·시간은 견본 값, params.json 아님 · 실제 값은 Phase 5). 요금 계산 아님. 경계 200·400 kWh(기본), 7·8월에는 300·450.</p>
+      <div class="devs" role="group" aria-label="기기 켜기 (견본)">
+        <button class="dev" type="button" aria-pressed="false" data-kwh="15">전등 <span class="num">0.1 kW · 5h</span></button>
+        <button class="dev" type="button" aria-pressed="false" data-kwh="420">에어컨 <span class="num">3.5 kW · 4h</span></button>
+        <button class="dev" type="button" aria-pressed="false" data-kwh="18">TV <span class="num">0.15 kW · 4h</span></button>
+      </div>
+      <div class="readout" aria-live="polite"><span class="num v" id="kwh">0</span><span class="u">kWh/월</span><span class="label" id="tierlabel">1구간</span></div>
+      <div class="ruler" id="ruler" aria-hidden="true">
+        <div class="bar"><span class="t1 on" style="width:33.333%"></span><span class="t2" style="width:33.333%"></span><span class="t3" style="width:33.334%"></span></div>
+        <div class="needle" id="needle"></div>
+      </div>
+      <div class="tiers" id="tiers"><span data-t="1" class="cur"><i style="background:var(--tier-1)"></i>1구간 0–200</span><span data-t="2"><i style="background:var(--tier-2)"></i>2구간 201–400</span><span data-t="3"><i style="background:var(--tier-3)"></i>3구간 401~</span></div>
+    </div>
+
+    <div class="receipt" aria-label="영수증 견본 (계기 표면 위)">
+      <div class="head"><b>계산 결과</b><span>영수증 · 항상 종이 토큰</span></div>
+      <div class="row"><span>입력: 에어컨 3.5 kW × 4h × 30일</span><b>420 kWh</b></div>
+      <div class="row hl"><span>! 2구간 → 3구간으로 넘어감</span><b>401 kWh~</b></div>
+      <div class="row"><span><span class="elec">전기</span> 이론 계산값</span><b>견본</b></div>
+      <p class="basis">이 숫자는 이 입력으로 계산됨 (견본 문구, 최종 문구는 Phase 3)</p>
+    </div>
+
+    <h3 style="margin-top:var(--space-8)">계기 표면 별칭 · 해석값과 대비 (브라우저에서 계산)</h3>
+    <div class="scroll-x"><table class="ledger" data-ledger></table></div>
+  </div>
+</section>
+
+<!-- ============ 종이 표면 ============ -->
+<section data-surface="paper" id="paper" aria-labelledby="p-h">
+  <div class="wrap">
+    <p class="label">종이 표면 · 검증·FAQ·폼</p>
+    <h2 id="p-h" style="margin-top:var(--space-2)">계산 근거와 한계를 보여 드려요</h2>
+    <p class="muted" style="margin-top:var(--space-3);font-size:var(--text-lg)">섹션 헤드라인 <code class="num">--text-3xl</code>, 리드 <code class="num">--text-lg</code>. 본문은 <a href="#paper">링크만 파랑</a>, 나머지 글자는 잉크.</p>
+
+    <div class="cols" style="margin-top:var(--space-7)">
+      <div>
+        <h3>타입 스케일 (해석된 px는 현재 폭 기준)</h3>
+        <div class="scale" data-scale></div>
+      </div>
+      <div>
+        <h3>기능색 · 모양 + 문장 + 색</h3>
+        <div class="fn error"><i aria-hidden="true">×</i><span>이메일 형식을 확인해 주세요.</span></div>
+        <div class="fn success"><i aria-hidden="true">✓</i><span>고지서와 범위 안에서 일치했어요.</span></div>
+        <div class="fn warning"><i aria-hidden="true">!</i><span>이번 달은 2구간 경계에 가까워요.</span></div>
+        <div class="fn info"><i aria-hidden="true">i</i><span>데모라 어디로도 전송되지 않아요.</span></div>
+        <h3 style="margin-top:var(--space-6)">누진 구간 칩 (종이)</h3>
+        <p style="margin-top:var(--space-3)"><span class="chip t1">1구간</span><span class="chip t2">2구간</span><span class="chip t3">3구간</span></p>
+        <label class="field"><span class="label">입력 테두리 <code class="num">--border-field</code></span><input type="email" placeholder="name@company.kr"></label>
+        <p style="margin-top:var(--space-5)"><a class="btn" href="#paper">도입 문의</a> <a class="btn line" href="#paper">데모 보기</a></p>
+      </div>
+    </div>
+
+    <div class="receipt" aria-label="영수증 견본 (종이 표면 위)">
+      <div class="head"><b>되감기 처방 · 시뮬레이션</b><span>101동 502호 (견본)</span></div>
+      <div class="row"><span>실제 입력</span><b>385 kWh</b></div>
+      <div class="row"><span>에어컨 1시간 줄였다면</span><b>−105 kWh</b></div>
+      <div class="row"><span><span class="elec">전기</span> 결과</span><b>280 kWh · <span class="chip t2" style="margin:0">2구간</span></b></div>
+      <p class="basis">한전 주택용 저압 누진제 기준 표기 자리 (Phase 3)</p>
+    </div>
+
+    <hr class="rule">
+    <h3>모션 예산</h3>
+    <div class="scroll-x"><table class="ledger motion">
+      <tr><th>토큰</th><th>값</th><th>쓰임</th></tr>
+      <tr><td><code>--dur-micro</code></td><td data-var="--dur-micro"></td><td>누름·켬/끔</td></tr>
+      <tr><td><code>--dur-state</code></td><td data-var="--dur-state"></td><td>구간 색 전환</td></tr>
+      <tr><td><code>--dur-count</code></td><td data-var="--dur-count"></td><td>숫자 롤링(표현 순간)</td></tr>
+      <tr><td><code>--ease-out</code></td><td data-var="--ease-out"></td><td>들어옴·정착</td></tr>
+      <tr><td><code>prefers-reduced-motion</code></td><td id="rm"></td><td>모든 duration 0.01ms, 숫자 즉시</td></tr>
+    </table></div>
+
+    <h3 style="margin-top:var(--space-8)">종이 표면 별칭 · 해석값과 대비</h3>
+    <div class="scroll-x"><table class="ledger" data-ledger></table></div>
+  </div>
+</section>
+
+<script>
+(() => {
+  const lin = c => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  const toRgb = s => { const m = s.match(/\d+(\.\d+)?/g).map(Number); return m.slice(0, 3).map(v => v / 255); };
+  const lum = rgb => { const [r, g, b] = rgb.map(lin); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  const hex = rgb => '#' + rgb.map(v => Math.round(v * 255).toString(16).padStart(2, '0')).join('');
+  const probe = (el, v) => { const d = document.createElement('i'); d.style.color = `var(${v})`; el.appendChild(d); const c = getComputedStyle(d).color; d.remove(); return toRgb(c); };
+  const rows = [
+    ['--background', null, 0], ['--surface', null, 0], ['--surface-raised', null, 0],
+    ['--text', '--background', 4.5], ['--text-secondary', '--background', 4.5], ['--accent-text', '--background', 4.5],
+    ['--accent-solid', '--background', 3], ['--accent-on-solid', '--accent-solid', 4.5], ['--elec', '--background', 4.5], ['--elec-fill', '--background', 3],
+    ['--tier-1', '--background', 3], ['--tier-2', '--background', 3], ['--tier-3', '--background', 3],
+    ['--error-text', '--error-bg', 4.5], ['--success-text', '--success-bg', 4.5], ['--warning-text', '--warning-bg', 4.5], ['--info-text', '--info-bg', 4.5],
+    ['--ruler', '--background', 3], ['--border-field', '--surface-raised', 3], ['--focus', '--background', 3]
+  ];
+  let pass = 0, total = 0;
+  document.querySelectorAll('[data-ledger]').forEach(t => {
+    const host = t.closest('section');
+    t.innerHTML = '<tr><th>별칭</th><th>색</th><th>해석값</th><th>배경</th><th class="r">대비</th></tr>' + rows.map(([v, bg, target]) => {
+      const c = probe(host, v); let cell = '—';
+      if (bg) { const r = ratio(c, probe(host, bg)); const ok = r >= target; total++; if (ok) pass++; cell = `<span class="${ok ? 'ok' : 'bad'}">${r.toFixed(2)}:1 ${ok ? '통과' : '미달'} (≥${target})</span>`; }
+      return `<tr><td><code>${v}</code></td><td><span class="sw" style="background:var(${v})"></span></td><td><code>${hex(c)}</code></td><td><code>${bg || ''}</code></td><td class="r">${cell}</td></tr>`;
+    }).join('');
+  });
+  document.documentElement.dataset.ledger = `${pass}/${total}`;
+
+  const scale = document.querySelector('[data-scale]');
+  ['4xl', '3xl', '2xl', 'xl', 'lg', 'base', 'sm', 'xs'].forEach(k => {
+    const d = document.createElement('div'); d.innerHTML = `<code>--text-${k}</code><span style="font-size:var(--text-${k});font-weight:${['4xl','3xl','2xl'].includes(k) ? 800 : 400}">요금 12,340원</span>`;
+    scale.appendChild(d); const px = parseFloat(getComputedStyle(d.querySelector('span')).fontSize); d.querySelector('code').textContent += ` ${px.toFixed(1)}px`;
+  });
+  const root = getComputedStyle(document.documentElement);
+  document.querySelectorAll('[data-var]').forEach(td => td.innerHTML = `<code>${root.getPropertyValue(td.dataset.var).trim()}</code>`);
+  const rm = matchMedia('(prefers-reduced-motion: reduce)');
+  document.getElementById('rm').textContent = rm.matches ? '켜짐 (축소 적용 중)' : '꺼짐 (OS 설정 따름)';
+
+  // 계량 눈금자: 실제 축척 0–600 kWh
+  const MAX = 600, ruler = document.getElementById('ruler');
+  for (let k = 0; k <= MAX; k += 50) {
+    const t = document.createElement('span'); const edge = k === 200 || k === 400; t.className = 'tick' + (edge ? ' edge' : k % 100 === 0 ? ' mid' : '');
+    t.style.left = (k / MAX * 100) + '%'; if (k % 100 === 0) t.innerHTML = `<b>${k}</b>`; ruler.appendChild(t);
+  }
+  const out = document.getElementById('kwh'), needle = document.getElementById('needle'), lab = document.getElementById('tierlabel');
+  const segs = ruler.querySelectorAll('.bar span'), tierEls = document.querySelectorAll('#tiers [data-t]');
+  let shown = 0, raf = 0;
+  const dur = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dur-count')) || 0;
+  const update = () => {
+    const total = [...document.querySelectorAll('.dev[aria-pressed="true"]')].reduce((s, b) => s + +b.dataset.kwh, 0);
+    const tier = total <= 200 ? 1 : total <= 400 ? 2 : 3;
+    lab.textContent = `${tier}구간`;
+    segs.forEach((s, i) => s.classList.toggle('on', i < tier)); tierEls.forEach(e => e.classList.toggle('cur', +e.dataset.t === tier));
+    needle.style.transform = `translateX(${Math.min(total, MAX) / MAX * ruler.clientWidth}px)`;
+    cancelAnimationFrame(raf); const from = shown, d = dur(), t0 = performance.now();
+    if (rm.matches || d < 1) { shown = total; out.textContent = total.toLocaleString('ko-KR'); return; }
+    const step = now => { const p = Math.min(1, (now - t0) / d), e = 1 - Math.pow(1 - p, 4); shown = Math.round(from + (total - from) * e); out.textContent = shown.toLocaleString('ko-KR'); if (p < 1) raf = requestAnimationFrame(step); };
+    raf = requestAnimationFrame(step);
+  };
+  document.querySelectorAll('.dev').forEach(b => b.addEventListener('click', () => { b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true'); update(); }));
+  addEventListener('resize', update);
+  const q = new URLSearchParams(location.search).get('on');
+  if (q) q.split(',').forEach(i => document.querySelectorAll('.dev')[+i]?.setAttribute('aria-pressed', 'true'));
+  update();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+A-amber-balanced-complementary.css: node palette.mjs --seed 65.83 --chroma balanced --harmony complementary -> exit 0
+B-slate-balanced-complementary.css: node palette.mjs --seed 250 --chroma balanced --harmony complementary -> exit 0
+C-vermilion-balanced-mono.css: node palette.mjs --seed 35 --chroma balanced --harmony mono -> exit 0
+D-amber-vivid-complementary.css: node palette.mjs --seed 65.83 --chroma vivid --harmony complementary -> exit 0
+contrast.mjs exit 0

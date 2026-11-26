@@ -1,0 +1,115 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "seed": "wattnow-landing|2026-11-26|0|pin:discipline=split-stage,family=data-dense-professional,hue=amber",
+      "output": {
+        "seed": "wattnow-landing|2026-11-26|0|pin:discipline=split-stage,family=data-dense-professional,hue=amber",
+        "project": "wattnow-landing",
+        "date": "2026-11-26",
+        "reroll": 0,
+        "candidates": 3,
+        "pins": {
+          "family": "data-dense-professional",
+          "discipline": "split-stage",
+          "hue": "amber"
+        },
+        "baseHue": 84.3,
+        "goldenAngle": 137.50776405003785,
+        "constraintTier": 0,
+        "cellSpace": {
+          "families": 12,
+          "disciplines": 9,
+          "cells": 108,
+          "banned": 6,
+          "excluded": 0,
+          "available": 1
+        },
+        "hands": [
+          {
+            "index": 1,
+            "family": {
+              "id": "data-dense-professional",
+              "name": "Data-Dense Professional"
+            },
+            "composition": {
+              "id": "split-stage",
+              "name": "Split Stage",
+              "variance": 6,
+              "scale": "two panes at unequal scale",
+              "density": "unbalanced by design — one pane packed, one calm",
+              "symmetry": "hard asymmetric vertical split (e.g. 38/62)",
+              "hierarchy": "the heavier pane leads; the split line is structural",
+              "ground": "two grounds in tension (tone, texture, or value)",
+              "dominantElement": "the heavier pane"
+            },
+            "hue": {
+              "deg": 49.17,
+              "name": "amber",
+              "paletteCommand": "node scripts/palette.mjs --seed 49.17 --chroma balanced --harmony mono"
+            },
+            "signature": {
+              "id": "hard-offset-shadow",
+              "text": "All interactive elements share one hard offset shadow that shifts on press"
+            }
+          },
+          {
+            "index": 2,
+            "family": {
+              "id": "data-dense-professional",
+              "name": "Data-Dense Professional"
+            },
+            "composition": {
+              "id": "split-stage",
+              "name": "Split Stage",
+              "variance": 6,
+              "scale": "two panes at unequal scale",
+              "density": "unbalanced by design — one pane packed, one calm",
+              "symmetry": "hard asymmetric vertical split (e.g. 38/62)",
+              "hierarchy": "the heavier pane leads; the split line is structural",
+              "ground": "two grounds in tension (tone, texture, or value)",
+              "dominantElement": "the heavier pane"
+            },
+            "hue": {
+              "deg": 57.5,
+              "name": "amber",
+              "paletteCommand": "node scripts/palette.mjs --seed 57.5 --chroma balanced --harmony mono"
+            },
+            "signature": {
+              "id": "single-diagonal",
+              "text": "Exactly one diagonal element per view, always at the same angle"
+            }
+          },
+          {
+            "index": 3,
+            "family": {
+              "id": "data-dense-professional",
+              "name": "Data-Dense Professional"
+            },
+            "composition": {
+              "id": "split-stage",
+              "name": "Split Stage",
+              "variance": 6,
+              "scale": "two panes at unequal scale",
+              "density": "unbalanced by design — one pane packed, one calm",
+              "symmetry": "hard asymmetric vertical split (e.g. 38/62)",
+              "hierarchy": "the heavier pane leads; the split line is structural",
+              "ground": "two grounds in tension (tone, texture, or value)",
+              "dominantElement": "the heavier pane"
+            },
+            "hue": {
+              "deg": 65.83,
+              "name": "amber",
+              "paletteCommand": "node scripts/palette.mjs --seed 65.83 --chroma balanced --harmony mono"
+            },
+            "signature": {
+              "id": "baseline-ruler",
+              "text": "A visible baseline ruler runs down one edge and content demonstrably sits on it"
+            }
+          }
+        ],
+        "contract": "The model justifies and executes this dealt hand — it does not re-choose. Rejected hand: re-deal with --reroll N+1; both deals stay recorded in used-dna.json. Pinned axes are user law — dealt around, never re-chosen."
+      }
+    }
+  ]
+}

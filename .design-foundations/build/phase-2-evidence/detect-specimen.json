@@ -1,0 +1,26 @@
+{
+  "detector": "detect.mjs",
+  "version": 1,
+  "attribution": "Rule subset ported from Impeccable (pbakaus/impeccable), Apache-2.0, with modifications — see file header. Catalog: references/visual/ai-tells.md.",
+  "status": "ran",
+  "sources": [
+    "phase-2-specimen.html"
+  ],
+  "rules": 16,
+  "findings": [
+    {
+      "source": "phase-2-specimen.html",
+      "rule": "em-dash-overuse",
+      "category": "copy",
+      "severity": "medium",
+      "evidence": "9 em-dashes in body copy",
+      "line": null
+    }
+  ],
+  "counts": {
+    "total": 1,
+    "byRule": {
+      "em-dash-overuse": 1
+    }
+  }
+}

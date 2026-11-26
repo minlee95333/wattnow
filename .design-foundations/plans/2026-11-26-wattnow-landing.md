@@ -3,7 +3,7 @@
 - 날짜: 2026-11-26 · 트랙: Standard · 진입 단계: Discover (DESIGN.md·JOURNEY.md 없음)
 - 시드: `twin/.design-foundations/research/2026-11-26-landing-judges.md` (draft. 이후 대화에서 대상이 "심사위원"에서 "B2C·B2B 영업"으로 바뀜 — 아래 Context가 우선)
 - 산출물 위치: `twin/JOURNEY.md`, `twin/DESIGN.md`, 화면은 `twin/web/`
-- **Status:** in-progress · **Started:** 2026-11-26 · **Current Phase:** 1 · 작업 공간: `twin/` 로컬 git, 브랜치 `feature/wattnow-landing` (기준선 `c51b2a3` on main)
+- **Status:** in-progress · **Started:** 2026-11-26 · **Current Phase:** 2 · 작업 공간: `twin/` 로컬 git, 브랜치 `feature/wattnow-landing` (기준선 `c51b2a3` on main)
 
 ## Context
 **Problem:** 와트나우를 입주민(B2C)과 건설사·관리 주체(B2B)에게 각각 파는 영업용 랜딩을 디자인한다. 입구 화면은 직접 만져 보는 3D 트윈 위에서 대상을 고르게 하고, 두 랜딩은 같은 강점 세 가지(① 입력 조건으로 계산하는 디지털 트윈 ② 경우의 수 시뮬레이션으로 아낄 방법 제시 ③ 사용자가 따른 처방을 학습하는 맞춤 처방)를 각 대상의 언어로 판다.
@@ -184,3 +184,14 @@
   - 기기 반응 막대가 비율 과장 → data-viz Critical
   - WebGL 끈 상태에서 대상 선택 불가 → usability Critical
 - 검증 수준: 명세 단계는 문서 검토 + design-review-agent, mock 단계에서 390x844·1440x900 렌더 확인
+
+---
+
+## Execution log
+
+### Phase 1: 여정·페이지 구조 (Gate: Standard)
+- [x] BUILD: Discovery + design + production complete (정정 1회: 97.2%·92.8%를 강점 ③에서 ② 증거로)
+- [x] REVIEW: PASS — Critical 0, Major 1(97.2% 문구가 실제 고지서 확인으로 읽힘 → Phase 3로 이월), Minor 5
+- [x] Committed
+Commit: 31d90ef
+Summary: JOURNEY.md에 입구·B2C·B2B 페이지 명세와 흐름(3D 미지원 F2, 대상 전환 F3)을 고정했다. 규칙: 390 첫 화면 안에 대상 선택 2버튼, 3D 장면 창 예약(390은 첫 화면 40% 이상), 기준 세대는 params.json에서 파생, 기기별 기본 사용 시간. 각 페이지에 문구(P3)·계기판(P4)·입구 인터랙션(P5) 소유 구획이 나뉘어 있다.
