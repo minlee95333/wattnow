@@ -3,7 +3,7 @@
 - 날짜: 2026-11-26 · 트랙: Standard · 진입 단계: Discover (DESIGN.md·JOURNEY.md 없음)
 - 시드: `twin/.design-foundations/research/2026-11-26-landing-judges.md` (draft. 이후 대화에서 대상이 "심사위원"에서 "B2C·B2B 영업"으로 바뀜 — 아래 Context가 우선)
 - 산출물 위치: `twin/JOURNEY.md`, `twin/DESIGN.md`, 화면은 `twin/web/`
-- **Status:** in-progress · **Started:** 2026-11-26 · **Current Phase:** 5 · 작업 공간: `twin/` 로컬 git, 브랜치 `feature/wattnow-landing` (기준선 `c51b2a3` on main)
+- **Status:** complete · **Started:** 2026-11-26 · **Completed:** 2026-11-26 · **Current Phase:** 5 (완료) · 작업 공간: `twin/` 로컬 git, 브랜치 `feature/wattnow-landing` (기준선 `c51b2a3` on main)
 
 ## Context
 **Problem:** 와트나우를 입주민(B2C)과 건설사·관리 주체(B2B)에게 각각 파는 영업용 랜딩을 디자인한다. 입구 화면은 직접 만져 보는 3D 트윈 위에서 대상을 고르게 하고, 두 랜딩은 같은 강점 세 가지(① 입력 조건으로 계산하는 디지털 트윈 ② 경우의 수 시뮬레이션으로 아낄 방법 제시 ③ 사용자가 따른 처방을 학습하는 맞춤 처방)를 각 대상의 언어로 판다.
@@ -217,3 +217,18 @@ Summary: JOURNEY.md 세 페이지의 문구 구획 확정. 입구 헤드라인 "
 - [x] Committed
 Summary: JOURNEY.md B2C·B2B `계기판` 구획 확정. 계산은 tariff.js(elecTiers·cost)·twin.js(simulateMonth)·weather.js·params.json만 사용, 기준 세대 params.households.couple2(입주민 데모와 동일). 구간 바는 0~600kWh 고정 선형 축 누적 다색, 8월 300/450·그 외 200/400, 넘치면 끝에서 멈추고 ▸. 기기 막대 같은 축척·기준선 0. 2→3구간 기본요금 점프(1,600→7,300원) 공개. 냉장고·대기전력은 twinAssume.baseKw 0.07kW 한 행. 발견: 에어컨 acMaxKw 3.5는 냉방 열량, 전기 입력은 ÷COP(약 1.17kW) → Phase 5 비율 기준 정정.
 Commit: 9830c9c
+
+### Phase 5: 3D 입구 인터랙션 (Gate: Standard)
+- [x] BUILD: Discovery + design + production complete (사용량 한도로 중단 → 디스크 작업물에서 재개)
+- [x] REVIEW: fail->pass (2 attempts) — 1차 Critical 1(정적 import라 모듈 로드 실패 시 화면 공백), Major 1(스크린샷이 현재 HTML보다 오래됨). 수정: 기본 상태를 정지 이미지+목록으로, 3D는 동적 import 성공 후에만 전환, `?breakmod=1`로 실패 경로 렌더 확인, 스크린샷 9장 재촬영. 재검토 PASS — Critical 0, Major 0, Minor 4(390 전체 켬 시 전기히터 태그 상단 잘림, 390 기기 칩 8개 중 4개만 보이고 가로 스크롤 안내 없음, 1440 좌상단 태그 밀집, 장면 배경색이 CSS 주석과 다름)
+- [x] Committed
+Commit: a5c5639
+Summary: JOURNEY.md 입구 `입구 인터랙션` 구획 확정 + 렌더 시안 phase-5-entry.html. 기기 8종 전기 입력 kW(전등 0.1, 에어컨 3.5÷3.0=1.17), 기준 세대 couple2 4월 111.2kWh·14,253원, 증가분은 tariff.cost로 계산(8종 모두 켜면 501kWh·3구간·+90,992원). 기기별 기본 사용 시간, 키보드 버튼 목록 8개(aria-pressed). 기본은 정지 이미지+목록, 3D 동적 로드 성공 시에만 3D(WebGL 불가·로드 실패·컨텍스트 손실 대체). 3D 위 스크림 대비 최악 6.39:1.
+
+## Build verification (2026-11-26)
+- Contrast: Phase 2 contrast 101/101 pairs pass (dark + paper), 이후 토큰 변경 없음. Phase 5 실제 3D 장면 위 스크림 재측정 최저 6.39:1
+- Token coverage: DESIGN.md 토큰 블록 잠금, 시안들은 DESIGN.md 토큰을 복사해 사용
+- Render: phase-2-specimen.html, phase-4-dashboard.html, phase-5-entry.html 모두 HTTP 200·렌더, 스크린샷 존재
+- Heuristic: 6개 리뷰(목업·P1~P5) 모두 최종 PASS, 미해결 Critical 0, Major 모두 수정
+- Artifacts: DESIGN.md locked, JOURNEY.md `## Page specs` 3페이지, 시안 3종
+- 엔진 테스트: npm test 통과(계산 코드 변경 없음)
