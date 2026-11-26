@@ -46,6 +46,9 @@ h1 span { display: block; }
 .tag.spot { display: block; width: 28px; height: 28px; padding: 0; background: transparent; transform: translate(-50%, -50%); }
 .tag.spot::before { content: ""; position: absolute; inset: 8px; border-radius: 50%; background: var(--text); box-shadow: 0 0 0 2px rgba(21,26,31,0.7); }
 .tag.spot::after { content: ""; position: absolute; inset: 4px; border-radius: 50%; border: 1.5px solid var(--text); opacity: 0; animation: ping 2.4s var(--ease-out) infinite; }
+.tag.dim { opacity: 0.25; }
+.tag.focus.spot::before { background: var(--elec-fill); box-shadow: 0 0 0 2px rgba(21,26,31,0.7), 0 0 12px rgba(232,169,92,0.8); }
+.tag { transition: opacity var(--dur-state) var(--ease-out); }
 @keyframes rise { from { opacity: 0; margin-top: 8px; } to { opacity: 1; margin-top: 0; } }
 @keyframes ping { 0% { transform: scale(0.6); opacity: 0.9; } 70%, 100% { transform: scale(1.6); opacity: 0; } }
 /* 장면을 끌어 돌릴 때 글자가 선택(파란 블록)되지 않게 */
@@ -125,10 +128,75 @@ body.still .hint-line { display: none; }
 .foot p { margin: 0 0 var(--space-1); max-width: var(--measure); }
 
 /* ===== ≥60em: 3D가 화면 전체 배경. 왼쪽 위 헤드라인·대상 선택, 왼쪽 아래 계기 카드 ===== */
+/* ===== 흐름(스크롤 단계) ===== */
+.scroll-cue { display: inline-block; margin-top: var(--space-3); font-size: var(--text-sm); color: var(--text); text-decoration: none; border-bottom: 1px solid var(--border-field); padding-bottom: 2px; }
+body.still .scroll-cue { display: inline-block; }
+.story { order: 7; padding: var(--space-5) 0 var(--space-7); }
+.step { padding: 0 var(--gutter); min-height: 62svh; display: flex; flex-direction: column; justify-content: center; }
+.kicker { margin: 0 0 var(--space-2); font-size: var(--text-xs); font-weight: 700; letter-spacing: 0.12em; color: var(--elec-fill); }
+.step h2 { margin: 0 0 var(--space-3); font-size: var(--text-2xl); line-height: var(--leading-head); letter-spacing: var(--tracking-display); }
+.step p { margin: 0 0 var(--space-3); color: var(--text-secondary); max-width: var(--measure); }
+.step .aside { color: var(--text); font-size: var(--text-sm); }
+.step .limit { font-size: var(--text-sm); color: var(--text); border-left: 2px solid var(--border-field); padding-left: var(--space-3); }
+.pts { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-2); color: var(--text-secondary); font-size: var(--text-sm); }
+.pts b { color: var(--text); }
+/* 단계별 장면 설명(3D 위) */
+.note { position: absolute; z-index: 1; left: var(--space-3); right: var(--space-3); bottom: var(--space-3); margin: 0; padding: var(--space-3) var(--space-4); background: var(--scrim); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); font-size: var(--text-sm); opacity: 0; transform: translateY(8px); pointer-events: none; transition: opacity var(--dur-state) var(--ease-out), transform var(--dur-state) var(--ease-out); }
+body[data-step="1"] .note[data-note="1"], body[data-step="2"] .note[data-note="2"], body[data-step="3"] .note[data-note="3"], body[data-step="4"] .note[data-note="4"], body[data-step="5"] .note[data-note="5"] { opacity: 1; transform: none; }
+.stage[data-mode="still"] .note { display: none; }
+.note-h { margin: 0 0 var(--space-2); font-size: var(--text-xs); letter-spacing: 0.06em; color: var(--text-secondary); }
+.note-s { margin: var(--space-2) 0 0; font-size: var(--text-xs); color: var(--text-secondary); }
+.tl, .loop { display: flex; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.tl li, .loop li { flex: 1; padding: var(--space-2); border-top: 2px solid var(--border-field); }
+.tl li.late { border-top-color: var(--tier-3); }
+.tl b, .loop b { display: block; color: var(--text); font-size: var(--text-sm); }
+.tl span, .loop span { display: block; color: var(--text-secondary); font-size: var(--text-xs); }
+.loop li:nth-child(3) { border-top-color: var(--elec-fill); }
+.eq { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2); margin: 0; color: var(--text-secondary); }
+.eq b { color: var(--text); font-size: var(--text-xl); }
+.eq span:last-child b { color: var(--elec-fill); }
+.eq i { font-style: normal; color: var(--text-secondary); }
+.cmp { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
+.cmp li { display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-1) 0; border-bottom: 1px dashed var(--border); }
+.cmp li.base { color: var(--text-secondary); }
+.cmp li b { font-family: var(--font-num); color: var(--elec-fill); white-space: nowrap; }
+.range { margin: 0; color: var(--text-secondary); } .range b { font-size: var(--text-xl); color: var(--text); }
+.band { position: relative; height: 6px; margin-top: var(--space-2); background: var(--border-subtle); border-radius: var(--radius-sm); }
+.band i { position: absolute; top: 0; bottom: 0; background: var(--elec-fill); border-radius: var(--radius-sm); }
+.mini { position: absolute; z-index: 1; left: var(--space-3); top: var(--space-3); margin: 0; padding: var(--space-1) var(--space-3); background: var(--scrim); border: 1px solid var(--border-subtle); border-left: 3px solid var(--elec-fill); border-radius: var(--radius-md); font-size: var(--text-xs); color: var(--text); opacity: 0; transition: opacity var(--dur-state) var(--ease-out); }
+body.scrolled .mini { opacity: 1; }
+.stage[data-mode="still"] .mini { display: none; }
+body.scrolled .toast { display: none; }
+/* 근거·한계(종이 표면) */
+.proof { order: 8; position: relative; z-index: 4; background: var(--background); color: var(--text); }
+.proof-in { padding: var(--space-8) var(--gutter); max-width: 1120px; }
+.proof h2 { margin: 0 0 var(--space-3); font-size: var(--text-2xl); }
+.proof p { color: var(--text-secondary); max-width: var(--measure); }
+.facts { display: grid; gap: var(--space-4); margin: var(--space-5) 0; }
+.facts p { margin: 0; padding-top: var(--space-3); border-top: 2px solid var(--text); max-width: none; }
+.facts b { display: block; font-size: var(--text-3xl); color: var(--text); }
+.facts span { display: block; color: var(--text); }
+.facts small { display: block; margin-top: var(--space-1); color: var(--text-secondary); }
+.badge { display: inline-block; margin-top: var(--space-2); padding: 2px var(--space-2); font-style: normal; font-size: var(--text-xs); border: 1px solid var(--border-field); border-radius: var(--radius-sm); color: var(--text); }
+.unknown { margin: var(--space-5) 0; padding: var(--space-4); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); }
+.unknown .u-h { margin: 0 0 var(--space-2); font-weight: 700; color: var(--text); }
+.unknown ul { margin: 0; padding-left: 1.2em; color: var(--text-secondary); }
+.end-pick { margin: var(--space-6) 0 var(--space-4); }
+.end-pick p { margin: 0 0 var(--space-2); }
+.fine { font-size: var(--text-xs); }
+@media (max-width: 59.99em) {
+  .stage { position: sticky; top: 0; z-index: 3; }
+  .scroll-cue { display: none; }
+  .note { left: var(--space-2); right: var(--space-2); bottom: var(--space-2); padding: var(--space-2) var(--space-3); font-size: var(--text-xs); max-height: 58%; overflow: hidden; }
+  .note-s { display: none; }
+  .cmp li { padding: 2px 0; }
+  .cmp li:nth-child(n+4) { display: none; }
+  .eq b, .range b { font-size: var(--text-lg); }
+}
+
 @media (min-width: 60em) {
-  body { height: 100svh; overflow: hidden; }
-  .entry { height: 100svh; display: block; }
-  .stage { position: absolute; inset: 0; height: auto; min-height: 0; margin: 0; z-index: 0; }
+  .entry { display: block; }
+  .stage { position: fixed; inset: 0; height: auto; min-height: 0; margin: 0; z-index: 0; }
   /* 글 뒤 그늘: 글이 놓이는 왼쪽 44%까지 --scrim(84%) 이상, 62%에서 장면이 완전히 드러난다 */
   .shade { display: block; position: absolute; inset: 0; pointer-events: none;
     background: linear-gradient(90deg, rgba(21,26,31,0.92) 0, rgba(21,26,31,0.86) 44%, rgba(21,26,31,0) 62%); }
@@ -141,7 +209,7 @@ body.still .hint-line { display: none; }
   .pickrow { gap: var(--space-3); }
   .foot { display: none; }
   /* 계기 카드: 왼쪽 아래 */
-  .card { left: clamp(40px, 6vw, 112px); bottom: var(--space-5); width: min(40vw, 520px); padding: var(--space-4) var(--space-5); background: var(--scrim); border: 1px solid var(--border-subtle); border-left: 3px solid var(--elec-fill); border-radius: var(--radius-md); }
+  .card { left: clamp(40px, 6vw, 112px); top: calc(100svh - var(--space-5)); transform: translateY(-100%); width: min(40vw, 520px); padding: var(--space-4) var(--space-5); background: var(--scrim); border: 1px solid var(--border-subtle); border-left: 3px solid var(--elec-fill); border-radius: var(--radius-md); }
   .card-h { display: flex; }
   .big { margin-top: var(--space-1); }
   .big .v { font-size: 3rem; }
@@ -152,6 +220,14 @@ body.still .hint-line { display: none; }
   .stage[data-mode="3d"] ~ .dock:focus-within { left: auto; right: var(--gutter); top: auto; bottom: var(--space-5); width: 420px; }
   .stage[data-mode="still"] ~ .dock { position: absolute; z-index: 2; right: var(--gutter); bottom: var(--space-5); width: 420px; padding: var(--space-3) 0; background: var(--scrim); border-radius: var(--radius-md); }
   .stillnote { left: 46%; right: auto; bottom: auto; top: var(--space-5); }
+  /* 흐름: 왼쪽 글 열이 스크롤되고 오른쪽 3D가 단계마다 바뀐다 */
+  .story { position: relative; z-index: 2; margin-top: 100svh; padding: 0 0 20svh; }
+  .step { width: min(40vw, 560px); margin-left: clamp(40px, 6vw, 112px); min-height: 88svh; padding: 0; display: flex; flex-direction: column; justify-content: center; }
+  .step h2 { font-size: var(--text-3xl); }
+  .note { left: auto; right: var(--gutter); bottom: var(--space-5); width: 440px; }
+  .mini { left: 46%; top: var(--space-5); }
+  .proof-in { padding: var(--space-9) clamp(40px, 6vw, 112px); }
+  .facts { grid-template-columns: 1fr 1fr; }
 }
 @media (min-width: 60em) and (max-height: 820px) {
   .hero { top: 5svh; } .pick { top: calc(5svh + var(--hero-h, 300px) + var(--space-4)); }
@@ -171,6 +247,7 @@ body.still .hint-line { display: none; }
     <h1><span>켜는 순간,</span><span>요금이 계산됩니다</span></h1>
     <p class="sub">시간이 흐르면 집이 날씨와 생활 시간표대로 전기를 써요. 이 화면을 켜 둔 동안 쓴 요금이 한전 누진제로 쌓여요. 집 안의 점을 눌러 직접 켜고 꺼 볼 수도 있어요.</p>
     <p class="hint-line">끌어서 돌려 보기 · 휠로 확대</p>
+    <a class="scroll-cue" href="#s1">와트나우가 하는 일 보기 ↓</a>
   </header>
 
   <section class="stage" id="stage" data-mode="still" aria-label="3D 아파트 장면. 같은 조작은 기기 목록(Tab)에서도 할 수 있어요">
@@ -181,6 +258,32 @@ body.still .hint-line { display: none; }
     <div class="tags" id="tags"></div>
     <button type="button" class="skip" id="skip">건너뛰기</button>
     <p class="toast" id="autoLog" aria-hidden="true"></p>
+    <!-- 스크롤 단계별 장면 설명(3D 위). 숫자는 entry.js가 같은 엔진으로 채운다 -->
+    <div class="note" data-note="1" aria-hidden="true">
+      <p class="note-h">4월 전기요금이 보이는 날</p>
+      <ol class="tl"><li><b>4월 1일 ~ 30일</b><span>전기를 쓴다</span></li><li><b>5월 중순</b><span>고지서가 온다</span></li><li class="late"><b>그제서야</b><span>얼마였는지 안다</span></li></ol>
+    </div>
+    <div class="note" data-note="2" aria-hidden="true">
+      <p class="note-h">지금 이 집의 계산 · 이론값</p>
+      <p class="eq"><span><b class="num" id="nKw">0</b>kW</span><i>×</i><span>흐른 시간</span><i>=</i><span><b class="num" id="nKwh">0</b>kWh</span><i>→</i><span><b class="num" id="nWon">0</b>원</span></p>
+      <p class="note-s" id="nWhy">켜진 기기 kW를 모두 더해 시간만큼 쌓고, 한전 누진 단가로 요금을 매겨요.</p>
+    </div>
+    <div class="note" data-note="3" aria-hidden="true">
+      <p class="note-h">4월 한 달, 하나만 바꿔 보면 · 이론값</p>
+      <ul class="cmp" id="cmp"></ul>
+      <p class="note-s">같은 날씨·같은 시간표로 한 달을 다시 계산한 결과예요.</p>
+    </div>
+    <div class="note" data-note="4" aria-hidden="true">
+      <p class="note-h">맞춤 처방이 돌아가는 방식 · 예시</p>
+      <ol class="loop"><li><b>처방</b><span>TV를 22시에 끄기</span></li><li><b>따라 한 기록</b><span>3일 중 2일 따라 함</span></li><li><b>다음 처방</b><span>잘 따른 쪽부터 먼저 권함</span></li></ol>
+    </div>
+    <div class="note" data-note="5" aria-hidden="true">
+      <p class="note-h">이번 달 예측 범위 · 이론값</p>
+      <p class="range"><b class="num" id="rLo">0</b><span>~</span><b class="num" id="rHi">0</b>원</p>
+      <div class="band"><i id="rBar"></i></div>
+      <p class="note-s">날씨 순서를 다섯 가지로 바꿔 계산한 범위예요. 고지서가 오면 이 범위와 맞춰 봐요.</p>
+    </div>
+    <p class="mini" id="mini" aria-hidden="true"></p>
   </section>
   <script>
     // 스크립트가 돌면 3D를 불러오는 동안 빈 장면으로 둔다(정지 이미지·목록이 잠깐 비쳤다가 바뀌는 깜빡임 방지).
@@ -222,6 +325,59 @@ body.still .hint-line { display: none; }
     <p>시뮬레이션으로 계산한 이론값이에요. 우리 집 계량기 값이 아니에요.</p>
     <p>한전 주택용 저압 누진제 기준(2023-05-16 시행), 기후환경·연료비조정요금·부가세·전력기금 제외</p>
   </footer>
+
+  <!-- 와트나우의 흐름: 스크롤 단계마다 3D 장면이 바뀐다(문구: JOURNEY.md P2 문구 구획) -->
+  <div class="story" id="story">
+    <section class="step" id="s1" data-step="1" aria-labelledby="h-s1">
+      <p class="kicker">문제</p>
+      <h2 id="h-s1">이번 달 요금은 보통 다음 달에 알게 돼요</h2>
+      <p>고지서와 앱은 이미 쓴 양을 보여 줘요. 하지만 지금 이 기기를 켜면 요금이 얼마나 오르는지는 알려 주지 않아요.</p>
+      <ul class="pts"><li><b>켜는 순간의 요금을 알기 어려워요.</b> "이 기기를 지금 켜면 얼마"는 따로 계산해야 해요.</li><li><b>많이 나온 이유를 가르기 어려워요.</b> 날씨 때문인지 생활 때문인지 고지서 숫자만으로는 구분하기 어려워요.</li><li><b>아낀 효과를 가늠하기 어려워요.</b> 날씨가 바뀌면 줄었는지 판단하기 어려워요.</li></ul>
+    </section>
+    <section class="step" id="s2" data-step="2" aria-labelledby="h-s2">
+      <p class="kicker">① 디지털 트윈 계산</p>
+      <h2 id="h-s2">켜는 대로 계산해요</h2>
+      <p>집 제원과 기기 전력, 날씨, 생활 시간표를 넣으면 디지털 트윈이 15분마다 사용량을 계산하고 한전 누진제로 요금을 매겨요. 계량기를 읽는 게 아니라 입력한 조건으로 계산한 이론값이에요.</p>
+      <p class="aside">지금 3D 집에서 켜진 기기와 쌓이는 요금이 그대로 이 계산이에요. 점을 눌러 기기를 켜 보세요.</p>
+    </section>
+    <section class="step" id="s3" data-step="3" aria-labelledby="h-s3">
+      <p class="kicker">② 경우의 수 시뮬레이션</p>
+      <h2 id="h-s3">이렇게 하면 얼마나 줄까요</h2>
+      <p>같은 입력에서 값 하나만 바꿔 한 달을 다시 계산해 비교해요. 처방은 쾌적함을 해치지 않는 범위 안에서 효과가 큰 순서로 보여 드려요.</p>
+      <p class="aside">장면 위 숫자는 이 화면의 계산 엔진으로 지금 바로 계산한 4월 한 달 결과예요.</p>
+    </section>
+    <section class="step" id="s4" data-step="4" aria-labelledby="h-s4">
+      <p class="kicker">③ 학습하는 맞춤 처방</p>
+      <h2 id="h-s4">따라 한 처방을 학습해 먼저 권해요</h2>
+      <p>처방을 드리고, 내가 따라 한 기록을 학습해서, 우리 집에 맞는 방법을 다음 처방에서 먼저 권해요. 처방 → 따라 한 기록 → 다음 처방, 3단계예요.</p>
+      <p class="limit">맞춤 처방의 절감 효과는 실제 가구 데이터로 아직 확인하지 않았어요.</p>
+    </section>
+    <section class="step" id="s5" data-step="5" aria-labelledby="h-s5">
+      <p class="kicker">고지서와 맞춰 보기</p>
+      <h2 id="h-s5">매달 고지서와 비교해요</h2>
+      <p>화면의 숫자는 이론값이라 실제와 다를 수 있어요. 그래서 트윈이 예측한 범위와 월말 고지서를 비교하고, 범위를 벗어나면 날씨 때문인지 생활 때문인지 원인을 짚어 드려요.</p>
+    </section>
+  </div>
+
+  <section class="proof" data-surface="paper" aria-labelledby="h-proof">
+    <div class="proof-in">
+      <h2 id="h-proof">계산 근거와 한계를 보여 드려요</h2>
+      <p>화면의 요금은 입력한 조건으로 계산한 이론값이에요. 우리 집 계량기 값이 아니어서, 실제와 맞는지는 매달 고지서와 비교하는 방식이에요.</p>
+      <div class="facts">
+        <p><b class="num">11.1%</b><span>월 전기 사용량 예측 오차(MAPE)</span><em class="badge real">실데이터 · AI Hub 전남 2,119세대 × 2년</em><small>별도 분석 모델 결과라 화면 계산 엔진과는 아직 연결되지 않았어요.</small></p>
+        <p><b class="num">97.2%</b><span>처방을 따른 다음 달 모의 고지서로 절감 추정 범위가 0원을 넘은 비율(처방 180건)</span><em class="badge sim">시뮬레이션(합성 데이터)</em><small>실제 고지서 결과가 아니에요.</small></p>
+      </div>
+      <div class="unknown"><p class="u-h">아직 확인하지 못한 것</p><ul><li>가스·수도와 처방 효과는 실제 세대로 검증하지 않았어요</li><li>맞춤 처방의 절감 효과는 실제 가구 데이터로 아직 확인하지 않았어요</li><li>요금 단가와 집 제원은 예시값이에요</li><li>종합계약 단지의 단가 적용 여부는 확인하지 못했어요</li></ul></div>
+      <div class="end-pick">
+        <p>어느 쪽에서 보시나요?</p>
+        <div class="pickrow">
+          <a class="cta" href="/web/resident.html"><b>입주민</b><span>고지서 오기 전에 우리 집 요금을 알고 싶어요</span></a>
+          <a class="cta" href="/web/landing.html"><b>건설사·관리 주체</b><span>우리 단지 입주민에게 요금 계산 화면을 드리고 싶습니다</span></a>
+        </div>
+      </div>
+      <p class="fine">와트나우(WattNow) 해커톤 프로토타입 · 한전 주택용 저압 누진제 기준(2023-05-16 시행), 기후환경·연료비조정요금·부가세·전력기금 제외 · 데모는 합성 데이터로 돌아가요</p>
+    </div>
+  </section>
 </main>
 <script type="module" src="/web/entry.js"></script>
 </body>

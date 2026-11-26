@@ -61,31 +61,43 @@ const hhmm = (h) => `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.flo
 
 // 생활 패턴: couple2 시간표(외출·기상·취침, 주말 다름) + 해 고도 + 날씨·외기온. 규칙은 켤 이유(문구) 또는 false를 돌려준다.
 // 시각·날씨가 규칙 경계를 넘을 때만 상태를 바꾸므로, 사용자가 직접 켜고 끈 것은 다음 경계까지 유지된다
+// 규칙의 기준값(경우의 수 시뮬레이션은 이 값만 바꿔 같은 엔진으로 한 달을 다시 돌린다)
+const RULE_P = { kitchenEnd: 22, tvStart: 20, tvEnd: 23, heaterTout: 10, acTout: 19, dryerOnRain: true };
 const RULES = {
   light_living: (c) => c.awake && c.dark && '어두워져서',
-  light_kitchen: (c) => c.awake && c.dark && c.hr < 22 && '어두워져서',
+  light_kitchen: (c, P) => c.awake && c.dark && c.hr < P.kitchenEnd && '어두워져서',
   light_bed2: (c) => c.awake && c.dark && c.hr >= 21 && c.hr < 23 && '잠들기 전',
   light_bed1: (c) => c.awake && c.dark && c.hr >= 22 && '잠들기 전',
-  tv: (c) => c.awake && c.hr >= 20 && c.hr < 23 && '저녁 시간',
-  heater: (c) => c.awake && c.tout <= 10 && `추워서(외기 ${fmt(c.tout, 1)}℃)`,
-  ac: (c) => c.awake && c.tout >= 19 && `더워서(외기 ${fmt(c.tout, 1)}℃)`,
-  dryer: (c) => c.awake && c.wx.precip && c.hr >= 20 && c.hr < 21 && '비가 와서 빨래를 건조기로',
+  tv: (c, P) => c.awake && c.hr >= P.tvStart && c.hr < P.tvEnd && '저녁 시간',
+  heater: (c, P) => c.awake && c.tout <= P.heaterTout && `추워서(외기 ${fmt(c.tout, 1)}℃)`,
+  ac: (c, P) => c.awake && c.tout >= P.acTout && `더워서(외기 ${fmt(c.tout, 1)}℃)`,
+  dryer: (c, P) => P.dryerOnRain && c.awake && c.wx.precip && c.hr >= 20 && c.hr < 21 && '비가 와서 빨래를 건조기로',
   micro: (c) => c.awake && c.hr >= 19.25 && c.hr < 19.5 && '저녁 데우기',
   hair: (c) => c.awake && c.hr >= hh.wake && c.hr < hh.wake + 1 / 6 && '아침 준비',
   air: (c) => c.home && (c.wx.id !== 'clear' ? '창을 닫아서' : c.hr >= 20 && '저녁 환기 대신'),
 };
-let autoOn = Q.get('auto') !== '0';
-const lastWant = {};
-function ctxAt() {
-  const { day, hr } = clock(), wx = { ...WXP[SIM.wx], id: SIM.wx }, el = sunEl(hr);
+function ctxFor(day, hr, wxId) {
+  const wx = { ...WXP[wxId], id: wxId }, el = sunEl(hr);
   const home = !awayOf(day).some(([a, b]) => hr >= a && hr < b), awakeNow = hr >= hh.wake && hr < hh.sleep;
   return { day, hr, wx, el, home, awake: home && awakeNow, dark: el < 0.06 || (wx.precip && el < 0.25), tout: outdoorTemp(params, M, Math.floor(hr), wx.offsetC) };
 }
+// 한 달 예측(부작용 없음): 같은 규칙·같은 기기·같은 요금표로 4월 30일을 15분 단위로 돌린다. 날씨는 seed로 정한 일별 순서
+function projectMonth(over = {}, wxSeed = 11) {
+  const P = { ...RULE_P, ...over }; let sd = wxSeed; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+  const days = Array.from({ length: DAYS }, () => { let x = r(); for (const [id, pr] of WX_ODDS) if ((x -= pr) < 0) return id; return 'clear'; });
+  const by = Object.fromEntries(D.map((d) => [d.id, 0])); let kwh = BASE * 1;
+  for (let day = 0; day < DAYS; day++) for (let q = 0; q < 96; q++) { const c = ctxFor(day, q / 4, days[day]); for (const d of D) if (RULES[d.id]?.(c, P)) by[d.id] += d.kw / 4; }
+  for (const v of Object.values(by)) kwh += v;
+  return { kwh, won: cost('elec', kwh, params.tariff, M), by };
+}
+let autoOn = Q.get('auto') !== '0';
+const lastWant = {};
+function ctxAt() { const { day, hr } = clock(); return ctxFor(day, hr, SIM.wx); }
 function routine(c) {
   if (!autoOn) return;
   const changed = [];
   for (const [id, rule] of Object.entries(RULES)) {
-    const why = rule(c), want = !!why, d = D.find((x) => x.id === id);
+    const why = rule(c, RULE_P), want = !!why, d = D.find((x) => x.id === id);
     if (lastWant[id] !== want) { if (d.on !== want) { d.on = want; changed.push(`${want ? why + ' ' : ''}${d.name} ${want ? '켬' : '끔'}`); } lastWant[id] = want; }
   }
   if (changed.length) { SIM.log = `${hhmm(c.hr)} 자동${!c.home ? '(외출)' : !c.awake ? '(취침)' : ''}: ${changed.join(' · ')}`; return true; }
@@ -130,6 +142,9 @@ function paintMeter() {
   $('tierChip').textContent = `${t}구간`;
   $('autoLog').textContent = SIM.log;
   drawRuler(SIM.monthKwh, t);
+  $('nKw').textContent = fmt(kw, 2); $('nKwh').textContent = fmt(SIM.cumKwh, 1); $('nWon').textContent = fmt(wonNow());
+  $('nWhy').textContent = on.length ? `켜진 기기: ${on.map((d) => d.name).join(', ')} + 기본 생활 ${fmt(BASE_KW, 2)}kW` : `지금은 기본 생활 ${fmt(BASE_KW, 2)}kW(냉장고·대기전력 등)만 쓰고 있어요.`;
+  $('mini').textContent = `${c.day + 1}일째 ${hhmm(c.hr)} · ${c.wx.label} · 누적 ${fmt(wonNow())}원 · 지금 ${fmt(kw, 2)}kW`;
 }
 function sync(announce, who) {
   document.querySelectorAll('.dev').forEach((b) => b.setAttribute('aria-pressed', D.find((x) => x.id === b.dataset.id).on));
@@ -147,6 +162,20 @@ function drawRuler(kwh, t) {
   s += `<line x1="${x(kwh)}" x2="${x(kwh)}" y1="12" y2="32" stroke="var(--elec-fill)" stroke-width="2.5"/><text x="${Math.min(W - 20, Math.max(20, x(kwh)))}" y="9" text-anchor="middle" style="fill:var(--elec-fill)">${fmt(kwh, 1)}kWh</text></svg>`;
   $('ruler').innerHTML = s;
 }
+
+/* 4-2. 흐름 단계의 숫자: 같은 규칙·요금표로 4월 한 달을 다시 돌린다(경우의 수 ②, 예측 범위) */
+const BASE_M = projectMonth();
+const SCEN = [
+  ['전기히터를 외기 10℃ → 8℃ 이하일 때만', { heaterTout: 8 }],
+  ['TV를 23시 → 22시에 끄기', { tvEnd: 22 }],
+  ['비 오는 날 건조기 대신 건조대', { dryerOnRain: false }],
+  ['주방 전등을 22시 → 21시에 끄기', { kitchenEnd: 21 }],
+].map(([label, over]) => { const m = projectMonth(over); return { label, dWon: BASE_M.won - m.won, dKwh: BASE_M.kwh - m.kwh }; }).sort((a, b) => b.dWon - a.dWon);
+$('cmp').innerHTML = `<li class="base"><span>지금 시간표 그대로</span><b>${fmt(BASE_M.won)}원 · ${fmt(BASE_M.kwh)}kWh</b></li>`
+  + SCEN.map((x) => `<li><span>${x.label}</span><b>−${fmt(x.dWon)}원</b></li>`).join('');
+const RANGE = [11, 23, 37, 53, 71].map((sd) => projectMonth({}, sd).won), lo = Math.min(...RANGE), hi = Math.max(...RANGE);
+$('rLo').textContent = fmt(lo); $('rHi').textContent = fmt(hi);
+{ const span = Math.max(1, hi * 1.25), bar = $('rBar'); bar.style.left = (lo / span * 100) + '%'; bar.style.width = Math.max(1.5, (hi - lo) / span * 100) + '%'; }
 
 /* 5. 3D 장면 (코어 상태를 그린다) */
 function useStill(why) { document.body.classList.add('still'); stage.dataset.mode = 'still'; stage.dataset.why = why; scene = null; $('tags').replaceChildren(); document.body.classList.remove('intro'); sync(false); }
@@ -336,6 +365,7 @@ function build3d(THREE, { OrbitControls }, { building }, { buildShell, buildDevi
     const pos = [];
     for (const d of D) {
       const el = tagEl[d.id], v = vis[d.id][0], big = d.on || hover === d.id;
+      el.classList.toggle('dim', !!focus && !focus.includes(d.id)); el.classList.toggle('focus', !!focus && focus.includes(d.id));
       el.classList.toggle('on', ready && d.on); el.classList.toggle('spot', ready && !big); el.classList.toggle('hint', ready && !d.on && hover === d.id);
       const html = d.on ? `${d.name} <span class="k num">${kwTxt(d.kw)}kW</span>` : hover === d.id ? `${d.name} <span class="k num">${kwTxt(d.kw)}kW · 눌러서 켜기</span>` : '';
       if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
@@ -443,12 +473,32 @@ function build3d(THREE, { OrbitControls }, { building }, { buildShell, buildDevi
   if (reduce || Q.get('intro') === '0') finishIntro(); else document.body.classList.add('intro');
 
   // 매 프레임 코어 루프가 부른다
+  // 흐름 단계마다 카메라가 미리 정한 구도로 부드럽게 옮겨 가고(1.4초), 그 단계의 기기만 강조한다
+  const sphEnd = new THREE.Spherical().setFromVector3(END_P.clone().sub(END_T));
+  const POSE = { 0: [1, 1, 0], 1: [1.4, 0.8, 0], 2: [0.8, 1, 0], 3: [0.9, 1, 0.7], 4: [0.8, 1, -0.6], 5: [1.15, 0.55, 0], 6: [1.15, 0.55, 0] };
+  const FOCUS = { 3: ['heater', 'tv', 'dryer', 'light_kitchen'], 4: ['tv'] };
+  let tw = null, focus = null;
+  function setStep(n) {
+    focus = FOCUS[n] ?? null;
+    if (!introDone) return;
+    const [rm, pm, th] = POSE[n] ?? POSE[0];
+    const from = new THREE.Spherical().setFromVector3(cam.position.clone().sub(controls.target)), to = new THREE.Spherical(sphEnd.radius * rm, sphEnd.phi * pm, sphEnd.theta + th);
+    if (to.theta - from.theta > Math.PI) to.theta -= 2 * Math.PI; else if (from.theta - to.theta > Math.PI) to.theta += 2 * Math.PI;
+    tw = { from, to, t: 0, tg0: controls.target.clone() }; controls.enabled = false;
+  }
+  cv.addEventListener('pointerdown', () => { if (tw) { tw = null; controls.enabled = true; } });
   function frame(now, dt, c) {
-    if (!introDone) intro(now, dt); else controls.update();
+    if (!introDone) intro(now, dt);
+    else if (tw) {
+      tw.t = Math.min(1, tw.t + dt / (reduce ? 0.01 : 1.4)); const e = inOutSine(tw.t);
+      sph.radius = tw.from.radius + (tw.to.radius - tw.from.radius) * e; sph.phi = tw.from.phi + (tw.to.phi - tw.from.phi) * e; sph.theta = tw.from.theta + (tw.to.theta - tw.from.theta) * e;
+      controls.target.lerpVectors(tw.tg0, END_T, e); cam.position.copy(controls.target).add(off.setFromSpherical(sph)); cam.lookAt(controls.target);
+      if (tw.t >= 1) { tw = null; controls.enabled = true; controls.update(); }
+    } else controls.update();
     ambience(c, dt);
     renderer.render(sc, cam); placeTags();
   }
-  scene = { refresh, frame, cam, vis, controls, finishIntro, stagePose, renderer, sc, placeTags, get introDone() { return introDone; } };
+  scene = { refresh, frame, setStep, cam, vis, controls, finishIntro, stagePose, renderer, sc, placeTags, get introDone() { return introDone; } };
 }
 
 /* 6. 코어 루프: 3D가 없어도 시간이 흐르고 누적된다. 탭이 숨으면 브라우저가 멈추고, 돌아오면 이어서 흐른다 */
@@ -463,4 +513,12 @@ function tick(now) {
 }
 requestAnimationFrame(tick);
 initScene();
+// 흐름 단계: 화면 가운데 띠에 들어온 단계가 현재 단계. 근거·한계(종이)는 6
+let curStep = 0;
+const setStepAll = (n) => { if (n === curStep) return; curStep = n; document.body.dataset.step = String(n); scene?.setStep(n); };
+const io = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) setStepAll(Number(e.target.dataset.step ?? 6)); }, { rootMargin: '-45% 0px -45% 0px' });
+document.querySelectorAll('[data-step], .proof').forEach((el) => io.observe(el));
+let scrollRaf = 0;
+addEventListener('scroll', () => { if (scrollRaf) return; scrollRaf = requestAnimationFrame(() => { scrollRaf = 0; const y = scrollY; document.body.classList.toggle('scrolled', y > innerHeight * 0.6); if (y < innerHeight * 0.4) setStepAll(0); }); }, { passive: true });
+document.body.dataset.step = '0';
 window.__entry = { D, SIM, BASE, BASE_KW, TIERS, AC_KW, RULES, toggle, simStep, ctxAt, wonNow, get scene() { return scene; }, get mode() { return stage.dataset.mode + '/' + (stage.dataset.why ?? ''); }, setAuto: (v) => { autoOn = v; for (const k in lastWant) delete lastWant[k]; } };
