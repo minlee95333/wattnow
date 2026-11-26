@@ -3,7 +3,7 @@
 - 날짜: 2026-11-26 · 트랙: Standard · 진입 단계: Discover (DESIGN.md·JOURNEY.md 없음)
 - 시드: `twin/.design-foundations/research/2026-11-26-landing-judges.md` (draft. 이후 대화에서 대상이 "심사위원"에서 "B2C·B2B 영업"으로 바뀜 — 아래 Context가 우선)
 - 산출물 위치: `twin/JOURNEY.md`, `twin/DESIGN.md`, 화면은 `twin/web/`
-- **Status:** in-progress · **Started:** 2026-11-26 · **Current Phase:** 4 · 작업 공간: `twin/` 로컬 git, 브랜치 `feature/wattnow-landing` (기준선 `c51b2a3` on main)
+- **Status:** in-progress · **Started:** 2026-11-26 · **Current Phase:** 5 · 작업 공간: `twin/` 로컬 git, 브랜치 `feature/wattnow-landing` (기준선 `c51b2a3` on main)
 
 ## Context
 **Problem:** 와트나우를 입주민(B2C)과 건설사·관리 주체(B2B)에게 각각 파는 영업용 랜딩을 디자인한다. 입구 화면은 직접 만져 보는 3D 트윈 위에서 대상을 고르게 하고, 두 랜딩은 같은 강점 세 가지(① 입력 조건으로 계산하는 디지털 트윈 ② 경우의 수 시뮬레이션으로 아낄 방법 제시 ③ 사용자가 따른 처방을 학습하는 맞춤 처방)를 각 대상의 언어로 판다.
@@ -216,3 +216,4 @@ Summary: JOURNEY.md 세 페이지의 문구 구획 확정. 입구 헤드라인 "
 - [x] REVIEW: PASS — Critical 0, Major 0, Minor 3 (1월 냉방 128.5kWh가 의문을 부를 수 있음, 구간 바 role=img, 1월 스크린샷 상태 불일치). 키보드·스크린리더 실제 시험은 BUILD에서 키보드만 수행
 - [x] Committed
 Summary: JOURNEY.md B2C·B2B `계기판` 구획 확정. 계산은 tariff.js(elecTiers·cost)·twin.js(simulateMonth)·weather.js·params.json만 사용, 기준 세대 params.households.couple2(입주민 데모와 동일). 구간 바는 0~600kWh 고정 선형 축 누적 다색, 8월 300/450·그 외 200/400, 넘치면 끝에서 멈추고 ▸. 기기 막대 같은 축척·기준선 0. 2→3구간 기본요금 점프(1,600→7,300원) 공개. 냉장고·대기전력은 twinAssume.baseKw 0.07kW 한 행. 발견: 에어컨 acMaxKw 3.5는 냉방 열량, 전기 입력은 ÷COP(약 1.17kW) → Phase 5 비율 기준 정정.
+Commit: 9830c9c

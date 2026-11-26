@@ -1,0 +1,467 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>와트나우 입구 견본 (Phase 5)</title>
+<script type="importmap">{ "imports": { "three": "/node_modules/three/build/three.module.js", "three/addons/": "/node_modules/three/examples/jsm/" } }</script>
+<style>
+/* ===== WattNow DESIGN.md token block — 이 블록을 그대로 복사해 쓴다 ===== */
+:root {
+  /* --- 원시 램프 (직접 참조 금지, 별칭으로만) --- */
+  --slate-bg: #151a1f;      /* B dark accent-2 */
+  --slate-surface: #172330; /* B dark accent-3 */
+  --slate-raise: #192c3e;   /* B dark accent-4 */
+  --slate-line-1: #383c41;  /* B dark neutral-6 */
+  --slate-line-2: #444a50;  /* B dark neutral-7 */
+  --slate-line-3: #5a6169;  /* B dark neutral-8 */
+  --slate-tick: #8a939d;    /* B dark neutral-9 */
+  --slate-text-2: #b2b8be;  /* B dark neutral-11 */
+  --slate-text: #e5e8ec;    /* B dark neutral-12 */
+  --slate-blue-9: #4d97df;  /* B dark accent-9 */
+  --slate-blue-11: #91bce8; /* B dark accent-11 */
+  --amber-fill: #e8a95c;    /* B dark amber-9 */
+  --amber-text-d: #d6b085;  /* B dark amber-11 */
+  --amber-paper-12: #fce3cb;/* A dark accent-12 */
+  --verm-9: #e36749;        /* C dark accent-9 */
+  --paper-1: #fdfdfc;       /* A light neutral-1 */
+  --paper-2: #faf8f7;       /* A light neutral-2 */
+  --paper-3: #f2f0ee;       /* A light neutral-3 */
+  --paper-line-1: #d7d1cb;  /* A light neutral-6 */
+  --paper-line-2: #c9c2bb;  /* A light neutral-7 */
+  --paper-line-3: #b2a9a1;  /* A light neutral-8 */
+  --paper-text-2: #68625d;  /* A light neutral-11 */
+  --paper-text: #302d2b;    /* A light neutral-12 */
+  --paper-blue-3: #e5f2ff;  /* A light blue-3 */
+  --paper-blue-11: #3e678b; /* A light blue-11 */
+  --amber-ink: #8a5514;     /* D light accent-11 */
+  --amber-tint: #ffeddc;    /* D light accent-3 */
+  --verm-11: #924d3c;       /* C light accent-11 */
+  --verm-3: #ffece7;        /* C light accent-3 */
+
+  /* --- 서체 --- */
+  --font-sans: "Pretendard", "Pretendard Variable", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+  --font-num: "Bahnschrift", "DIN Alternate", "Pretendard", "Malgun Gothic", sans-serif;
+
+  /* --- 타입 스케일 (390px → 1440px 유동, 이후 고정) --- */
+  --text-xs: clamp(0.75rem, 0.7268rem + 0.095vw, 0.8125rem);
+  --text-sm: clamp(0.875rem, 0.8518rem + 0.095vw, 0.9375rem);
+  --text-base: clamp(1rem, 0.9768rem + 0.095vw, 1.0625rem);
+  --text-lg: clamp(1.125rem, 1.0786rem + 0.19vw, 1.25rem);
+  --text-xl: clamp(1.3125rem, 1.2429rem + 0.286vw, 1.5rem);
+  --text-2xl: clamp(1.5625rem, 1.4464rem + 0.476vw, 1.875rem);
+  --text-3xl: clamp(1.875rem, 1.6429rem + 0.952vw, 2.5rem);
+  --text-4xl: clamp(2.375rem, 1.5857rem + 3.238vw, 4.5rem);
+  --leading-body: 1.65; --leading-head: 1.2; --leading-display: 1.12; --leading-num: 1;
+  --tracking-display: -0.03em;
+  --measure: 36em;
+
+  /* --- 공간·모양 --- */
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 24px;
+  --space-6: 32px; --space-7: 48px; --space-8: 64px; --space-9: 96px;
+  --gutter: clamp(16px, 0.4286rem + 2.286vw, 40px);  /* 390: 16px → 1440: 40px */
+  --section-pad: clamp(56px, 2.5rem + 3.81vw, 96px);
+  --wrap: 1200px;
+  --radius-sm: 2px;  /* 막대·칩·눈금 캡 */
+  --radius-md: 6px;  /* 버튼·입력·스크림·영수증 윗모서리 */
+  --hairline: 1px;
+  --target-min: 44px;
+
+  /* --- 모션 예산 --- */
+  --dur-micro: 120ms;   /* 누름, 켬/끔 토글 */
+  --dur-state: 220ms;   /* 구간 색 전환, 상태 변화, 펼침 */
+  --dur-count: 480ms;   /* 숫자 롤링(값 트윈) — 표현 순간 전용 */
+  --dur-scene-turn: 90s;/* 3D 대기 회전 1바퀴 (선택, Phase 5) */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);   /* 들어옴·숫자 정착 (landing.html 연속) */
+  --ease-in: cubic-bezier(0.7, 0, 0.84, 0);     /* 나감 */
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);/* 토글·위치 교환 */
+
+  /* --- 스크림 (3D 위 텍스트 판) --- */
+  --scrim: rgba(21, 26, 31, 0.84); /* = --slate-bg @84%, 최소 0.80 */
+}
+
+/* ===== 종이 표면 (기본) + 영수증 ===== */
+:root, [data-surface="paper"], .receipt {
+  --background: var(--paper-3);
+  --surface: var(--paper-2);
+  --surface-raised: var(--paper-1);
+  --surface-hover: var(--paper-1);
+  --border-subtle: var(--paper-line-1);
+  --border: var(--paper-line-2);
+  --border-strong: var(--paper-line-3);  /* 장식 구분선 전용 — 조작 요소 테두리 금지 */
+  --border-field: var(--paper-text-2);   /* 조작 요소 테두리(입력·2차 버튼·토글) ≥3:1 */
+  --text: var(--paper-text);
+  --text-secondary: var(--paper-text-2);
+  --accent-solid: var(--paper-text);      /* 1차 버튼 = 잉크 키 */
+  --accent-solid-hover: var(--paper-text-2);
+  --accent-on-solid: var(--paper-1);
+  --accent-text: var(--paper-blue-11);    /* 링크 */
+  --focus: var(--paper-blue-11);
+  --ruler: var(--paper-text-2);
+  --elec: var(--amber-ink);               /* 전기 값 글자 */
+  --elec-fill: var(--amber-ink);          /* 전기 바늘·막대 */
+  --elec-bg: var(--amber-tint);
+  --tier-1: var(--paper-blue-11);  --tier-1-bg: var(--paper-blue-3);
+  --tier-2: var(--amber-ink);      --tier-2-bg: var(--amber-tint);
+  --tier-3: var(--verm-11);        --tier-3-bg: var(--verm-3);
+  --error-bg: #ffebe9;   --error-solid: #974843;   --error-text: #974843;   /* A light error-3/-11 */
+  --success-bg: #e0f8e0; --success-solid: #337437; --success-text: #337437; /* A light success-3/-11 */
+  --warning-bg: #f9f0dd; --warning-solid: #76602f; --warning-text: #76602f; /* A light warning-3/-11 */
+  --info-bg: #e3f3ff;    --info-solid: #3d6886;    --info-text: #3d6886;    /* A light info-3/-11 */
+  --shadow-receipt: drop-shadow(0 1px 1px rgba(48, 45, 43, 0.08)) drop-shadow(0 10px 22px rgba(48, 45, 43, 0.10));
+  color-scheme: light;
+}
+.receipt { background: var(--surface-raised); color: var(--text); }
+
+/* ===== 계기 표면 (어두움) ===== */
+[data-surface="gauge"] {
+  --background: var(--slate-bg);
+  --surface: var(--slate-surface);
+  --surface-raised: var(--slate-raise);
+  --surface-hover: var(--slate-raise);
+  --border-subtle: var(--slate-line-1);
+  --border: var(--slate-line-2);
+  --border-strong: var(--slate-line-3);  /* 장식 구분선 전용 — 조작 요소 테두리 금지 */
+  --border-field: var(--slate-tick);      /* 조작 요소 테두리(입력·2차 버튼·토글) ≥3:1 */
+  --text: var(--slate-text);
+  --text-secondary: var(--slate-text-2);
+  --accent-solid: var(--slate-text);      /* 1차 버튼 = 종이색 키 */
+  --accent-solid-hover: var(--amber-paper-12);
+  --accent-on-solid: var(--slate-bg);
+  --accent-text: var(--slate-blue-11);    /* 링크 */
+  --focus: var(--slate-blue-11);
+  --ruler: var(--slate-tick);
+  --elec: var(--amber-text-d);
+  --elec-fill: var(--amber-fill);         /* 계기 주 값·바늘 */
+  --elec-bg: #2a2014;                     /* B dark amber-3 */
+  --tier-1: var(--slate-blue-9);   --tier-1-bg: #172330;
+  --tier-2: var(--amber-fill);     --tier-2-bg: #2a2014;
+  --tier-3: var(--verm-9);         --tier-3-bg: #311c16; /* C dark accent-3 */
+  --error-bg: #331a18;   --error-solid: #e1524f;   --error-text: #f49c95;   /* B dark error-3/-9/-11 */
+  --success-bg: #152715; --success-solid: #5ad664; --success-text: #88cb8a; /* B dark success */
+  --warning-bg: #282113; --warning-solid: #dbb155; --warning-text: #cdb482; /* B dark warning */
+  --info-bg: #17242d;    --info-solid: #5baee5;    --info-text: #90bedf;    /* B dark info */
+  --shadow-receipt: none; /* 잉크 위 종이는 이미 최대 대비 — 그림자 불필요 */
+  color-scheme: dark;
+  background: var(--background);
+  color: var(--text);
+}
+
+/* ===== 모션 축소 ===== */
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur-micro: 0.01ms; --dur-state: 0.01ms; --dur-count: 0.01ms; }
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+
+
+/* ===== 입구 레이아웃 (모바일 우선) ===== */
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; }
+body { font-family: var(--font-sans); font-size: var(--text-base); line-height: var(--leading-body); word-break: keep-all; overflow-wrap: break-word; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.entry { min-height: 100svh; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "stage" "list" "meter" "pick" "detail" "foot"; align-content: start; }
+.head { grid-area: head; padding: var(--space-2) var(--gutter) 0; }
+.brand { font-size: var(--text-sm); font-weight: 700; color: var(--text-secondary); }
+h1 { margin: var(--space-1) 0 var(--space-2); font-size: var(--text-4xl); line-height: var(--leading-display); letter-spacing: var(--tracking-display); font-weight: 800; }
+.sub { margin: 0; font-size: var(--text-sm); color: var(--text-secondary); max-width: var(--measure); }
+
+.stage { grid-area: stage; position: relative; height: 40svh; min-height: 338px; margin-top: var(--space-3); overflow: hidden; background: #1f2633; }
+.stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: pan-y; }
+.stage .still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none; }
+.stage[data-mode="still"] .still { display: block; }
+.stage[data-mode="still"] canvas { display: none; }
+.stillnote { position: absolute; left: var(--space-3); right: var(--space-3); bottom: var(--space-3); margin: 0; padding: var(--space-2) var(--space-3); background: var(--scrim); color: var(--text); font-size: var(--text-xs); border-radius: var(--radius-md); display: none; }
+.stage[data-mode="still"] .stillnote { display: block; }
+.tags { position: absolute; inset: 0; pointer-events: none; }
+.tag { position: absolute; transform: translate(-50%, -120%); padding: 2px var(--space-2); background: var(--scrim); color: var(--text); font-size: var(--text-xs); border-radius: var(--radius-md); white-space: nowrap; display: none; }
+.tag.on { display: block; }
+.tag .k { color: var(--elec-fill); font-weight: 600; }
+
+.list { grid-area: list; padding: var(--space-2) 0 0; }
+.chips { display: flex; gap: var(--space-2); overflow-x: auto; padding: 0 var(--gutter) var(--space-1); margin: 0; list-style: none; scroll-snap-type: x proximity; scrollbar-width: none; }
+.chips::-webkit-scrollbar { display: none; }
+.chips li { flex: 0 0 auto; scroll-snap-align: start; }
+.dev { position: relative; display: block; width: 112px; min-height: var(--target-min); text-align: left; padding: 6px var(--space-3) 14px; background: var(--surface); border: 1px solid var(--border-field); border-radius: var(--radius-md); cursor: pointer; transition: background-color var(--dur-micro) var(--ease-in-out), border-color var(--dur-micro) var(--ease-in-out); }
+.dev .nm { display: block; font-size: var(--text-sm); font-weight: 600; line-height: 1.3; }
+.dev .kw { display: block; font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: var(--text-sm); color: var(--text-secondary); }
+.dev .hr { display: none; font-size: var(--text-xs); color: var(--text-secondary); }
+.dev .st { position: absolute; top: var(--space-2); right: var(--space-2); font-size: var(--text-xs); color: var(--text-secondary); }
+.dev .bar { position: absolute; left: var(--space-3); right: var(--space-3); bottom: 6px; height: 4px; background: var(--border-subtle); border-radius: var(--radius-sm); }
+.dev .bar i { display: block; height: 100%; width: var(--f); background: var(--ruler); border-radius: var(--radius-sm); }
+.dev[aria-pressed="true"] { background: var(--surface-raised); border-color: var(--text); border-width: 2px; padding: 5px calc(var(--space-3) - 1px) 13px; }
+.dev[aria-pressed="true"] .bar i { background: var(--elec-fill); }
+@media (hover: hover) { .dev:hover { background: var(--surface-hover); } }
+@media (pointer: coarse) { .dev { min-height: 48px; } }
+
+.meter { grid-area: meter; padding: var(--space-2) var(--gutter) 0; }
+.big { display: flex; align-items: baseline; gap: var(--space-2); margin: 0; }
+.big .v { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: var(--text-3xl); line-height: var(--leading-num); letter-spacing: var(--tracking-display); color: var(--elec-fill); font-weight: 600; }
+.big .u { font-size: var(--text-base); color: var(--text-secondary); }
+.line { margin: var(--space-1) 0 0; line-height: 1.5; font-size: var(--text-xs); color: var(--text-secondary); }
+.line .num { color: var(--text); }
+.line.tier { color: var(--text); min-height: 2.5em; }
+.reset { margin-top: var(--space-1); background: none; border: 0; padding: 0 0 0 0; min-height: 0; color: var(--accent-text); text-decoration: underline; font-size: var(--text-xs); cursor: pointer; }
+.ruler { display: none; }
+
+.detail { grid-area: detail; padding: var(--space-2) var(--gutter) 0; }
+.pick { grid-area: pick; padding: var(--space-2) var(--gutter) 0; }
+.pick p { margin: 0 0 var(--space-1); font-size: var(--text-xs); color: var(--text-secondary); }
+.pickrow { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+.cta { display: block; text-decoration: none; background: var(--accent-solid); color: var(--accent-on-solid); border-radius: var(--radius-md); padding: 10px var(--space-3); min-height: var(--target-min); }
+.cta b { display: block; font-size: var(--text-base); }
+.cta span { display: block; font-size: var(--text-sm); line-height: 1.3; margin-top: 2px; }
+@media (hover: hover) { .cta:hover { background: var(--accent-solid-hover); } }
+.foot { grid-area: foot; padding: var(--space-3) var(--gutter) var(--space-5); font-size: var(--text-xs); color: var(--text-secondary); }
+.foot p { margin: 0; max-width: var(--measure); }
+
+/* ===== Split Stage >=60em: 3D는 전체 배경, 좌 패널(헤드라인·선택)과 우 패널(계기·목록)은 스크림, 장면 창은 가운데 ===== */
+@media (min-width: 60em) {
+  body { height: 100svh; overflow: hidden; }
+  .entry { height: 100svh; grid-template-columns: 30% minmax(0, 1fr) 22%; grid-template-rows: auto auto 1fr auto auto; grid-template-areas: "head stage meter" "head stage detail" "head stage list" "pick stage list" "foot stage list"; position: relative; }
+  .stage { position: absolute; inset: 0; height: auto; min-height: 0; margin: 0; z-index: 0; }
+  .head, .pick, .meter, .detail, .list, .foot { position: relative; z-index: 1; background: var(--scrim); }
+  .head { padding: var(--space-6) var(--gutter) 0; }
+  .pick { align-self: end; padding-bottom: var(--space-3); }
+  .foot { padding-bottom: var(--space-5); }
+  .pickrow { grid-template-columns: 1fr; }
+  .meter { padding-top: var(--space-5); padding-bottom: 0; }
+  .detail { padding-bottom: var(--space-3); }
+  .list { padding-top: 0; }
+  .chips { display: grid; grid-template-columns: 1fr 1fr; overflow: visible; padding-bottom: var(--space-3); gap: var(--space-2); }
+  .dev { width: 100%; height: 100%; padding-bottom: 16px; }
+  .dev .hr { display: block; }
+  .dev .st { display: none; }
+  .tags .tag { display: block; pointer-events: auto; cursor: pointer; padding: var(--space-1) var(--space-2); }
+  .tag:not(.on), .tag:not(.on) .k { color: var(--text-secondary); font-weight: 400; }
+  .ruler { display: block; margin: var(--space-3) 0 var(--space-2); }
+}
+.ruler svg { width: 100%; height: 52px; display: block; overflow: visible; }
+.ruler text { font-family: var(--font-num); font-size: var(--text-xs); fill: var(--text-secondary); }
+</style>
+</head>
+<body data-surface="gauge">
+<main class="entry" id="entry">
+  <header class="head">
+    <div class="brand">와트나우</div>
+    <h1>켜는 순간, 요금이 계산됩니다</h1>
+    <p class="sub">기기를 눌러 켜 보세요. 이대로 쓰면 한 달 요금이 얼마나 오르는지 계산해 보여 드려요.</p>
+  </header>
+
+  <section class="stage" id="stage" data-mode="still" aria-label="3D 세대 장면. 같은 조작은 아래 기기 목록에서도 할 수 있어요">
+    <canvas id="cv" aria-hidden="true"></canvas>
+    <img class="still" id="still" src="phase-5-scene-still.jpg" alt="밤의 3D 세대 정지 이미지. 거실, 주방, 방이 위에서 보이고 기기는 모두 꺼져 있어요">
+    <p class="stillnote">3D를 표시할 수 없어 정지 이미지로 보여 드려요. 기기는 아래 목록으로 켜요.</p>
+    <div class="tags" id="tags" aria-hidden="true"></div>
+  </section>
+
+  <section class="list" aria-labelledby="listh">
+    <h2 class="sr" id="listh">기기 목록 (눌러서 켜고 끄기)</h2>
+    <ul class="chips" id="chips"></ul>
+  </section>
+
+  <section class="meter" aria-labelledby="mh">
+    <h2 class="sr" id="mh">켠 기기 계산 결과</h2>
+    <p class="big"><span class="num v" id="won">+0</span><span class="u">원 / 한 달</span></p>
+    <p class="line" id="sumLine"></p>
+    <p class="line tier" id="tierLine"></p>
+    <div class="ruler" id="ruler"></div>
+    <div class="sr" role="status" aria-live="polite" id="live"></div>
+  </section>
+
+  <!-- 대상 선택 링크(#b2c, #b2b)는 견본 자리표시자: 실제 경로는 P2·P3 build에서 연결 -->
+  <section class="pick" aria-labelledby="ph">
+    <p id="ph">어느 쪽에서 보시나요?</p>
+    <div class="pickrow">
+      <a class="cta" href="#b2c"><b>입주민</b><span>고지서 오기 전에 우리 집 요금을 알고 싶어요</span></a>
+      <a class="cta" href="#b2b"><b>건설사·관리 주체</b><span>우리 단지 입주민에게 요금 계산 화면을 드리고 싶습니다</span></a>
+    </div>
+  </section>
+
+  <section class="detail" aria-label="계산 기준">
+    <p class="line" id="baseLab"></p>
+    <p class="line">입력한 조건으로 계산한 이론값이에요. 우리 집 계량기 값이 아니에요.</p>
+    <button type="button" class="reset" id="reset">모두 끄기</button>
+  </section>
+
+  <footer class="foot"><p>한전 주택용 저압 누진제 기준(2023-05-16 시행), 기후환경·연료비조정요금·부가세·전력기금 제외</p></footer>
+</main>
+
+<script type="module">
+import { cost, elecTiers } from '/src/tariff.js';
+import { simulateMonth } from '/src/twin.js';
+import { outdoorTemp, DAYS_IN_MONTH } from '/src/weather.js';
+
+const Q = new URLSearchParams(location.search);
+const $ = (id) => document.getElementById(id);
+const fmt = (x, d = 0) => x.toLocaleString('ko-KR', { maximumFractionDigits: d, minimumFractionDigits: d });
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const params = await (await fetch('/data/params.json')).json();
+
+/* 1. 기준 세대: params.households.couple2 + simulateMonth(Phase 4 calc와 같은 호출), 4월, 냉난방·조명 제외 */
+const M = 3, DAYS = DAYS_IN_MONTH[M];
+const hh = params.households.couple2;
+function baseline() {
+  const temps = Array.from({ length: 24 }, (_, h) => outdoorTemp(params, M, h));
+  const actions = Array.from({ length: DAYS }, (_, d) => {
+    const we = d % 7 >= 5, away = (we ? hh.weekendAwayProb : hh.weekdayAwayProb) >= 0.5 ? (we ? hh.weekendAway : hh.weekdayAway) : [];
+    return { hours: temps.map((T, h) => { const occ = !away.some(([s, e]) => h >= s && h < e), awake = h >= hh.wake && h < hh.sleep;
+      return { occ, cool: null, heat: null, light: false, vent: occ && awake && (h === hh.wake || h === 19) }; }), washer: hh.washerPerWeek / 7, dish: 0, cook: 0 };
+  });
+  return simulateMonth(hh, actions, actions.map(() => temps), params, { Tin: 20 }).days.reduce((s, d) => s + d.elec.base, 0);
+}
+const BASE = baseline(), TIERS = elecTiers(params.tariff, M), BASE_WON = cost('elec', BASE, params.tariff, M);
+const tierOf = (k) => TIERS.findIndex((t) => t.upToKwh === null || k <= t.upToKwh) + 1;
+
+/* 2. 기기: 전기 입력 kW (에어컨 = acMaxKw / acCop) */
+const pre = (n) => params.devices.presets.find((p) => p.label === n);
+const AC_KW = params.unit.design.acMaxKw / params.unit.design.acCop;
+const D = [
+  { id: 'light',  name: '전등',         kw: params.appliance.lightKw, h: 6 },
+  { id: 'ac',     name: '에어컨',       kw: AC_KW, h: 4 },
+  { id: 'tv',     name: 'TV',           kw: pre('TV').kw, h: 4 },
+  { id: 'heater', name: '전기히터',     kw: pre('전기히터').kw, h: 3 },
+  { id: 'dryer',  name: '의류건조기',   kw: pre('의류건조기').kw, h: (pre('의류건조기').autoOffMin / 60) * hh.washerPerWeek / 7 },
+  { id: 'micro',  name: '전자레인지',   kw: pre('전자레인지').kw, h: 0.25 },
+  { id: 'hair',   name: '헤어드라이어', kw: pre('헤어드라이어').kw, h: pre('헤어드라이어').autoOffMin / 60 },
+  { id: 'air',    name: '공기청정기',   kw: pre('공기청정기').kw, h: 24 },
+];
+const KW_MAX = Math.max(...D.map((d) => d.kw));
+const hoursTxt = (h) => (h >= 1 ? `하루 ${fmt(h, h % 1 ? 1 : 0)}시간` : `하루 ${Math.round(h * 60)}분`);
+for (const d of D) { d.kwh = d.kw * d.h * DAYS; d.on = false; }
+
+/* 3. 목록 = 3D 기기의 키보드 대응 */
+$('chips').innerHTML = D.map((d) => `<li><button type="button" class="dev" data-id="${d.id}" aria-pressed="false" style="--f:${(d.kw / KW_MAX * 100).toFixed(2)}%">
+  <span class="nm">${d.name}</span><span class="kw">+${fmt(d.kw, 2)}kW</span><span class="hr">${hoursTxt(d.h)}</span><span class="st" data-st>꺼짐</span><span class="bar"><i></i></span></button></li>`).join('');
+$('chips').addEventListener('click', (e) => { const b = e.target.closest('.dev'); if (b) toggle(b.dataset.id); });
+$('reset').addEventListener('click', () => { D.forEach((d) => (d.on = false)); sync(true); });
+$('baseLab').textContent = `기준: 맞벌이 2인 · ${M + 1}월 · 월 ${fmt(BASE)}kWh(${fmt(BASE_WON)}원), 냉난방·조명 없이. 그 위에 더해지는 값이에요.`;
+const preset = Q.get('on'); if (preset) preset === 'all' ? D.forEach((d) => (d.on = true)) : preset.split(',').forEach((id) => { const d = D.find((x) => x.id === id); if (d) d.on = true; });
+
+/* 4. 숫자 */
+let shown = 0, tweenRaf = 0, liveTimer = 0, scene = null;
+function totals() {
+  const on = D.filter((d) => d.on), kw = on.reduce((s, d) => s + d.kw, 0), kwh = on.reduce((s, d) => s + d.kwh, 0);
+  const tot = BASE + kwh, won = cost('elec', tot, params.tariff, M) - BASE_WON;
+  return { n: on.length, kw, kwh, tot, won, tier: tierOf(tot) };
+}
+const paint = (won) => { $('won').textContent = '+' + fmt(won); };
+function setWon(target) {
+  cancelAnimationFrame(tweenRaf);
+  if (reduce) { shown = target; return paint(target); }
+  const from = shown, t0 = performance.now();
+  const step = (now) => { const k = Math.min(1, (now - t0) / 480), e = 1 - Math.pow(1 - k, 3); shown = from + (target - from) * e; paint(shown); if (k < 1) tweenRaf = requestAnimationFrame(step); };
+  tweenRaf = requestAnimationFrame(step);
+}
+function sync(announce) {
+  const T = totals();
+  setWon(T.won);
+  document.querySelectorAll('.dev').forEach((b) => { const d = D.find((x) => x.id === b.dataset.id); b.setAttribute('aria-pressed', d.on); b.querySelector('[data-st]').textContent = d.on ? '켜짐' : '꺼짐'; });
+  $('sumLine').innerHTML = T.n ? `켠 기기 ${T.n}개 · 합계 <span class="num">${fmt(T.kw, 2)}</span>kW · 한 달 <span class="num">+${fmt(T.kwh, 1)}</span>kWh` : '아직 켠 기기가 없어요. 목록이나 집 안 기기를 눌러 보세요.';
+  const up = T.tier > 1;
+  $('tierLine').textContent = T.n ? `합계 ${fmt(T.tot)}kWh · ${T.tier}구간${up ? ` (${fmt(TIERS[T.tier - 2].upToKwh)}kWh 초과분 kWh당 ${fmt(TIERS[T.tier - 1].wonPerKwh, 1)}원, 기본요금 ${fmt(TIERS[T.tier - 2].basicWon)}→${fmt(TIERS[T.tier - 1].basicWon)}원)` : ''}` : `기준 ${fmt(BASE)}kWh · 1구간`;
+  drawRuler(T);
+  scene?.refresh();
+  if (announce) { clearTimeout(liveTimer); liveTimer = setTimeout(() => ($('live').textContent = T.n ? `켠 기기 ${T.n}개, 한 달 ${fmt(T.won)}원 증가, ${T.tier}구간` : '켠 기기 없음'), 400); }
+}
+function toggle(id) { const d = D.find((x) => x.id === id); d.on = !d.on; sync(true); }
+function drawRuler(T) {
+  const W = 300, x = (k) => Math.min(600, k) / 600 * W, c = ['var(--tier-1)', 'var(--tier-2)', 'var(--tier-3)'];
+  let s = `<svg viewBox="0 0 ${W} 52" role="img" aria-label="월 사용량 눈금 0에서 600kWh. 기준 ${fmt(BASE)}kWh, 합계 ${fmt(T.tot)}kWh, ${T.tier}구간">`, prev = 0;
+  TIERS.forEach((t, i) => { const top = t.upToKwh ?? 600; s += `<rect x="${x(prev)}" y="22" width="${x(top) - x(prev)}" height="6" fill="${c[i]}"/>`; prev = top; });
+  for (let k = 0; k <= 600; k += 50) s += `<line x1="${x(k)}" x2="${x(k)}" y1="28" y2="${k % 100 ? 34 : 38}" stroke="var(--ruler)"/>`;
+  for (const t of TIERS.slice(0, 2)) s += `<line x1="${x(t.upToKwh)}" x2="${x(t.upToKwh)}" y1="18" y2="42" stroke="var(--text)" stroke-width="1.5"/><text x="${x(t.upToKwh)}" y="52" text-anchor="middle">${t.upToKwh}</text>`;
+  s += `<line x1="${x(BASE)}" x2="${x(BASE)}" y1="16" y2="30" stroke="var(--text-secondary)" stroke-width="2"/><text x="${x(BASE)-2}" y="52" text-anchor="end">기준</text>`;
+  s += `<line x1="${x(T.tot)}" x2="${x(T.tot)}" y1="12" y2="32" stroke="var(--elec-fill)" stroke-width="2.5"/><text x="${Math.min(W - 16, Math.max(16, x(T.tot)))}" y="9" text-anchor="middle" style="fill:var(--elec-fill)">${fmt(T.tot)}kWh</text></svg>`;
+  $('ruler').innerHTML = s;
+}
+
+/* 5. 3D 장면: web/models.js, web/layouts.js 재사용 (새 모델 없음) */
+const stage = $('stage');
+function useStill(why) { stage.dataset.mode = 'still'; stage.dataset.why = why; scene = null; document.querySelectorAll('.tag').forEach((t) => t.remove()); }
+async function initScene() {
+  if (Q.get('nowebgl') === '1') return useStill('forced');
+  let THREE, building, M3, LY;
+  try { if (Q.get('breakmod') === '1') await import('/web/__missing__.js'); [THREE, { building }, M3, LY] = await Promise.all([import('three'), import('/src/building.js'), import('/web/models.js'), import('/web/layouts.js')]); }
+  catch { return useStill('module-load-failed'); }
+  const { buildShell, buildDevice, buildCustom, furniture, place, WALL_H } = M3, { layoutFor, planFor } = LY;
+  try { stage.dataset.mode = '3d'; return build3d(); } catch { return useStill('scene-error'); }
+  function build3d() {
+  let renderer;
+  try { renderer = new THREE.WebGLRenderer({ canvas: $('cv'), antialias: true, alpha: true, preserveDrawingBuffer: true }); if (!renderer.getContext()) throw 0; }
+  catch { return useStill('webgl-unavailable'); }
+  const lowSpec = (navigator.hardwareConcurrency ?? 8) <= 4 || matchMedia('(pointer: coarse)').matches;
+  renderer.setPixelRatio(Math.min(devicePixelRatio, lowSpec ? 1.5 : 2));
+  renderer.shadowMap.enabled = !lowSpec; renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  const VIEW_ID = building.building.viewTemplate ?? building.building.template, TPL = building.templates[VIEW_ID];
+  const LAYOUT = layoutFor(VIEW_ID, TPL), PLAN = planFor(TPL), WALLS = PLAN.walls;
+  const WINDOWS = PLAN.windows.map((w) => ({ wall: w.wall, from: w.from, to: w.to, sill: (w.sillM / TPL.clearHeightM) * WALL_H }));
+  const BX = [Math.min(...WALLS.flatMap((w) => [w[0], w[2]])), Math.max(...WALLS.flatMap((w) => [w[0], w[2]]))];
+  const BZ = [Math.min(...WALLS.flatMap((w) => [w[1], w[3]])), Math.max(...WALLS.flatMap((w) => [w[1], w[3]]))];
+  const CX = (BX[0] + BX[1]) / 2, CZ = (BZ[0] + BZ[1]) / 2, SPAN = Math.max(BX[1] - BX[0], BZ[1] - BZ[0]) / 8;
+  const sc = new THREE.Scene(); sc.background = null; // 밤 하늘 #1f2633은 .stage 배경색(CSS)이 맡는다(톤매핑 영향 없음)
+  const cam = new THREE.PerspectiveCamera(45, 1, 0.1, 100), z = Number(Q.get('zoom') ?? 1);
+  const fit = () => { const k = z * (matchMedia('(min-width: 60em)').matches ? 1.4 : 1); cam.position.set(CX - 1.8 * SPAN * k, 8.5 * SPAN * k, CZ + 8.4 * SPAN * k); cam.lookAt(CX, 0, CZ); }; fit();
+  sc.add(new THREE.HemisphereLight(0x8fa3d6, 0x4a463f, 0.55));
+  const moon = new THREE.DirectionalLight(0x9db4e8, 0.6); moon.position.set(CX - 8 * SPAN, 12 * SPAN, CZ + 6 * SPAN); moon.target.position.set(CX, 0, CZ);
+  moon.castShadow = !lowSpec; Object.assign(moon.shadow.camera, { left: -7 * SPAN, right: 7 * SPAN, top: 7 * SPAN, bottom: -7 * SPAN, near: 1, far: 40 * SPAN }); moon.shadow.mapSize.set(1024, 1024);
+  sc.add(moon, moon.target);
+  buildShell(sc, { rooms: LAYOUT.rooms, walls: WALLS, windows: WINDOWS, balcony: PLAN.balcony });
+  for (const [kind, at, rot, opts] of LAYOUT.furniture) sc.add(place(furniture(kind, opts), at, rot));
+  const SL = LAYOUT.slots, slot = (room, k) => { const s = SL[room]; return { at: [s.at[0] + (k % s.n) * s.dx, s.at[1] + Math.floor(k / s.n) * s.dz], rot: s.rot }; };
+  const roots = [], vis = {};
+  const add = (id, model, p, lamp) => {
+    place(model.root, p.at, p.rot ?? 0, p.y ?? 0); model.root.userData.id = id; sc.add(model.root); roots.push(model.root);
+    const top = new THREE.Box3().setFromObject(model.root).max.y + 0.1;
+    let L = null; if (lamp) { L = new THREE.PointLight(0xffd59a, 0, 6, 1.5); L.position.set(p.at[0], 1.85, p.at[1]); sc.add(L); }
+    (vis[id] ??= []).push({ ...model, top, lamp: L });
+  };
+  for (const r of ['living', 'kitchen', 'bed1', 'bed2']) add('light', buildDevice('light'), LAYOUT.place[`light_${r}`], true);
+  add('ac', buildDevice('ac'), LAYOUT.place.ac);
+  add('tv', buildCustom('TV'), slot('living', 1));
+  add('heater', buildCustom('전기히터'), slot('living', 3));
+  add('air', buildCustom('공기청정기'), slot('living', 4));
+  add('dryer', buildCustom('의류건조기'), slot('kitchen', 0));
+  add('micro', buildCustom('전자레인지'), slot('kitchen', 1));
+  add('hair', buildCustom('헤어드라이어'), slot('bed1', 0));
+  const tagEl = {};
+  for (const d of D) { const el = document.createElement('div'); el.className = 'tag'; el.dataset.id = d.id; el.addEventListener('click', () => toggle(d.id)); $('tags').append(el); tagEl[d.id] = el; }
+  function layout() {
+    const w = stage.clientWidth, h = stage.clientHeight; renderer.setSize(w, h, false);
+    if (matchMedia('(min-width: 60em)').matches) { const L = w * 0.30, win = w - L - w * 0.22; cam.aspect = win / h; cam.setViewOffset(win, h, -L, 0, w, h); }
+    else { cam.aspect = w / h; cam.clearViewOffset(); }
+    fit(); cam.updateProjectionMatrix(); refresh();
+  }
+  function refresh() {
+    for (const d of D) for (const v of vis[d.id]) { for (const m of v.glow) m.emissiveIntensity = d.on ? (v.lamp ? 2.0 : 1.4) : 0; if (v.lamp) v.lamp.intensity = d.on ? 2.2 : 0; }
+    const w = stage.clientWidth, h = stage.clientHeight;
+    for (const d of D) {
+      const v = vis[d.id][0], p = new THREE.Vector3(v.root.position.x, v.top, v.root.position.z).project(cam), el = tagEl[d.id];
+      el.style.left = ((p.x + 1) / 2 * w) + 'px'; el.style.top = ((1 - p.y) / 2 * h) + 'px'; el.classList.toggle('on', d.on);
+      el.innerHTML = `${d.name} <span class="k num">+${fmt(d.kw, 2)}kW</span>`;
+    }
+    const pos = D.map((d) => ({ el: tagEl[d.id], x: parseFloat(tagEl[d.id].style.left), y: parseFloat(tagEl[d.id].style.top) })).sort((a, b) => a.y - b.y), placed = [];
+    for (const t of pos) { let dy = 0; for (let i = 0; i < 6; i++) { const hit = placed.find((p) => Math.abs(p.x - t.x) < 130 && Math.abs(p.y - (t.y + dy)) < 26); if (!hit) break; dy -= 28; } t.el.style.top = (t.y + dy) + 'px'; placed.push({ x: t.x, y: t.y + dy }); }
+    renderer.render(sc, cam);
+  }
+  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+  $('cv').addEventListener('pointerup', (e) => {
+    const r = $('cv').getBoundingClientRect(); ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, cam);
+    let o = ray.intersectObjects(roots, true)[0]?.object; while (o && o.userData.id === undefined) o = o.parent;
+    if (o) toggle(o.userData.id);
+  });
+  $('cv').addEventListener('webglcontextlost', (e) => { e.preventDefault(); useStill('context-lost'); });
+  scene = { refresh, cam, vis };
+  addEventListener('resize', layout); layout();
+  }
+}
+initScene();
+sync(false); shown = totals().won; paint(shown);
+window.__entry = { D, BASE, BASE_WON, TIERS, AC_KW, KW_MAX, toggle, totals, get scene() { return scene; } };
+</script>
+</body>
+</html>
