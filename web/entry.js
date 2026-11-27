@@ -52,9 +52,9 @@ const DAY_MS = 96000, START_HR = 17;
 const LAT = 37.5 * Math.PI / 180, DEC = 9.4 * Math.PI / 180; // 서울 위도, 4월 중순 태양 적위
 const sunEl = (hr) => Math.asin(Math.sin(LAT) * Math.sin(DEC) + Math.cos(LAT) * Math.cos(DEC) * Math.cos(((hr - 12) * 15) * Math.PI / 180));
 const WXP = Object.fromEntries(params.weather.presets.map((w) => [w.id, w]));
-const WX_ODDS = [['clear', 0.42], ['cloudy', 0.28], ['precip', 0.2], ['coldwave', 0.06], ['heatwave', 0.04]]; // 4월 화면용 비율(가정)
+const WX_ODDS = [['clear', 0.5], ['cloudy', 0.3], ['precip', 0.2]]; // 4월 화면용 비율(가정). 한파·폭염은 4월에 맞지 않아 뺐다
 const pickWx = () => { let r = rnd(); for (const [id, p] of WX_ODDS) if ((r -= p) < 0) return id; return 'clear'; };
-const SIM = { h: Number(Q.get('t') ?? 0), wx: 'clear', wxLeft: 6, cumKwh: 0, monthKwh: 0, billsWon: 0, months: 0, log: '', speed: Number(Q.get('speed') ?? 1) };
+const SIM = { h: Number(Q.get('t') ?? 0), wx: 'clear', wxLeft: 6, cumKwh: 0, monthKwh: 0, billsWon: 0, billsBasic: 0, months: 0, log: '', speed: Number(Q.get('speed') ?? 1) };
 SIM.wxLeft = 4 + rnd() * 5;
 const clock = () => { const abs = START_HR + SIM.h; return { day: Math.floor(abs / 24), hr: abs % 24 }; };
 const hhmm = (h) => `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`;
@@ -114,11 +114,13 @@ function simStep(dtSec) {
   let kw = BASE_KW;
   for (const d of D) if (d.on) { kw += d.kw; d.kwh += d.kw * dh; }
   SIM.cumKwh += kw * dh; SIM.monthKwh += kw * dh;
-  if (Math.floor(c.day / DAYS) > SIM.months) { SIM.billsWon += cost('elec', SIM.monthKwh, params.tariff, M); SIM.monthKwh = 0; SIM.months++; }
+  if (Math.floor(c.day / DAYS) > SIM.months) { SIM.billsWon += cost('elec', SIM.monthKwh, params.tariff, M); SIM.billsBasic += TIERS[tierOf(SIM.monthKwh) - 1].basicWon; SIM.monthKwh = 0; SIM.months++; }
   if (changed) sync(false);
   return { c, kw, dayRolled: c.day !== before.day };
 }
-const wonNow = () => SIM.billsWon + cost('elec', SIM.monthKwh, params.tariff, M);
+const wonNow = () => SIM.billsWon + cost('elec', SIM.monthKwh, params.tariff, M); // 고지서 합계(기본요금 포함)
+const basicNow = () => SIM.billsBasic + TIERS[tierOf(SIM.monthKwh) - 1].basicWon;
+const usageNow = () => wonNow() - basicNow(); // 켠 만큼 쌓인 전력량요금(큰 숫자). 기본요금은 따로 보인다
 
 /* 4. 화면: 누적 요금 카드 */
 $('chips').innerHTML = D.map((d) => `<li><button type="button" class="dev" data-id="${d.id}" aria-pressed="false">
@@ -135,16 +137,17 @@ new ResizeObserver(() => document.documentElement.style.setProperty('--hero-h', 
 let scene = null, liveTimer = 0;
 function paintMeter() {
   const c = ctxAt(), on = D.filter((d) => d.on), kw = BASE_KW + on.reduce((s, d) => s + d.kw, 0), t = tierOf(SIM.monthKwh), tier = TIERS[t - 1];
-  $('won').textContent = fmt(wonNow());
+  $('won').textContent = fmt(usageNow());
+  $('basicLine').textContent = `기본요금 ${fmt(basicNow())}원 별도 · 이론값(계량기 값 아님)`;
   $('status').textContent = `${c.day + 1}일째 ${hhmm(c.hr)} · ${c.wx.label} · 외기 ${fmt(c.tout, 1)}℃`;
   $('sumLine').innerHTML = `누적 <span class="num">${fmt(SIM.cumKwh, 1)}</span>kWh · 지금 <span class="num">${fmt(kw, 2)}</span>kW 사용 중${on.length ? ` (기기 ${on.length}개 + 기본 생활)` : ' (기본 생활만)'}`;
-  $('tierLine').textContent = `${SIM.months ? `${SIM.months + 1}번째 달 ` : '이번 달 '}${fmt(SIM.monthKwh, 1)}kWh · ${t}구간 (kWh당 ${fmt(tier.wonPerKwh, 1)}원, 기본요금 ${fmt(tier.basicWon)}원 포함)`;
+  $('tierLine').textContent = `${SIM.months ? `${SIM.months + 1}번째 달 ` : '이번 달 '}${fmt(SIM.monthKwh, 1)}kWh · ${t}구간 · kWh당 ${fmt(tier.wonPerKwh, 1)}원 · 고지서로 치면 ${fmt(wonNow())}원`;
   $('tierChip').textContent = `${t}구간`;
   $('autoLog').textContent = SIM.log;
   drawRuler(SIM.monthKwh, t);
-  $('nKw').textContent = fmt(kw, 2); $('nKwh').textContent = fmt(SIM.cumKwh, 1); $('nWon').textContent = fmt(wonNow());
-  $('nWhy').textContent = on.length ? `켜진 기기: ${on.map((d) => d.name).join(', ')} + 기본 생활 ${fmt(BASE_KW, 2)}kW` : `지금은 기본 생활 ${fmt(BASE_KW, 2)}kW(냉장고·대기전력 등)만 쓰고 있어요.`;
-  $('mini').textContent = `${c.day + 1}일째 ${hhmm(c.hr)} · ${c.wx.label} · 누적 ${fmt(wonNow())}원 · 지금 ${fmt(kw, 2)}kW`;
+  $('nKw').textContent = fmt(kw, 2); $('nHr').textContent = fmt(SIM.h, 1); $('nKwh').textContent = fmt(SIM.cumKwh, 1); $('nWon').textContent = fmt(usageNow());
+  $('nWhy').textContent = `${on.length ? `켜진 기기: ${on.map((d) => d.name).join(', ')} + 기본 생활 ${fmt(BASE_KW, 2)}kW` : `지금은 기본 생활 ${fmt(BASE_KW, 2)}kW(냉장고·대기전력 등)만 쓰고 있어요`}. 쌓인 kWh에 ${t}구간 단가(kWh당 ${fmt(tier.wonPerKwh, 1)}원)를 매긴 값이고, 기본요금 ${fmt(basicNow())}원은 따로예요.`;
+  $('mini').textContent = `${c.day + 1}일째 ${hhmm(c.hr)} · ${c.wx.label} · 사용 요금 ${fmt(usageNow())}원 · 지금 ${fmt(kw, 2)}kW`;
 }
 function sync(announce, who) {
   document.querySelectorAll('.dev').forEach((b) => b.setAttribute('aria-pressed', D.find((x) => x.id === b.dataset.id).on));
@@ -166,16 +169,21 @@ function drawRuler(kwh, t) {
 /* 4-2. 흐름 단계의 숫자: 같은 규칙·요금표로 4월 한 달을 다시 돌린다(경우의 수 ②, 예측 범위) */
 const BASE_M = projectMonth();
 const SCEN = [
-  ['전기히터를 외기 10℃ → 8℃ 이하일 때만', { heaterTout: 8 }],
-  ['TV를 23시 → 22시에 끄기', { tvEnd: 22 }],
-  ['비 오는 날 건조기 대신 건조대', { dryerOnRain: false }],
-  ['주방 전등을 22시 → 21시에 끄기', { kitchenEnd: 21 }],
-].map(([label, over]) => { const m = projectMonth(over); return { label, dWon: BASE_M.won - m.won, dKwh: BASE_M.kwh - m.kwh }; }).sort((a, b) => b.dWon - a.dWon);
+  ['전기히터를 외기 10℃ → 8℃ 이하일 때만', { heaterTout: 8 }, 'heater', '히터'],
+  ['TV를 23시 → 22시에 끄기', { tvEnd: 22 }, 'tv', 'TV'],
+  ['비 오는 날 건조기 대신 건조대', { dryerOnRain: false }, 'dryer', '건조기'],
+  ['주방 전등을 22시 → 21시에 끄기', { kitchenEnd: 21 }, 'light_kitchen', '주방 전등'],
+].map(([label, over, dev, short]) => { const m = projectMonth(over); return { label, dev, short, dWon: BASE_M.won - m.won, dKwh: BASE_M.kwh - m.kwh }; }).sort((a, b) => b.dWon - a.dWon);
 $('cmp').innerHTML = `<li class="base"><span>지금 시간표 그대로</span><b>${fmt(BASE_M.won)}원 · ${fmt(BASE_M.kwh)}kWh</b></li>`
   + SCEN.map((x) => `<li><span>${x.label}</span><b>−${fmt(x.dWon)}원</b></li>`).join('');
 const RANGE = [11, 23, 37, 53, 71].map((sd) => projectMonth({}, sd).won), lo = Math.min(...RANGE), hi = Math.max(...RANGE);
 $('rLo').textContent = fmt(lo); $('rHi').textContent = fmt(hi);
-{ const span = Math.max(1, hi * 1.25), bar = $('rBar'); bar.style.left = (lo / span * 100) + '%'; bar.style.width = Math.max(1.5, (hi - lo) / span * 100) + '%'; }
+{ const step = 5000, a0 = Math.floor(lo * 0.8 / step) * step, a1 = Math.ceil(hi * 1.15 / step) * step, W = Math.max(260, Math.round($('rRuler').clientWidth) || 320), x = (v) => (v - a0) / (a1 - a0) * W;
+  let g = `<svg viewBox="0 0 ${W} 58" role="img" aria-label="이번 달 예측 범위 ${fmt(lo)}원에서 ${fmt(hi)}원, 기본 예측 ${fmt(BASE_M.won)}원">`;
+  g += `<rect x="${x(lo)}" y="20" width="${Math.max(2, x(hi) - x(lo))}" height="8" rx="1" fill="var(--elec-fill)"/>`;
+  for (let v = a0; v <= a1; v += step) g += `<line x1="${x(v)}" x2="${x(v)}" y1="30" y2="${v % 10000 ? 35 : 39}" stroke="var(--ruler)"/>` + (v % 10000 ? '' : `<text x="${x(v)}" y="52" text-anchor="middle">${v / 10000}만</text>`);
+  g += `<line x1="0" x2="${W}" y1="30" y2="30" stroke="var(--ruler)"/><line x1="${x(BASE_M.won)}" x2="${x(BASE_M.won)}" y1="10" y2="36" stroke="var(--text)" stroke-width="1.5" stroke-dasharray="3 2"/><text x="${Math.min(W - 30, x(BASE_M.won))}" y="7" text-anchor="middle" style="fill:var(--text)">기본 예측 ${fmt(BASE_M.won)}원</text></svg>`;
+  $('rRuler').innerHTML = g; }
 
 /* 5. 3D 장면 (코어 상태를 그린다) */
 function useStill(why) { document.body.classList.add('still'); stage.dataset.mode = 'still'; stage.dataset.why = why; scene = null; $('tags').replaceChildren(); document.body.classList.remove('intro'); sync(false); }
@@ -190,6 +198,7 @@ async function initScene() {
 }
 
 function build3d(THREE, { OrbitControls }, { building }, { buildShell, buildDevice, buildCustom, furniture, place, WALL_H }, { layoutFor, planFor }) {
+  let stepReady = false; // 흐름 단계 구도(FOCUS·POSE)가 준비되기 전에는 setStep을 부르지 않는다
   let renderer;
   try { renderer = new THREE.WebGLRenderer({ canvas: $('cv'), antialias: true }); if (!renderer.getContext()) throw 0; }
   catch { return useStill('webgl-unavailable'); }
@@ -340,9 +349,9 @@ function build3d(THREE, { OrbitControls }, { building }, { buildShell, buildDevi
     sun.intensity = up ? 0.3 + 1.7 * day * (0.25 + 0.75 * solar) : 0.25 + 0.3 * Math.max(0, Mo.el);
     sun.color.setHSL(up ? 0.09 : 0.6, up ? 0.15 + 0.7 * dusk : 0.35, up ? 0.82 + 0.1 * day : 0.78);
     hemi.intensity = 0.7 + 0.45 * day;
-    SKY.tmp.copy(SKY.overcast).lerp(SKY.day, solar); SKY.a.copy(SKY.night).lerp(SKY.tmp, Math.min(1, day * 1.6)).lerp(SKY.dusk, dusk * 0.35 * solar);
+    SKY.tmp.copy(SKY.overcast).lerp(SKY.day, solar); SKY.a.copy(SKY.night).lerp(SKY.tmp, Math.min(0.55, day * 1.6)).lerp(SKY.dusk, dusk * 0.35 * solar);
     sc.background.copy(SKY.a); sc.fog.color.copy(SKY.a);
-    ground.material.color.setHex(0x2a3344).lerp(SKY.g.copy(SKY.tmp).multiplyScalar(0.62), day * 0.75);
+    ground.material.color.setHex(0x2a3344).lerp(SKY.g.copy(SKY.tmp).multiplyScalar(0.62), Math.min(0.5, day * 0.75));
     stars.material.opacity = Math.max(0, 1 - day * 4) * (0.3 + 0.7 * solar);
     for (const m of windowMats) m.emissiveIntensity = m.userData.lit ? 1.3 * (1 - Math.min(1, day * 2)) : 0;
     drops.visible = w.precip && !reduce && unit.visible;
@@ -364,10 +373,10 @@ function build3d(THREE, { OrbitControls }, { building }, { buildShell, buildDevi
   function placeTags() {
     const pos = [];
     for (const d of D) {
-      const el = tagEl[d.id], v = vis[d.id][0], big = d.on || hover === d.id;
-      el.classList.toggle('dim', !!focus && !focus.includes(d.id)); el.classList.toggle('focus', !!focus && focus.includes(d.id));
-      el.classList.toggle('on', ready && d.on); el.classList.toggle('spot', ready && !big); el.classList.toggle('hint', ready && !d.on && hover === d.id);
-      const html = d.on ? `${d.name} <span class="k num">${kwTxt(d.kw)}kW</span>` : hover === d.id ? `${d.name} <span class="k num">${kwTxt(d.kw)}kW · 눌러서 켜기</span>` : '';
+      const el = tagEl[d.id], v = vis[d.id][0], sc3 = stepN === 3 && focus?.includes(d.id) ? SCEN.find((x) => x.dev === d.id) : null, rx = stepN === 4 && focus?.includes(d.id), big = d.on || hover === d.id || !!sc3 || rx;
+      el.classList.toggle('dim', !!focus && !focus.includes(d.id)); // 강조 단계에서는 비교·처방 대상만 이름표를 보인다 el.classList.toggle('focus', !!focus && focus.includes(d.id));
+      el.classList.toggle('on', ready && (d.on || !!sc3 || rx)); // 꺼져 있어도 이 단계의 비교·처방 대상이면 이름표를 보인다 el.classList.toggle('spot', ready && !big); el.classList.toggle('hint', ready && !d.on && hover === d.id);
+      const html = sc3 ? `${sc3.short} <span class="k num">−${fmt(sc3.dWon)}원/월</span>` : rx ? `처방 · ${d.name} 22시에 끄기` : d.on ? `${d.name} <span class="k num">${kwTxt(d.kw)}kW</span>` : hover === d.id ? `${d.name} <span class="k num">${kwTxt(d.kw)}kW · 눌러서 켜기</span>` : '';
       if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
       if (!ready) continue;
       v3.set(v.root.position.x, v.top, v.root.position.z).add(UNIT_ORIGIN).project(cam);
@@ -434,7 +443,7 @@ function build3d(THREE, { OrbitControls }, { building }, { buildShell, buildDevi
   function finishIntro() {
     if (introDone) return;
     introDone = true; prog = 1; stagePose(1); unit.visible = true; dial.visible = true; ready = true;
-    controls.enabled = true; controls.update(); document.body.classList.remove('intro'); $('cv').style.cursor = 'grab'; sync(false);
+    controls.enabled = true; controls.update(); document.body.classList.remove('intro'); $('cv').style.cursor = 'grab'; sync(false); if (stepReady) setStep(curStep); // 이미 스크롤된 채로 열려도 그 단계 구도·강조로
   }
   function intro(now, dt) {
     if (FREEZE != null) return stagePose(Number(FREEZE)); // ?introAt=0~1 은 연출 중간을 멈춰 보는 검증용
@@ -446,7 +455,7 @@ function build3d(THREE, { OrbitControls }, { building }, { buildShell, buildDevi
   // 스크롤과 3D 확대가 겹치지 않게: 휠은 페이지 스크롤(3D로 보내지 않음, Ctrl+휠만 3D 확대), 터치는 세로로 밀면 스크롤·가로로 밀면 회전
   $('cv').addEventListener('wheel', (e) => { if (!e.ctrlKey) e.stopImmediatePropagation(); }, { capture: true });
   $('cv').style.touchAction = 'pan-y'; // OrbitControls가 none으로 바꿔 둔 것을 되돌린다
-  document.querySelector('.hint-line').textContent = matchMedia('(pointer: coarse)').matches ? '옆으로 밀어 돌려 보기 · 두 손가락으로 확대' : '끌어서 돌려 보기 · Ctrl+휠로 확대';
+  document.querySelector('.hint-line').textContent = matchMedia('(pointer: coarse)').matches ? '옆으로 밀어 돌려 보기 · 두 손가락으로 확대' : '끌어서 돌려 보기';
 
   function layout() {
     W = stage.clientWidth; H_ = stage.clientHeight; renderer.setSize(W, H_, false); cam.aspect = W / H_;
@@ -480,9 +489,9 @@ function build3d(THREE, { OrbitControls }, { building }, { buildShell, buildDevi
   const sphEnd = new THREE.Spherical().setFromVector3(END_P.clone().sub(END_T));
   const POSE = { 0: [1, 1, 0], 1: [1.4, 0.8, 0], 2: [0.8, 1, 0], 3: [0.9, 1, 0.7], 4: [0.8, 1, -0.6], 5: [1.15, 0.55, 0], 6: [1.15, 0.55, 0] };
   const FOCUS = { 3: ['heater', 'tv', 'dryer', 'light_kitchen'], 4: ['tv'] };
-  let tw = null, focus = null;
+  let tw = null, focus = null, stepN = 0;
   function setStep(n) {
-    focus = FOCUS[n] ?? null;
+    focus = FOCUS[n] ?? null; stepN = n;
     if (!introDone) return;
     const [rm, pm, th] = POSE[n] ?? POSE[0];
     const from = new THREE.Spherical().setFromVector3(cam.position.clone().sub(controls.target)), to = new THREE.Spherical(sphEnd.radius * rm, sphEnd.phi * pm, sphEnd.theta + th);
@@ -501,6 +510,7 @@ function build3d(THREE, { OrbitControls }, { building }, { buildShell, buildDevi
     ambience(c, dt);
     renderer.render(sc, cam); placeTags();
   }
+  stepReady = true; if (introDone) setStep(curStep);
   scene = { refresh, frame, setStep, cam, vis, controls, finishIntro, stagePose, renderer, sc, placeTags, get introDone() { return introDone; } };
 }
 
@@ -524,4 +534,5 @@ document.querySelectorAll('[data-step], .proof').forEach((el) => io.observe(el))
 let scrollRaf = 0;
 addEventListener('scroll', () => { if (scrollRaf) return; scrollRaf = requestAnimationFrame(() => { scrollRaf = 0; const y = scrollY; document.body.classList.toggle('scrolled', y > innerHeight * 0.6); if (y < innerHeight * 0.4) setStepAll(0); }); }, { passive: true });
 document.body.dataset.step = '0';
+document.body.classList.toggle('scrolled', scrollY > innerHeight * 0.6); // 스크롤된 채로 새로 고침해도 작은 계기로
 window.__entry = { D, SIM, BASE, BASE_KW, TIERS, AC_KW, RULES, toggle, simStep, ctxAt, wonNow, get scene() { return scene; }, get mode() { return stage.dataset.mode + '/' + (stage.dataset.why ?? ''); }, setAuto: (v) => { autoOn = v; for (const k in lastWant) delete lastWant[k]; } };
