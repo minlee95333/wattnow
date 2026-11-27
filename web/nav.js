@@ -15,7 +15,8 @@ if (nav) {
   const q = new URLSearchParams(location.search).get('unit') ? `?unit=${unit.id}` : '';
   const tab = (p) => `<a class="tab" href="${p.href}${q}"${p.id === nav.dataset.page ? ' aria-current="page"' : ''}>${p.label}${p.tag ? `<span class="ntag">${p.tag}</span>` : ''}</a>`;
   nav.setAttribute('aria-label', '화면 이동');
-  nav.innerHTML = `<a class="brand" href="/web/landing.html" title="서비스 소개">우리집 에너지 트윈</a>
+  nav.dataset.surface = 'gauge'; // 랜딩 상단 바와 같은 계기 표면(tokens.css)
+  nav.innerHTML = `<a class="brand" href="/web/entry.html" title="와트나우 처음 화면">와트나우</a>
     ${PAGES.slice(0, 2).map(tab).join('')}<span class="sep" aria-hidden="true"></span>${PAGES.slice(2).map(tab).join('')}
     <span class="unit">${nav.dataset.page === 'building' ? `<b>${building.building.label.split(' ')[0]}</b> 40세대` : `<b>${building.building.label.split(' ')[0]} ${unit.label}</b>`}<span class="demo">합성 데이터 데모</span></span>`;
 }

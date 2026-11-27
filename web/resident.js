@@ -4,6 +4,7 @@ import { runScenario, params, accumulateVerify } from '../src/scenario.js';
 import { METERS } from '../src/reconcile.js';
 import { cost, elecTiers } from '../src/tariff.js';
 import { answer, SUGGESTIONS } from '../src/assistant.js';
+import { evidenceHtml } from './evidence.js';
 import { building, unitFromQuery, deriveUnit } from '../src/building.js';
 
 // 입주민의 호실: 건물 모델에서 이 집의 열 제원을 계산해 모든 시뮬레이션에 쓴다
@@ -13,10 +14,10 @@ const DONG = building.building.label.split(' ')[0];
 
 const METER = { elec: { label: '전기', unit: 'kWh' }, gas: { label: '가스', unit: 'm³' }, water: { label: '수도', unit: 'm³' } };
 const ALERT = {
-  leak: ['수도 누수가 의심돼요', '생활 패턴으로 설명되지 않는 물이 쓰였어요. 변기·싱크대 배관을 확인해 보세요.'],
+  leak: ['누수가 의심돼요', '생활 패턴으로 설명되지 않는 물이 쓰였어요. 변기·싱크대 배관을 확인해 보세요.'],
   waste: ['꺼진 기기가 전기를 쓰고 있어요', '대기전력이나 켜 둔 기기로 보이는 사용이 늘었어요.'],
   boiler: ['보일러 효율이 떨어진 것 같아요', '같은 난방에 가스가 더 들었어요. 점검을 받아 보세요.'],
-  gas_unexplained: ['설명되지 않는 가스 사용', '난방·조리로 설명되지 않는 가스 사용이 있었어요.'],
+  gas_unexplained: ['설명되지 않는 사용', '난방·조리로 설명되지 않는 가스 사용이 있었어요.'],
   below: ['사용량이 평소보다 적게 나왔어요', '검침 오류일 수 있어요. 고지서를 확인해 주세요.'],
   data_error: ['검침값 확인이 필요해요', '고지서 숫자가 비정상적이에요.'],
 };
@@ -27,7 +28,8 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const flagged = (r) => r.status === 'alert' || r.status === 'suspect';
 
 const FIRST = 1, LAST = 23;
-let result, month = 13, day = 15, prescribeMonth = null;
+let result, month = 13, day = 15, prescribeMonth = null, tab = 'home';
+const TABS = [['home', '홈'], ['rx', '처방'], ['ask', '비서']];
 const asRequested = new Set();
 let qa = null; // 비서 마지막 문답 (달이 바뀌면 지움)
 
@@ -61,7 +63,11 @@ function render() {
   $('home').textContent = `${DONG} ${UNIT.label} · ${Math.round(UNIT_DERIVED.areaM2)}㎡ · ${result.household.label}`;
   $('prev').disabled = month <= FIRST;
   $('next').disabled = month >= LAST;
-  $('screen').innerHTML = [nowCard(mo, days), askCard(), alertCards(prev), resultCard(prev), rxCard(prev)].join('');
+  // 하단 탭: 한 화면에 한 가지 일. 이상 알림은 급한 일이라 홈에 두고, 다른 탭에 있어도 홈 탭에 건수를 보인다
+  const view = { home: () => nowCard(mo, days) + alertCards(prev), rx: () => resultCard(prev) + rxCard(prev), ask: askCard };
+  $('screen').innerHTML = view[tab]();
+  const nAlert = Object.values(prev?.meters ?? {}).filter(flagged).length;
+  $('tabs').innerHTML = TABS.map(([id, label]) => `<button type="button" data-tab="${id}"${id === tab ? ' aria-current="page"' : ''}>${label}${id === 'home' && nAlert ? `<small>알림 ${nAlert}</small>` : ''}</button>`).join('');
   document.querySelectorAll('[data-q]').forEach((b) => b.addEventListener('click', () => ask(b.dataset.q)));
   $('askForm')?.addEventListener('submit', (e) => { e.preventDefault(); ask($('askInput').value); });
   $('rxStart')?.addEventListener('click', () => { prescribeMonth = month - 1; run(); });
@@ -94,7 +100,7 @@ function nowCard(mo, days) {
     <div class="sub">이 페이스면 이번 달 약 <b>${won(billProj)}</b></div>
     <div class="meters">${METERS.map((m) => `<div><small>${METER[m].label}</small><b>${fmt(sofar[m], 1)}</b><small>${METER[m].unit}</small></div>`).join('')}</div>
     ${banner}
-    <p class="note">월패드 동작으로 계산한 추정치예요. 실제 고지서와 보통 ±7% 차이가 나요. 요금은 예시 단가(7·8월은 여름 누진 구간 300·450kWh).</p>
+    <p class="note">월패드 동작으로 계산한 추정치라 고지서와 차이가 날 수 있어요. 차이가 오차 범위를 벗어나면 알려 드려요. 요금은 예시 단가(7·8월은 여름 누진 구간 300·450kWh).</p>
   </section>`;
 }
 
@@ -108,8 +114,7 @@ function ask(q) {
 function askCard() {
   const chips = SUGGESTIONS.map((q) => `<button type="button" class="chip" data-q="${esc(q)}">${esc(q)}</button>`).join('');
   const reply = qa ? `<div class="qa"><p class="me">${esc(qa.q)}</p><p class="bot">${esc(qa.a.text)}</p>
-      ${qa.a.toolCalls.length ? `<details><summary>근거 숫자 보기 (트윈 계산)</summary>${qa.a.toolCalls.map((c) =>
-        `<p class="note">${esc(c.name)}(month=${c.args.month})</p><pre>${esc(JSON.stringify(c.result, null, 1) ?? 'null')}</pre>`).join('')}</details>` : ''}</div>` : '';
+      ${qa.a.toolCalls.length ? `<details><summary>근거 숫자 보기 (트윈 계산)</summary>${qa.a.toolCalls.map(evidenceHtml).join('')}</details>` : ''}</div>` : '';
   return `<section class="card" aria-labelledby="ask-h">
     <h2 id="ask-h">에너지 비서에게 물어보기</h2>
     <div class="chips">${chips}</div>
@@ -127,7 +132,7 @@ function alertCards(prev) {
     const key = `${prev.month}-${m}`;
     const more = r.actual - r.sim;
     return `<section class="card alert" aria-labelledby="al-${key}">
-      <h2 id="al-${key}">${r.status === 'alert' ? '확인 필요' : '지켜보는 중'} · ${METER[m].label} — ${esc(title)}</h2>
+      <h2 id="al-${key}">${r.status === 'alert' ? '확인 필요' : '지켜보는 중'} · ${METER[m].label} · ${esc(title)}</h2>
       <p style="margin:0">${esc(body)}</p>
       <p class="sub">${esc(prev.label)} 고지서가 생활 패턴으로 설명되는 양보다 <b>${fmt(more, 1)}${METER[m].unit}</b> 많았어요${r.lossWon ? ` · 한 달 약 <b>${won(r.lossWon)}</b> 더 나감` : ''}.</p>
       ${r.status === 'alert'
@@ -148,7 +153,7 @@ function resultCard(prev) {
     ? `${esc(prev.label)} ${won(v.measured)} 절감`
     : `${esc(prev.label)}은 ${won(-v.measured)} 더 나왔어요${-v.measured <= v.band ? ' (오차 범위 안)' : ''}`;
   return `<section class="card result ${sure ? '' : 'unsure'}" aria-labelledby="res-h">
-    <h2 id="res-h">처방 효과 — ${acc.months > 1 ? `처방 후 ${acc.months}개월` : `${esc(prev.label)} 고지서`}</h2>
+    <h2 id="res-h">처방 효과 · ${acc.months > 1 ? `처방 후 ${acc.months}개월` : `${esc(prev.label)} 고지서`}</h2>
     <div class="big">${acc.measured >= 0 ? won(acc.measured) : '0원'} <span style="font-size:16px;font-weight:600">절감</span></div>
     <div class="sub">보통 오차 ±${won(acc.band)}${acc.months > 1 ? ` · ${last} (±${won(v.band)})` : ` · 처방할 때 예상 ${won(v.predicted)}`}</div>
     ${rangeChart(rows)}
@@ -165,12 +170,12 @@ function rangeChart(rows) {
   const lo = Math.min(0, ...rows.map(([, m, b]) => m - b)), hi = Math.max(...rows.map(([, m, b]) => m + b)) * 1.05;
   const x = (v) => L + ((v - lo) / (hi - lo)) * (W - L - R);
   let s = `<div class="range"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="절감액과 오차 범위">`;
-  s += `<line x1="${x(0)}" x2="${x(0)}" y1="0" y2="${H - 14}" stroke="#898781" stroke-dasharray="3 3"/><text x="${x(0) + 3}" y="${H - 2}">0원</text>`;
+  s += `<line x1="${x(0)}" x2="${x(0)}" y1="0" y2="${H - 14}" style="stroke:var(--ruler)" stroke-dasharray="3 3"/><text x="${x(0) + 3}" y="${H - 2}">0원</text>`;
   rows.forEach(([label, m, b], i) => {
     const y = 14 + i * rowH;
     s += `<text x="${L}" y="${y}">${esc(label)}</text>`;
-    s += `<rect x="${x(m - b)}" y="${y + 6}" width="${x(m + b) - x(m - b)}" height="10" rx="5" fill="#b9dcc2"/>`;
-    s += `<circle cx="${x(m)}" cy="${y + 11}" r="6" fill="#0b7a2e" stroke="#fff" stroke-width="2"/>`;
+    s += `<rect x="${x(m - b)}" y="${y + 6}" width="${x(m + b) - x(m - b)}" height="10" rx="2" style="fill:var(--border)"/>`; // 색은 tokens.css에서(화면 코드에 색 값을 적지 않는다)
+    s += `<circle cx="${x(m)}" cy="${y + 11}" r="6" style="fill:var(--success-solid);stroke:var(--surface-raised)" stroke-width="2"/>`;
   });
   return s + '</svg></div>';
 }
@@ -202,5 +207,6 @@ function rxCard(prev) {
 $('prev').addEventListener('click', () => { month = Math.max(FIRST, month - 1); qa = null; render(); });
 $('next').addEventListener('click', () => { month = Math.min(LAST, month + 1); qa = null; render(); });
 $('day').addEventListener('input', (e) => { day = Number(e.target.value); render(); });
+$('tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) { tab = b.dataset.tab; render(); $('screen').scrollTop = 0; $('tabs').querySelector('[aria-current]').focus(); } });
 for (const id of ['hh', 'scen', 'start', 'seed']) $(id).addEventListener('change', () => { prescribeMonth = null; asRequested.clear(); qa = null; run(); });
 run();

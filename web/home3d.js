@@ -127,7 +127,7 @@ for (const w of params.weather.presets) $('wx').add(new Option(w.label, w.id));
 $('preset').add(new Option('직접 입력', ''));
 params.devices.presets.forEach((p, i) => $('preset').add(new Option(`${p.label} (${fmt(p.kw * 1000)}W)`, i)));
 for (const r of ROOMS.filter((r) => SLOTS[r.id])) $('dRoom').add(new Option(r.label, r.id)); // 추가 기기 자리가 있는 방만
-$('unitInfo').textContent = `${building.building.label.split(' ')[0]} ${UNIT.label} · ${fmt(DERIVED.areaM2)}㎡ · 열손실 ${fmt(DERIVED.uaKwPerK * 1000)} W/K${VIEW_ID === 'IFC' ? ' · 평면: 현대건설 IFC · 배치: 84㎡ AH형 CAD 도면 기준(이미지 판독)' : ' · 3D 평면은 예시'}`;
+$('unitInfo').textContent = `${building.building.label.split(' ')[0]} ${UNIT.label} · 바닥면적 ${fmt(DERIVED.areaM2)}㎡(IFC 추출) · 열손실 ${fmt(DERIVED.uaKwPerK * 1000)} W/K${VIEW_ID === 'IFC' ? ' · 평면: 현대건설 IFC · 형 이름: 84㎡ AH형 · 가구 배치: CAD 도면 이미지 판독' : ' · 3D 평면은 예시'}`;
 
 function reset() {
   for (const c of customs) if (visuals[c.id]) removeVisual(c.id);
@@ -302,14 +302,14 @@ function renderPanel() {
     const tier = elecTiers(tf, mo).findIndex((x) => x.upToKwh === null || pe <= x.upToKwh) + 1;
     $('proj').innerHTML = `<dt>전기</dt><dd>${fmt(pe)} kWh · ${fmt(cost('elec', pe, tf, mo))}원 (누진 ${tier}구간)</dd><dt>가스</dt><dd>${fmt(T.gas * k, 1)} m³ · ${fmt(cost('gas', T.gas * k, tf))}원</dd>`;
   } else $('proj').innerHTML = '<dt>계산 중</dt><dd>30분 이상 진행 후 표시</dd>';
-  const names = { base: '냉장고·대기전력', misc: '기타 생활(미연동)', ac: '에어컨' };
+  const names = { base: '냉장고·대기전력', misc: '기타 생활(월패드 기록 없음)', ac: '에어컨' };
   const rows = Object.entries(s.elecByDevice).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
   const max = rows[0]?.[1] || 1;
   $('bars').innerHTML = rows.map(([id, v]) => `<div class="bar"><span>${esc(names[id] ?? label(id))}</span><i style="width:${(v / max) * 100}%"></i><span>${fmt(v, 2)} kWh</span></div>`).join('');
   $('log').innerHTML = s.log.slice(-8).reverse().map((e) => {
     const what = e.added ? '추가' : e.removed ? '삭제' : e.setC !== undefined ? `설정 ${e.setC}℃` : e.auto ? '자동 꺼짐' : e.on ? '켬' : '끔';
     return `<li>${hhmm((START_HOUR + e.t) % 24)} ${esc(e.label ?? label(e.id))} ${what}</li>`;
-  }).join('') || '<li>아직 없음 — 집이나 앱에서 기기를 눌러보세요</li>';
+  }).join('') || '<li>아직 없음 · 집이나 앱에서 기기를 눌러보세요</li>';
   $('chart').innerHTML = lineChart([{ key: 'kw', color: 'var(--twin)', name: '전기 kW' }], { min0: true, unit: 'kW', label: '최근 전기 사용 kW 추이' });
   $('tempChart').innerHTML = lineChart([
     { key: 'tin', color: '#2a78d6', name: '실내' },

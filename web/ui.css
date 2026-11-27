@@ -1,48 +1,46 @@
-/* 네 화면 공통 디자인 토큰 + 이동 메뉴 + 기본 컨트롤. 화면별 스타일은 각 html에 */
+/* 분석·3D 화면(index·live·building) 공통: 이동 메뉴 + 기본 컨트롤. 화면별 스타일은 각 html에.
+   색·서체는 tokens.css(DESIGN.md)에서 온다. 아래 :root는 이 화면들이 쓰던 옛 변수 이름을 토큰에 잇는 다리다 */
+@import "/web/tokens.css";
 :root {
-  --page: #f4f3ef; --surface: #ffffff; --soft: #f7f6f2; --line: #e4e2db;
-  --ink: #111110; --ink2: #4f4e4a; --muted: #87857f;
-  --brand: #1f5fbf; --brand-soft: #e9f0fb; --brand-ink: #174a95;
-  --good: #0b7a2e; --good-soft: #e8f5ec; --warn: #9a6200; --warn-soft: #fff3d6; --bad: #c8302c; --bad-soft: #fdecea;
-  --twin: var(--brand); --band: #cde2fb; --critical: var(--bad); --warning: #e0a000; --grid: var(--line);
-  --radius: 12px; --shadow: 0 1px 2px rgba(17,17,16,.05), 0 4px 16px rgba(17,17,16,.06);
-  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
-  --font: system-ui, -apple-system, "Pretendard", "Malgun Gothic", sans-serif;
+  --page: var(--background); --soft: var(--paper-2); --line: var(--border-subtle);
+  --surface: var(--paper-1); /* 이름 충돌: 이 화면들의 --surface는 "가장 밝은 카드 면"이라 토큰의 --surface-raised 값에 맞춘다 */
+  --ink: var(--text); --ink2: var(--text-secondary); --muted: var(--text-secondary);
+  --brand: var(--accent-solid); --brand-soft: var(--info-bg); --brand-ink: var(--text); /* 버튼은 잉크 키(색은 데이터에만) */
+  --good: var(--success-text); --good-soft: var(--success-bg); --warn: var(--warning-text); --warn-soft: var(--warning-bg); --bad: var(--error-solid); --bad-soft: var(--error-bg);
+  --twin: var(--info-solid); --band: var(--info-bg); --critical: var(--error-solid); --warning: var(--warning-solid); --grid: var(--border-subtle);
+  --radius: var(--radius-md); --shadow: none;
+  --font: var(--font-sans);
 }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.5 var(--font); -webkit-font-smoothing: antialiased; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.5 var(--font); -webkit-font-smoothing: antialiased; word-break: keep-all; }
 .num, td, .kv dd { font-variant-numeric: tabular-nums; }
 
-/* ---- 이동 메뉴 ---- */
-.appnav { display: flex; align-items: center; gap: 4px; padding: 8px 14px; background: var(--surface); border-bottom: 1px solid var(--line); min-height: 52px; }
-.appnav .brand { font-weight: 700; margin-right: 12px; white-space: nowrap; color: var(--ink); text-decoration: none; }
-.appnav a.tab { color: var(--ink2); text-decoration: none; padding: 7px 12px; border-radius: 8px; white-space: nowrap; transition: background-color 150ms ease, color 150ms ease; }
-.appnav a.tab[aria-current="page"] { background: var(--brand-soft); color: var(--brand-ink); font-weight: 600; }
-.appnav a.tab .ntag { font-size: 11px; color: var(--muted); margin-left: 4px; font-weight: 400; }
-.appnav .sep { width: 1px; height: 20px; background: var(--line); margin: 0 6px; }
-.appnav .unit { margin-left: auto; display: flex; align-items: center; gap: 8px; color: var(--ink2); white-space: nowrap; }
-.appnav .unit b { color: var(--ink); }
-.appnav .demo { font-size: 11px; color: var(--warn); background: var(--warn-soft); border-radius: 999px; padding: 2px 8px; }
-@media (hover: hover) and (pointer: fine) { .appnav a.tab:hover { background: var(--soft); color: var(--ink); } .appnav a.tab[aria-current="page"]:hover { background: var(--brand-soft); } }
+/* ---- 이동 메뉴(계기 표면, nav.js가 data-surface="gauge"를 붙인다) ---- */
+.appnav { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 8px 14px; border-bottom: 1px solid var(--border-subtle); min-height: 56px; }
+.appnav .brand { font-weight: 800; font-size: 18px; letter-spacing: -0.02em; margin-right: 12px; white-space: nowrap; color: var(--text); text-decoration: none; }
+.appnav a.tab { color: var(--text-secondary); text-decoration: none; padding: 7px 12px; border-radius: var(--radius-md); white-space: nowrap; transition: background-color var(--dur-micro) var(--ease-in-out), color var(--dur-micro) var(--ease-in-out); }
+.appnav a.tab[aria-current="page"] { background: var(--surface-raised); color: var(--text); font-weight: 600; }
+.appnav a.tab .ntag { font-size: 11px; color: var(--text-secondary); margin-left: 4px; font-weight: 400; }
+.appnav .sep { width: 1px; height: 20px; background: var(--border); margin: 0 6px; }
+.appnav .unit { margin-left: auto; display: flex; align-items: center; gap: 8px; color: var(--text-secondary); white-space: nowrap; }
+.appnav .unit b { color: var(--text); }
+.appnav .demo { font-size: 11px; color: var(--text); border: 1px solid var(--border-field); border-radius: var(--radius-sm); padding: 1px 8px; }
+@media (hover: hover) and (pointer: fine) { .appnav a.tab:hover { background: var(--surface); color: var(--text); } .appnav a.tab[aria-current="page"]:hover { background: var(--surface-raised); } }
 
 /* ---- 컨트롤 ---- */
-select, input[type="number"], input[type="text"] { font: inherit; color: var(--ink); padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); min-height: 34px; }
+select, input[type="number"], input[type="text"] { font: inherit; color: var(--ink); padding: 6px 8px; border: 1px solid var(--border-field); border-radius: var(--radius-md); background: var(--surface); min-height: 34px; }
 select:disabled { color: var(--muted); background: var(--soft); }
-input[type="range"] { accent-color: var(--brand); }
-.btn { font: inherit; font-weight: 600; border: 1px solid transparent; border-radius: 8px; padding: 7px 12px; min-height: 34px; cursor: pointer; background: var(--brand); color: #fff; transition: transform 160ms var(--ease-out), background-color 150ms ease; }
-.btn.ghost { background: var(--surface); color: var(--brand); border-color: var(--line); }
-.btn:active:not(:disabled) { transform: scale(0.97); }
+input[type="range"] { accent-color: var(--ink); }
+.btn { font: inherit; font-weight: 600; border: 1px solid var(--brand); border-radius: var(--radius-md); padding: 7px 12px; min-height: 34px; cursor: pointer; background: var(--brand); color: var(--accent-on-solid); transition: background-color var(--dur-micro) var(--ease-in-out); }
+.btn.ghost { background: transparent; color: var(--ink); border-color: var(--border-field); }
 .btn:disabled { opacity: .5; cursor: default; }
-@media (hover: hover) and (pointer: fine) { .btn:hover:not(:disabled) { background: var(--brand-ink); } .btn.ghost:hover:not(:disabled) { background: var(--brand-soft); } }
-a { color: var(--brand); }
-:focus-visible { outline: 3px solid #8db4ef; outline-offset: 2px; border-radius: 6px; }
+@media (hover: hover) and (pointer: fine) { .btn:hover:not(:disabled) { background: var(--accent-solid-hover); } .btn.ghost:hover:not(:disabled) { background: var(--surface-hover); } }
+a { color: var(--accent-text); }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
 /* 툴바 묶음 */
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .field { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink2); }
-.seg { display: inline-flex; background: var(--soft); border: 1px solid var(--line); border-radius: 9px; padding: 2px; }
-.seg button { font: inherit; font-size: 13px; border: 0; background: none; color: var(--ink2); padding: 5px 10px; border-radius: 7px; cursor: pointer; transition: background-color 150ms ease, color 150ms ease, transform 160ms var(--ease-out); }
-.seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
-.seg button:active { transform: scale(0.97); }
-
-@media (prefers-reduced-motion: reduce) { * { transition-duration: 0ms !important; } }
+.seg { display: inline-flex; background: var(--soft); border: 1px solid var(--border-field); border-radius: var(--radius-md); padding: 2px; }
+.seg button { font: inherit; font-size: 13px; border: 0; background: none; color: var(--ink2); padding: 5px 10px; border-radius: var(--radius-sm); cursor: pointer; transition: background-color var(--dur-micro) var(--ease-in-out), color var(--dur-micro) var(--ease-in-out); }
+.seg button[aria-pressed="true"] { background: var(--brand); color: var(--accent-on-solid); font-weight: 600; }

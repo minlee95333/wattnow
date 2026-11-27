@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>동 시뮬레이터 (분석용) — 건물 모델 기반</title>
+<title>와트나우 · 동 시뮬레이터 (분석용)</title>
 <script type="importmap">
 { "imports": { "three": "/node_modules/three/build/three.module.js", "three/addons/": "/node_modules/three/examples/jsm/" } }
 </script>
@@ -11,20 +11,21 @@
 <style>
   html, body { height: 100%; }
   body { display: grid; grid-template-columns: 1fr 400px; grid-template-rows: auto 1fr; }
+  @media (max-width: 800px) { body { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 60svh auto; height: auto; } #stage .hint { bottom: 48px; } } /* 좁은 폭: 3D 위, 상세 아래. 안내 줄은 범례 위로(겹침 방지) */
   .appnav { grid-column: 1 / -1; }
   #stage { position: relative; overflow: hidden; }
   #stage canvas { display: block; }
   #labels { position: absolute; inset: 0; pointer-events: none; }
   .flabel { position: absolute; transform: translate(-100%, -50%); font-size: 12px; color: var(--ink2); font-variant-numeric: tabular-nums; padding-right: 6px; }
   .clabel { position: absolute; transform: translate(-50%, -100%); font-size: 12px; color: var(--ink2); padding-bottom: 4px; }
-  .sellabel { position: absolute; transform: translate(-50%, -100%); background: var(--ink); color: #fff; font-size: 12px; font-weight: 600; border-radius: 999px; padding: 2px 9px; margin-top: -6px; white-space: nowrap; }
+  .sellabel { position: absolute; transform: translate(-50%, -100%); background: var(--ink); color: var(--surface); font-size: 12px; font-weight: 600; border-radius: var(--radius-md); padding: 2px 9px; margin-top: -6px; white-space: nowrap; }
   #toolbar { position: absolute; top: 12px; left: 12px; right: 12px; pointer-events: none; }
-  #toolbar .toolbar { display: inline-flex; pointer-events: auto; background: rgba(255,255,255,.95); border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 8px; box-shadow: var(--shadow); }
+  #toolbar .toolbar { display: inline-flex; pointer-events: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 8px; box-shadow: var(--shadow); }
   #toolbar .sep { width: 1px; height: 22px; background: var(--line); }
   #month { width: 160px; }
-  #legend { position: absolute; left: 12px; bottom: 12px; background: rgba(255,255,255,.95); border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; font-size: 12px; color: var(--ink2); display: flex; gap: 12px; flex-wrap: wrap; max-width: 80%; }
+  #legend { position: absolute; left: 12px; bottom: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: 5px 12px; font-size: 12px; color: var(--ink2); display: flex; gap: 12px; flex-wrap: wrap; max-width: 80%; }
   #legend i { display: inline-block; width: 11px; height: 11px; border-radius: 3px; vertical-align: -1px; margin-right: 5px; border: 1px solid rgba(0,0,0,.12); }
-  .hint { position: absolute; right: 12px; bottom: 12px; font-size: 12px; color: var(--muted); background: rgba(255,255,255,.9); padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); }
+  .hint { position: absolute; right: 12px; bottom: 12px; font-size: 12px; color: var(--muted); background: var(--surface); padding: 4px 10px; border-radius: var(--radius-md); border: 1px solid var(--line); }
   #busy { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(244,243,239,.7); font-weight: 600; }
   #busy[hidden] { display: none; }
 
@@ -45,16 +46,16 @@
   .bars i { display: block; height: 8px; border-radius: 4px; background: var(--brand); }
   .bars span:last-child { text-align: right; font-variant-numeric: tabular-nums; color: var(--ink2); }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-  .chip { border: 1px solid var(--line); background: var(--soft); border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 12px; cursor: pointer; transition: transform 160ms var(--ease-out); }
+  .chip { border: 1px solid var(--line); background: var(--soft); border-radius: var(--radius-md); padding: 4px 10px; font: inherit; font-size: 12px; cursor: pointer; transition: transform 160ms var(--ease-out); }
   .chip:active { transform: scale(0.97); }
   .chip.alert { border-color: var(--bad); color: var(--bad); background: var(--bad-soft); }
-  .chip.suspect { border-color: #e0b04a; color: var(--warn); background: var(--warn-soft); }
-  .warnbox { background: var(--warn-soft); color: #6d4a00; border-radius: 8px; padding: 8px 10px; font-size: 12px; margin-top: 10px; }
+  .chip.suspect { border-color: var(--warning); color: var(--warn); background: var(--warn-soft); }
+  .warnbox { background: var(--warn-soft); color: var(--warn); border-radius: 8px; padding: 8px 10px; font-size: 12px; margin-top: 10px; }
   .note { font-size: 12px; color: var(--muted); margin: 8px 0 0; }
   .tags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
-  .pilltag { font-size: 11px; border-radius: 999px; padding: 1px 8px; background: var(--soft); color: var(--ink2); border: 1px solid var(--line); }
-  .pilltag.rx { background: var(--brand-soft); color: var(--brand-ink); border-color: #c5d7f3; }
-  .pilltag.an { background: var(--bad-soft); color: var(--bad); border-color: #f1c4c1; }
+  .pilltag { font-size: 11px; border-radius: var(--radius-md); padding: 1px 8px; background: var(--soft); color: var(--ink2); border: 1px solid var(--line); }
+  .pilltag.rx { background: var(--brand-soft); color: var(--brand-ink); border-color: var(--line); }
+  .pilltag.an { background: var(--bad-soft); color: var(--bad); border-color: var(--line); }
 </style>
 </head>
 <body>
@@ -79,7 +80,7 @@
   <div id="busy">40세대 시뮬레이션 중…</div>
 </div>
 <aside>
-  <section class="card intro"><b>분석·검증용 화면</b> (입주민 화면 아님) — 건물 모델의 외피로 세대마다 열 제원을 계산하고, 같은 날씨에서 40세대의 월간 대조·이상 탐지·처방 검증을 돌려요. 합성 데이터·예시 건물.</section>
+  <section class="card intro"><h1 style="display:inline;font:inherit;font-weight:700">동 시뮬레이터 · 분석·검증용 화면</h1> (입주민 화면 아님). 건물 모델의 외피로 세대마다 열 제원을 계산하고, 같은 날씨에서 40세대의 월간 대조·이상 탐지·처방 검증을 돌려요. 합성 데이터·예시 건물.</section>
   <div id="panel" style="display:grid;gap:10px"></div>
 </aside>
 <script type="module" src="/web/nav.js"></script>

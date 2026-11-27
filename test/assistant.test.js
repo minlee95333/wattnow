@@ -59,3 +59,17 @@ test('비서: 모르는 질문은 도구를 부르지 않고 가능한 질문을
   assert.equal(a.toolCalls.length, 0);
   assert.ok(SUGGESTIONS.every((s) => a.text.includes(s)));
 });
+
+test('비서 근거 표: 도구 3종 결과를 원본 키 없이 사람이 읽는 표로 바꾼다 (화면에 JSON을 내보내지 않는다)', async () => {
+  const { evidenceHtml } = await import('../web/evidence.js');
+  const base = { householdId: 'couple2', seed: 1 };
+  const ctx = { result: runScenario({ ...base, prescribeMonth: 12 }), month: 14 };
+  for (const q of SUGGESTIONS) {
+    const call = answer(q, ctx).toolCalls[0], html = evidenceHtml(call);
+    assert.ok(html.includes('<dl class="ev">'), `${call.name}: 표가 있다`);
+    assert.doesNotMatch(html, /[{}]|"[a-zA-Z]+":|undefined|NaN|null|get_|heatHours|billWon|accMeasured/, call.name);
+  }
+  const diag = answer(SUGGESTIONS[0], ctx).toolCalls[0];
+  assert.ok(evidenceHtml(diag).includes(won(diag.result.billWon)), '요금 합계가 도구 결과와 같다');
+  assert.ok(evidenceHtml({ name: 'get_rx_effect', args: { month: 13 }, result: null }).includes('아직'), '결과가 없으면 안내 문장');
+});

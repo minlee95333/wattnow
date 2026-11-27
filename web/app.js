@@ -127,7 +127,7 @@ function rewindCard(mo) {
   if (!rw) return '<p class="note">이번 달은 쾌적 범위 안에서 줄일 만한 처방이 없다.</p>';
   const canFollow = mo.month < result.months.length - 1;
   return `<div class="rx">
-    <h2>되감기 처방 — ${esc(mo.label)}을 다시 산다면</h2>
+    <h2>되감기 처방 · ${esc(mo.label)}을 다시 산다면</h2>
     <ol>${rw.items.map((i) => `<li>${esc(i.label)} <strong>${fmt(i.won)}원</strong></li>`).join('')}</ol>
     <p>함께 하면 약 <strong>${fmt(rw.combined.won)}원</strong> 절감 <span class="note">(처방끼리 겹치는 효과를 빼고 다시 계산)</span></p>
     ${prescribeMonth !== null
@@ -142,7 +142,7 @@ function verifyCard(mo) {
   const rows = Object.entries(v.meters).map(([m, r]) =>
     `<tr><td>${METER[m].label}</td><td>${fmt(r.baseline, 1)}</td><td>${fmt(r.actual)}</td><td>${fmt(r.shadow)}</td></tr>`).join('');
   return `<div class="rx verify">
-    <h2>처방 검증 — 지난달 처방을 따른 ${esc(mo.label)}</h2>
+    <h2>처방 검증 · 지난달 처방을 따른 ${esc(mo.label)}</h2>
     <p class="big">AI가 말한 <strong>${fmt(v.predicted)}원</strong> 중 고지서로 <strong>${fmt(v.measured)}원</strong> 절감 확인</p>
     <dl class="kv">
       <dt>처방할 때 예상</dt><dd>${fmt(v.promised)}원 (지난달 날씨 기준)</dd>
