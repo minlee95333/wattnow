@@ -63,6 +63,8 @@ html { scrollbar-color: var(--border-field) var(--background); }
 @keyframes ping2 { 0% { transform: scale(0.6); opacity: 0.9; } 100% { transform: scale(1.6); opacity: 0; } }
 @keyframes toastIn { from { opacity: 0; translate: 0 6px; filter: blur(2px); } to { opacity: 1; translate: 0 0; filter: blur(0); } }
 .toast.in { animation: toastIn var(--dur-state) var(--ease-out); }
+@keyframes bump { 0% { filter: brightness(1.45); } 100% { filter: brightness(1); } }
+#won.bump { animation: bump var(--dur-count) var(--ease-out); } /* 켜고 끈 순간 숫자가 한 번 밝아진다 */
 /* 장면을 끌어 돌릴 때 글자가 선택(파란 블록)되지 않게 */
 .stage, .stage * { -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
 /* 시뮬레이터 제어: 시계·날씨 (장면 연출, 요금 계산과 별개) */

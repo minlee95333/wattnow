@@ -155,7 +155,7 @@ function sync(announce, who) {
   paintMeter();
   if (announce) { clearTimeout(liveTimer); liveTimer = setTimeout(() => { const kw = BASE_KW + D.filter((d) => d.on).reduce((s, d) => s + d.kw, 0); $('live').textContent = `${who ? who + ', ' : ''}지금 ${fmt(kw, 2)}kW 사용 중, 누적 ${fmt(wonNow())}원`; }, 400); }
 }
-function toggle(id) { const d = D.find((x) => x.id === id); d.on = !d.on; sync(true, `${d.name} ${d.on ? '켬' : '끔'}`); }
+function toggle(id) { const d = D.find((x) => x.id === id); d.on = !d.on; sync(true, `${d.name} ${d.on ? '켬' : '끔'}`); const w = $('won'); w.classList.remove('bump'); void w.offsetWidth; w.classList.add('bump'); }
 function drawRuler(kwh, t) {
   const W = Math.max(240, Math.round($('ruler').clientWidth) || 300), x = (k) => Math.min(600, k) / 600 * W, c = ['var(--tier-1)', 'var(--tier-2)', 'var(--tier-3)'];
   let s = `<svg viewBox="0 0 ${W} 52" role="img" aria-label="이번 달 누적 사용량 눈금 0에서 600kWh. ${fmt(kwh, 1)}kWh, ${t}구간">`, prev = 0;
@@ -377,7 +377,7 @@ function build3d(THREE, { OrbitControls }, { building }, { buildShell, buildDevi
       // 강조 단계에서는 비교·처방 대상만 이름표를 보인다. 꺼져 있어도 그 단계의 대상이면 이름표를 보인다
       el.classList.toggle('dim', !!focus && !focus.includes(d.id)); el.classList.toggle('focus', !!focus && focus.includes(d.id));
       el.classList.toggle('on', ready && (d.on || !!sc3 || rx)); el.classList.toggle('spot', ready && !big); el.classList.toggle('hint', ready && !d.on && hover === d.id);
-      const html = sc3 ? `${sc3.short} <span class="k num">−${fmt(sc3.dWon)}원/월</span>` : rx ? `처방 · ${d.name} 22시에 끄기` : d.on ? `${d.name} <span class="k num">${kwTxt(d.kw)}kW</span>` : hover === d.id ? `${d.name} <span class="k num">${kwTxt(d.kw)}kW · 눌러서 켜기</span>` : '';
+      const html = sc3 ? `${sc3.short} <span class="k num">−${fmt(sc3.dWon)}원/월</span>` : rx ? (reduce ? `처방 · ${d.name} 22시에 끄기` : ['처방 · TV 22시에 끄기', '따라 함 ✓ · 오늘은 22시에 껐어요', '다음 처방 · 잘 따른 방법부터 먼저'][Math.floor(performance.now() / 1800) % 3]) : d.on ? `${d.name} <span class="k num">${kwTxt(d.kw)}kW</span>` : hover === d.id ? `${d.name} <span class="k num">${kwTxt(d.kw)}kW · 눌러서 켜기</span>` : '';
       if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; el._w = 0; }
       if (!ready) continue;
       v3.set(v.root.position.x, v.top, v.root.position.z).add(UNIT_ORIGIN).project(cam);
@@ -400,8 +400,16 @@ function build3d(THREE, { OrbitControls }, { building }, { buildShell, buildDevi
       t.el.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, -120%)`; placed.push({ x, y, w });
     }
   }
-  function refresh() {
-    for (const d of D) for (const v of vis[d.id]) { for (const m of v.glow) m.emissiveIntensity = d.on ? (v.lamp ? 2.0 : 1.4) : 0; if (v.lamp) v.lamp.intensity = d.on ? 2.2 : 0; }
+  function refresh() { // 켜진 기기의 목표 밝기만 정한다. 실제 밝기는 ramp()가 프레임마다 다가간다
+    for (const d of D) for (const v of vis[d.id]) { v.tGlow = d.on ? (v.lamp ? 2.0 : 1.4) : 0; v.tLamp = d.on ? 2.2 : 0; }
+    if (reduce) ramp(1);
+  }
+  function ramp(dt) { // 켜는 순간 방에 빛이 차오른다(지수 접근, 약 0.25초). 끌 때는 조금 더 빨리
+    for (const d of D) for (const v of vis[d.id]) {
+      const k = Math.min(1, dt * (v.tGlow > 0 ? 12 : 18));
+      for (const m of v.glow) m.emissiveIntensity += ((v.tGlow ?? 0) - m.emissiveIntensity) * k;
+      if (v.lamp) v.lamp.intensity += ((v.tLamp ?? 0) - v.lamp.intensity) * k;
+    }
   }
 
   // --- 카메라: 마우스로 회전·확대 (OrbitControls). 처음에는 동 전체 → 세대로 확대 연출
@@ -492,7 +500,7 @@ function build3d(THREE, { OrbitControls }, { building }, { buildShell, buildDevi
   // 흐름 단계마다 카메라가 미리 정한 구도로 부드럽게 옮겨 가고(1.4초), 그 단계의 기기만 강조한다
   const sphEnd = new THREE.Spherical().setFromVector3(END_P.clone().sub(END_T));
   const POSE = { 0: [1, 1, 0], 1: [1.4, 0.8, 0], 2: [0.8, 1, 0], 3: [0.9, 1, 0.7], 4: [0.8, 1, -0.6], 5: [1.15, 0.55, 0], 6: [1.15, 0.55, 0] };
-  const FOCUS = { 3: ['heater', 'tv', 'dryer', 'light_kitchen'], 4: ['tv'] };
+  const FOCUS = { 3: ['heater', 'tv', 'dryer', 'light_kitchen'], 4: ['tv'], 5: [] }; // ⑤는 고지서만 보이게 점·이름표를 감춘다
   let tw = null, focus = null, stepN = 0;
   function setStep(n) {
     focus = FOCUS[n] ?? null; stepN = n;
@@ -503,6 +511,23 @@ function build3d(THREE, { OrbitControls }, { building }, { buildShell, buildDevi
     tw = { from, to, t: 0, tg0: controls.target.clone() }; controls.enabled = false;
   }
   cv.addEventListener('pointerdown', () => { if (tw) { tw = null; controls.enabled = true; } });
+  const billTex = (() => { const c = document.createElement('canvas'); c.width = 640; c.height = 420; const g = c.getContext('2d');
+    g.fillStyle = '#fdfdfc'; g.fillRect(0, 0, 640, 400); for (let x = 0; x < 640; x += 20) { g.beginPath(); g.moveTo(x, 400); g.lineTo(x + 10, 418); g.lineTo(x + 20, 400); g.fill(); }
+    g.fillStyle = '#302d2b'; g.font = '700 40px Pretendard, "Malgun Gothic", sans-serif'; g.fillText('4월 전기요금 고지서', 36, 70);
+    g.fillRect(36, 92, 568, 3); g.font = '28px Pretendard, "Malgun Gothic", sans-serif'; g.fillStyle = '#68625d';
+    g.fillText('트윈 예측 범위 (이론값)', 36, 150); g.fillStyle = '#302d2b'; g.font = '700 44px Bahnschrift, Pretendard, sans-serif';
+    g.fillText(`${fmt(lo)} ~ ${fmt(hi)}원`, 36, 210); g.fillStyle = '#68625d'; g.font = '26px Pretendard, "Malgun Gothic", sans-serif';
+    g.fillText('고지서 금액이 이 범위 안이면 예측대로,', 36, 290); g.fillText('밖이면 날씨·생활 중 원인을 짚어요', 36, 330);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+  const billMesh = new THREE.Mesh(new THREE.PlaneGeometry(8.3, 5.46), new THREE.MeshBasicMaterial({ map: billTex, transparent: true, opacity: 0, side: THREE.DoubleSide, fog: false, toneMapped: false }));
+  billMesh.visible = false; sc.add(billMesh); let billK = 0;
+  function bill(now, dt) { // ⑤ 단계에서만 위에서 내려와 집 위에 비스듬히 놓인다
+    const want = stepN === 5 ? 1 : 0; billK += (want - billK) * (reduce ? 1 : Math.min(1, dt * 3));
+    billMesh.visible = billK > 0.01; if (!billMesh.visible) return;
+    const e = 1 - Math.pow(1 - billK, 3);
+    billMesh.position.set(UNIT_C.x, UNIT_C.y + 4 + (1 - e) * 9, UNIT_C.z); billMesh.lookAt(cam.position); billMesh.rotateZ(-0.06 + Math.sin(now / 900) * 0.01 * (reduce ? 0 : 1));
+    billMesh.material.opacity = e;
+  }
   function frame(now, dt, c) {
     if (!introDone) intro(now, dt);
     else if (tw) {
@@ -511,7 +536,7 @@ function build3d(THREE, { OrbitControls }, { building }, { buildShell, buildDevi
       controls.target.lerpVectors(tw.tg0, END_T, e); cam.position.copy(controls.target).add(off.setFromSpherical(sph)); cam.lookAt(controls.target);
       if (tw.t >= 1) { tw = null; controls.enabled = true; controls.update(); }
     } else controls.update();
-    ambience(c, dt);
+    ambience(c, dt); ramp(dt); bill(now, dt);
     renderer.render(sc, cam); placeTags();
   }
   stepReady = true; if (introDone) setStep(curStep);
@@ -536,13 +561,13 @@ if (Q.has('data')) {
   }
   document.body.append(bar);
 }
-let last = performance.now(), lastPaint = 0;
+let last = performance.now(), lastPaint = 0, renderPaused = false;
 routine(ctxAt()); sync(false);
 function tick(now) {
   const dt = Math.min(0.25, (now - last) / 1000); last = now; // 느린 기기·탭 복귀 때 한 번에 너무 많이 건너뛰지 않게
   const { c } = simStep(dt);
   if (now - lastPaint > 200) { paintMeter(); lastPaint = now; }
-  scene?.frame(now, dt, c);
+  if (!renderPaused) scene?.frame(now, dt, c); // 근거 섹션이 3D를 덮으면 그리지 않는다(발열·배터리)
   requestAnimationFrame(tick);
 }
 requestAnimationFrame(tick);
@@ -553,7 +578,7 @@ const setStepAll = (n) => { if (n === curStep) return; curStep = n; document.bod
 const io = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) setStepAll(Number(e.target.dataset.step ?? 6)); }, { rootMargin: '-45% 0px -45% 0px' });
 document.querySelectorAll('[data-step], .proof').forEach((el) => io.observe(el));
 let scrollRaf = 0;
-addEventListener('scroll', () => { if (scrollRaf) return; scrollRaf = requestAnimationFrame(() => { scrollRaf = 0; const y = scrollY; document.body.classList.toggle('scrolled', y > innerHeight * 0.6); if (y < innerHeight * 0.4) setStepAll(0); }); }, { passive: true });
+addEventListener('scroll', () => { if (scrollRaf) return; scrollRaf = requestAnimationFrame(() => { scrollRaf = 0; const y = scrollY; document.body.classList.toggle('scrolled', y > innerHeight * 0.6); renderPaused = document.querySelector('.proof').getBoundingClientRect().top <= 0; if (y < innerHeight * 0.4) setStepAll(0); }); }, { passive: true });
 document.body.dataset.step = '0';
 document.body.classList.toggle('scrolled', scrollY > innerHeight * 0.6); // 스크롤된 채로 새로 고침해도 작은 계기로
 window.__entry = { D, SIM, BASE, BASE_KW, TIERS, AC_KW, RULES, toggle, simStep, ctxAt, wonNow, get scene() { return scene; }, get mode() { return stage.dataset.mode + '/' + (stage.dataset.why ?? ''); }, setAuto: (v) => { autoOn = v; for (const k in lastWant) delete lastWant[k]; } };
