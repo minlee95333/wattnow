@@ -46,7 +46,7 @@ stage.prepend(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color();
 const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
-camera.position.set(CX - 1.8 * SPAN, 8.5 * SPAN, CZ + 8.4 * SPAN);
+camera.position.set(CX - 2.2 * SPAN, 10.4 * SPAN, CZ + 10.3 * SPAN); // 해·달 궤적 돔이 화면에 들어오도록 조금 물러선 시점
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.set(CX, 0, CZ);
 controls.enableDamping = true;
@@ -62,6 +62,60 @@ sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.02;
 sun.target.position.set(CX, 0, CZ);
 scene.add(ambient, sun, sun.target);
+
+// ---- 해·달 궤적 돔 (입구 화면 web/entry.js와 같은 방식). 집 위 반구에 서울 위도의 태양 고도·방위를 그린다. 평면 좌표: 남 = −x, 동 = +z
+// 화면 연출 전용이다: 열 계산의 햇빛 취득(src/live.js solarGainKw)은 이 값을 쓰지 않는다
+const LAT = 37.5 * Math.PI / 180, DOME = 5.8 * SPAN;
+const decOf = (m) => (23.44 * Math.PI / 180) * Math.sin((2 * Math.PI * (284 + 15 + 30.4 * m)) / 365); // 그 달 15일의 태양 적위(m: 0 = 1월)
+const skyDir = (hr, dec) => {
+  const Hn = ((hr - 12) * 15) * Math.PI / 180, el = Math.asin(Math.sin(LAT) * Math.sin(dec) + Math.cos(LAT) * Math.cos(dec) * Math.cos(Hn));
+  const az = Math.atan2(Math.sin(Hn), Math.cos(Hn) * Math.sin(LAT) - Math.tan(dec) * Math.cos(LAT)); // 남쪽 기준, 서쪽이 +
+  return { el, v: new THREE.Vector3(-Math.cos(el) * Math.cos(az), Math.sin(el), -Math.cos(el) * Math.sin(az)) };
+};
+const dial = new THREE.Group();
+dial.position.set(CX, 0, CZ);
+scene.add(dial);
+const sunPath = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineDashedMaterial({ color: 0xf2c98a, dashSize: 0.35, gapSize: 0.25, transparent: true, opacity: 0.6 }));
+dial.add(sunPath);
+let pathDec = null;
+function setSunPath(dec) { // 계절(달)을 바꾸면 궤적이 높아지거나 낮아진다
+  if (dec === pathDec) return;
+  pathDec = dec;
+  const pts = [];
+  for (let h = 0; h <= 24; h += 0.1) { const s = skyDir(h, dec); if (s.el > 0) pts.push(s.v.clone().multiplyScalar(DOME)); }
+  sunPath.geometry.dispose(); // 여름은 낮이 길어 점이 늘어난다: 버퍼를 새로 만든다
+  sunPath.geometry = new THREE.BufferGeometry().setFromPoints(pts);
+  sunPath.computeLineDistances();
+}
+const ringMat = new THREE.MeshBasicMaterial({ color: 0x8b96a6, transparent: true, opacity: 0.5, side: THREE.DoubleSide });
+const ring = new THREE.Mesh(new THREE.RingGeometry(DOME - 0.04, DOME + 0.04, 96), ringMat);
+ring.rotation.x = -Math.PI / 2; ring.position.y = 0.02; dial.add(ring);
+for (let i = 0; i < 8; i++) { // 방위 눈금(동서남북은 길게)
+  const t = new THREE.Mesh(new THREE.PlaneGeometry(i % 2 ? 0.25 : 0.6, 0.06), ringMat), an = (i * Math.PI) / 4;
+  t.position.set(Math.cos(an) * (DOME + 0.3), 0.02, Math.sin(an) * (DOME + 0.3)); t.rotation.set(-Math.PI / 2, 0, -an); dial.add(t);
+}
+const glowTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.25, 'rgba(255,255,255,0.45)'); r.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = r; g.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+})();
+const orb = (color, size, glow) => {
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(new THREE.SphereGeometry(size, 24, 16), new THREE.MeshBasicMaterial({ color })));
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  sp.scale.setScalar(size * glow); g.add(sp); dial.add(g);
+  return g;
+};
+const sunOrb = orb(0xffd27a, 0.42, 9), moonOrb = orb(0xdfe7f5, 0.3, 5);
+const N_STARS = 300, starPos = new Float32Array(N_STARS * 3);
+for (let i = 0; i < N_STARS; i++) { // 난수 대신 소수 곱으로 흩뿌린다(같은 화면이 다시 나오게)
+  const y = 0.15 + (((i * 7919) % 850) / 1000), th = (((i * 104729) % 6283) / 1000), r = Math.sqrt(1 - y * y);
+  starPos.set([Math.cos(th) * r * 80, y * 80, Math.sin(th) * r * 80], i * 3);
+}
+const stars = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(starPos, 3)), new THREE.PointsMaterial({ color: 0xffffff, size: 1.2, sizeAttenuation: false, transparent: true, opacity: 0, depthWrite: false }));
+dial.add(stars);
 
 const floors = buildShell(scene, { rooms: ROOMS, walls: WALLS, windows: WINDOWS, balcony: BALCONY });
 for (const [kind, at, rot, opts] of FURNITURE) scene.add(place(furniture(kind, opts), at, rot));
@@ -206,15 +260,22 @@ function frame(now) {
 const SKY = { day: new THREE.Color(0xcfe3f5), overcast: new THREE.Color(0xc2c6cb), night: new THREE.Color(0x1f2633), tmp: new THREE.Color() };
 function update3d(realDt) {
   const hr = hourOfDay(), w = weather();
-  const day = Math.max(0, Math.sin(((hr - 6) / 12) * Math.PI));
-  sun.intensity = 0.12 + 1.8 * day * (0.25 + 0.75 * w.solar);
-  ambient.intensity = 0.35 + 0.45 * day;
-  // 해 위치: 6시 동(+z) → 12시 남(−x)·최고 고도 → 18시 서(−z). 그림자가 하루 동안 돈다
-  const az = ((hr - 12) * Math.PI) / 12, el = 0.12 + 0.95 * day;
-  sun.position.set(CX - Math.cos(az) * Math.cos(el) * 14 * SPAN, Math.sin(el) * 14 * SPAN, CZ - Math.sin(az) * Math.cos(el) * 14 * SPAN);
-  sun.color.setHSL(0.09, 0.9 * (1 - day) + 0.1, 0.75 + 0.2 * day);
+  // 해는 그 달의 실제 궤적을 따라 돌고(동 → 남 → 서), 지면 달이 반대편에서 뜬다. 빛·그림자는 보이는 쪽(낮엔 해, 밤엔 달)에서 온다
+  const dec = decOf(month());
+  setSunPath(dec);
+  const S = skyDir(hr, dec), Mo = skyDir((hr + 12) % 24, -dec), up = S.el > 0;
+  const day = Math.max(0, Math.sin(S.el)) / Math.sin(Math.PI / 2 - LAT + dec); // 그 달 남중 고도 대비 0~1
+  const dusk = Math.max(0, 1 - Math.abs(S.el) / 0.2); // 해 뜨고 질 무렵
+  sunOrb.position.copy(S.v).multiplyScalar(DOME); sunOrb.visible = S.el > -0.05;
+  moonOrb.position.copy(Mo.v).multiplyScalar(DOME); moonOrb.visible = Mo.el > -0.05 && !up;
+  sunOrb.children[1].material.opacity = 0.35 + 0.65 * w.solar; // 흐리면 해 빛무리가 옅어진다
+  sun.position.set(CX, 0, CZ).addScaledVector(up ? S.v : Mo.v, 14 * SPAN);
+  sun.intensity = up ? 0.3 + 1.6 * day * (0.25 + 0.75 * w.solar) : 0.08 + 0.2 * Math.max(0, Math.sin(Mo.el)); // 달빛은 약하게: 밤이 밤처럼 보이고 켠 조명이 드러난다
+  sun.color.setHSL(up ? 0.09 : 0.6, up ? 0.15 + 0.7 * dusk : 0.35, up ? 0.82 + 0.1 * day : 0.78);
+  ambient.intensity = 0.3 + 0.55 * day;
   SKY.tmp.copy(SKY.overcast).lerp(SKY.day, w.solar);
   scene.background.copy(SKY.night).lerp(SKY.tmp, Math.min(1, day * 1.6));
+  stars.material.opacity = Math.max(0, 1 - day * 4) * (0.3 + 0.7 * w.solar);
   // 강수: 1℃ 이하면 눈(흰색·느림), 아니면 비
   drops.visible = w.precip;
   if (w.precip && playing) {
