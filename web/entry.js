@@ -100,7 +100,7 @@ function routine(c) {
     const why = rule(c, RULE_P), want = !!why, d = D.find((x) => x.id === id);
     if (lastWant[id] !== want) { if (d.on !== want) { d.on = want; changed.push(`${want ? why + ' ' : ''}${d.name} ${want ? '켬' : '끔'}`); } lastWant[id] = want; }
   }
-  if (changed.length) { SIM.log = `${hhmm(c.hr)} 자동${!c.home ? '(외출)' : !c.awake ? '(취침)' : ''}: ${changed.join(' · ')}`; return true; }
+  if (changed.length) { SIM.log = `${hhmm(c.hr)} 자동${!c.home ? '(외출)' : !c.awake ? '(취침)' : ''}: ${changed.slice(0, 3).join(' · ')}${changed.length > 3 ? ` 외 ${changed.length - 3}개` : ''}`; SIM.logFull = changed.join(' · '); return true; }
   return false;
 }
 function simStep(dtSec) {
@@ -143,7 +143,7 @@ function paintMeter() {
   $('sumLine').innerHTML = `누적 <span class="num">${fmt(SIM.cumKwh, 1)}</span>kWh · 지금 <span class="num">${fmt(kw, 2)}</span>kW 사용 중${on.length ? ` (기기 ${on.length}개 + 기본 생활)` : ' (기본 생활만)'}`;
   $('tierLine').textContent = `${SIM.months ? `${SIM.months + 1}번째 달 ` : '이번 달 '}${fmt(SIM.monthKwh, 1)}kWh · ${t}구간 · kWh당 ${fmt(tier.wonPerKwh, 1)}원 · 고지서로 치면 ${fmt(wonNow())}원`;
   $('tierChip').textContent = `${t}구간`;
-  { const el = $('autoLog'); if (el.dataset.t !== SIM.log) { el.dataset.t = SIM.log; el.textContent = SIM.log; el.classList.remove('in'); void el.offsetWidth; el.classList.add('in'); } } // 새 자동 동작만 한 번 떠오른다
+  { const el = $('autoLog'); if (el.dataset.t !== SIM.log) { el.dataset.t = SIM.log; el.textContent = SIM.log; el.title = SIM.logFull ?? ''; el.classList.remove('in'); void el.offsetWidth; el.classList.add('in'); } } // 새 자동 동작만 한 번 떠오른다
   drawRuler(SIM.monthKwh, t);
   $('nKw').textContent = fmt(kw, 2); $('nHr').textContent = fmt(SIM.h, 1); $('nKwh').textContent = fmt(SIM.cumKwh, 1); $('nWon').textContent = fmt(usageNow());
   $('nWhy').textContent = `${on.length ? `켜진 기기: ${on.map((d) => d.name).join(', ')} + 기본 생활 ${fmt(BASE_KW, 2)}kW` : `지금은 기본 생활 ${fmt(BASE_KW, 2)}kW(냉장고·대기전력 등)만 쓰고 있어요`}. 쌓인 kWh에 ${t}구간 단가(kWh당 ${fmt(tier.wonPerKwh, 1)}원)를 매긴 값이고, 기본요금 ${fmt(basicNow())}원은 따로예요.`;
@@ -162,7 +162,7 @@ function drawRuler(kwh, t) {
   TIERS.forEach((tr, i) => { const top = tr.upToKwh ?? 600; s += `<rect x="${x(prev)}" y="22" width="${x(top) - x(prev)}" height="6" fill="${c[i]}"/>`; prev = top; });
   for (let k = 0; k <= 600; k += 50) s += `<line x1="${x(k)}" x2="${x(k)}" y1="28" y2="${k % 100 ? 34 : 38}" stroke="var(--ruler)"/>`;
   for (const tr of TIERS.slice(0, 2)) s += `<line x1="${x(tr.upToKwh)}" x2="${x(tr.upToKwh)}" y1="18" y2="42" stroke="var(--text)" stroke-width="1.5"/><text x="${x(tr.upToKwh)}" y="52" text-anchor="middle">${tr.upToKwh}</text>`;
-  s += `<line x1="${x(kwh)}" x2="${x(kwh)}" y1="12" y2="32" stroke="var(--elec-fill)" stroke-width="2.5"/><text x="${Math.min(W - 20, Math.max(20, x(kwh)))}" y="9" text-anchor="middle" style="fill:var(--elec-fill)">${fmt(kwh, 1)}kWh</text></svg>`;
+  s += `<line x1="${x(kwh)}" x2="${x(kwh)}" y1="12" y2="32" stroke="var(--elec-fill)" stroke-width="2.5"/><text x="${Math.min(W - 20, Math.max(20, x(kwh)))}" y="9" text-anchor="middle" style="fill:var(--elec-fill)">${fmt(kwh, 1)}kWh${kwh > 600 ? ' ▸' : ''}</text></svg>`;
   $('ruler').innerHTML = s;
 }
 
@@ -385,7 +385,8 @@ function build3d(THREE, { OrbitControls }, { building }, { buildShell, buildDevi
       pos.push({ el, x: (v3.x + 1) / 2 * W, y: (1 - v3.y) / 2 * H_, big });
     }
     // 글 이름표만 겹침을 푼다(점은 기기 바로 위). 원래 자리에서 위·아래 번갈아 빈 줄 찾기, 화면 안 고정
-    pos.sort((a, b) => a.y - b.y); const placed = [];
+    pos.sort((a, b) => a.y - b.y); const placed = [], tb = $('autoLog').getBoundingClientRect(), sb = stage.getBoundingClientRect();
+    const toastR = $('autoLog').textContent && getComputedStyle($('autoLog')).display !== 'none' ? { l: tb.left - sb.left - 4, r: tb.right - sb.left + 4, t: tb.top - sb.top - 4, b: tb.bottom - sb.top + 4 } : null;
     for (const t of pos) if (!t.big) {
       const x = Math.min(W - 16, Math.max(16, t.x)), y = Math.min(H_ - 16, Math.max(16, t.y));
       t.el.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, -50%)`; placed.push({ x, y: y + 14, w: 28 });
@@ -393,8 +394,9 @@ function build3d(THREE, { OrbitControls }, { building }, { buildShell, buildDevi
     for (const t of pos) {
       if (!t.big) continue;
       const w = t.el._w || (t.el._w = t.el.offsetWidth), hw = w / 2 + 4, x = Math.min(W - hw, Math.max(hw, t.x));
-      const free = (y) => y >= 34 && y <= H_ - 4 && !placed.some((p) => Math.abs(p.x - x) < (p.w + w) / 2 + 6 && Math.abs(p.y - y) < 28);
+      const free = (y) => y >= 34 && y <= H_ - 4 && !placed.some((p) => Math.abs(p.x - x) < (p.w + w) / 2 + 6 && Math.abs(p.y - y) < 28) && !(toastR && x + w / 2 > toastR.l && x - w / 2 < toastR.r && y - 30 < toastR.b && y > toastR.t); // 자동 알림 밑으로 숨지 않게
       let y = t.y; for (let i = 1; i < 16 && !free(y); i++) y = t.y + (i % 2 ? -1 : 1) * Math.ceil(i / 2) * 30;
+      if (!free(y)) y = Math.min(H_ - 4, Math.max(34, t.y)); // 빈 줄이 없으면 겹치더라도 장면 안에
       t.el.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, -120%)`; placed.push({ x, y, w });
     }
   }
@@ -517,6 +519,23 @@ function build3d(THREE, { OrbitControls }, { building }, { buildShell, buildDevi
 }
 
 /* 6. 코어 루프: 3D가 없어도 시간이 흐르고 누적된다. 탭이 숨으면 브라우저가 멈추고, 돌아오면 이어서 흐른다 */
+/* 개발용 최악 데이터(break-ui): ?data=worst — 화면을 400일(13달 넘게) 켜 둔 상태, 기기 11개 모두 켬(3구간),
+   알림 한 줄에 11개 기기 변경. 같은 코어(simStep)로 빨리 돌려 만든다. 배포 화면에는 토글이 보이지 않는다(?data 있을 때만) */
+if (Q.get('data') === 'worst') {
+  for (let i = 0; i < 400 * 96 / 0.25 / 24 * 24; i++) simStep(0.25); // 장면 400일
+  autoOn = false; D.forEach((d) => (d.on = true));
+  SIM.log = `${hhmm(clock().hr)} 자동(취침): ${D.slice(0, 3).map((d) => d.name + ' 끔').join(' · ')} 외 ${D.length - 3}개`;
+}
+if (Q.has('data')) {
+  const bar = document.createElement('div'); bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', '개발용 데이터 전환');
+  bar.style.cssText = 'position:fixed;left:50%;bottom:12px;transform:translateX(-50%);z-index:99;display:flex;gap:2px;padding:3px;background:#d4d4d4;border-radius:999px;font:12px system-ui,sans-serif';
+  for (const [v, label] of [['demo', 'Demo data'], ['worst', 'Worst case']]) {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = label;
+    b.style.cssText = `border:0;border-radius:999px;padding:4px 10px;cursor:pointer;color:#111;background:${Q.get('data') === v ? '#fff' : 'transparent'}`;
+    b.onclick = () => { const u = new URL(location.href); u.searchParams.set('data', v); location.href = u; }; bar.append(b);
+  }
+  document.body.append(bar);
+}
 let last = performance.now(), lastPaint = 0;
 routine(ctxAt()); sync(false);
 function tick(now) {

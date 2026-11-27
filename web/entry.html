@@ -209,6 +209,10 @@ body.scrolled .toast { display: none; }
   .cmp li:nth-child(n+4) { display: none; }
   .eq b, .range b { font-size: var(--text-lg); }
 }
+@media (max-width: 59.99em) and (max-height: 560px) {
+  .stage { position: relative; height: 78svh; min-height: 0; } /* 낮은 화면(가로로 눕힌 폰)은 3D를 위에 붙이지 않는다 */
+}
+@media (max-width: 59.99em) { .toast { white-space: normal; } } /* 좁은 폭에서 알림이 말줄임으로 잘리지 않고 두 줄로 */
 
 @media (min-width: 60em) {
   .entry { display: block; }
