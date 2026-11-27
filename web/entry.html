@@ -42,19 +42,27 @@ html { scrollbar-color: var(--border-field) var(--background); }
 .stage[data-mode="still"] .stillnote { display: block; }
 .tags { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 /* 이름표: 켠 기기는 글, 꺼진 기기는 누를 수 있는 점 */
-.tag { position: absolute; transform: translate(-50%, -120%); display: none; pointer-events: auto; cursor: pointer; border: 0; padding: var(--space-1) var(--space-2); background: var(--scrim); color: var(--text); font-size: var(--text-xs); line-height: 1.4; border-radius: var(--radius-md); white-space: nowrap; }
+/* 이름표·점: 위치는 JS가 transform(translate3d)으로만 옮긴다(프레임마다 레이아웃 없음).
+   보일 때는 떠오르고(220ms), 사라질 때는 짧게 내려가며 흐려진다(120ms, 입장보다 작게) */
+.tag { position: absolute; left: 0; top: 0; visibility: hidden; opacity: 0; translate: 0 3px; pointer-events: auto; cursor: pointer; border: 0; padding: var(--space-1) var(--space-2); background: var(--scrim); color: var(--text); font-size: var(--text-xs); line-height: 1.4; border-radius: var(--radius-md); white-space: nowrap;
+  transition: opacity var(--dur-micro) var(--ease-out), translate var(--dur-micro) var(--ease-out), visibility 0s linear var(--dur-micro); }
 .tag .k { color: var(--elec-fill); font-weight: 600; }
-.tag.on { display: block; animation: rise var(--dur-state) var(--ease-out); }
-.tag.hint { display: block; color: var(--text-secondary); }
+.tag.on, .tag.hint, .tag.spot { visibility: visible; opacity: 1; translate: 0 0; transition-delay: 0s; }
+.tag.on { animation: rise var(--dur-state) var(--ease-out); }
+.tag.hint { color: var(--text-secondary); }
 .tag.hint .k { color: var(--text-secondary); font-weight: 400; }
-.tag.spot { display: block; width: 28px; height: 28px; padding: 0; background: transparent; transform: translate(-50%, -50%); }
+.tag.spot { width: 28px; height: 28px; padding: 0; background: transparent; }
 .tag.spot::before { content: ""; position: absolute; inset: 8px; border-radius: 50%; background: var(--text); box-shadow: 0 0 0 2px rgba(21,26,31,0.7); }
-.tag.spot::after { content: ""; position: absolute; inset: 4px; border-radius: 50%; border: 1.5px solid var(--text); opacity: 0; animation: ping 2.4s var(--ease-out) infinite; }
-.tag.dim { visibility: hidden; } /* 강조 단계에서는 강조 기기만 보인다 */
+/* 고리는 점이 나타날 때 한 번만(점마다 80ms씩 어긋남), 마우스를 올리면 한 번 더. 끝없는 맥박은 시선을 묶는다 */
+.tag.spot::after { content: ""; position: absolute; inset: 4px; border-radius: 50%; border: 1.5px solid var(--text); opacity: 0; animation: ping 400ms var(--ease-out) var(--d, 0ms) 1 both; }
+.tag.spot:hover::after { animation: ping2 400ms var(--ease-out) 1 both; }
+.tag.dim { visibility: hidden; opacity: 0; } /* 강조 단계에서는 강조 기기만 보인다 */
 .tag.focus.spot::before { background: var(--elec-fill); box-shadow: 0 0 0 2px rgba(21,26,31,0.8), 0 0 0 4px var(--elec-fill); } /* 번짐 대신 테두리 고리 */
-.tag { transition: opacity var(--dur-state) var(--ease-out); }
-@keyframes rise { from { opacity: 0; margin-top: 8px; } to { opacity: 1; margin-top: 0; } }
-@keyframes ping { 0% { transform: scale(0.6); opacity: 0.9; } 70%, 100% { transform: scale(1.6); opacity: 0; } }
+@keyframes rise { from { opacity: 0; translate: 0 8px; } to { opacity: 1; translate: 0 0; } }
+@keyframes ping { 0% { transform: scale(0.6); opacity: 0.9; } 100% { transform: scale(1.6); opacity: 0; } }
+@keyframes ping2 { 0% { transform: scale(0.6); opacity: 0.9; } 100% { transform: scale(1.6); opacity: 0; } }
+@keyframes toastIn { from { opacity: 0; translate: 0 6px; filter: blur(2px); } to { opacity: 1; translate: 0 0; filter: blur(0); } }
+.toast.in { animation: toastIn var(--dur-state) var(--ease-out); }
 /* 장면을 끌어 돌릴 때 글자가 선택(파란 블록)되지 않게 */
 .stage, .stage * { -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
 /* 시뮬레이터 제어: 시계·날씨 (장면 연출, 요금 계산과 별개) */

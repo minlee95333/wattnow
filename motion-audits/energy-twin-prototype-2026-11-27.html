@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>energy-twin-prototype motion audit — 2026-11-27</title>
+<style>
+:root{--ink:oklch(0.17 0.006 255);--paper:oklch(0.95 0.004 255);--paper-dim:oklch(0.72 0.008 255);--surface:oklch(0.21 0.007 255);--surface-2:oklch(0.25 0.008 255);--line:oklch(0.33 0.009 255);
+--crit:oklch(0.655 0.185 25);--imp:oklch(0.805 0.125 78);--opp:oklch(0.745 0.135 152);--sans:"Pretendard","Malgun Gothic",system-ui,sans-serif;--mono:"Cascadia Mono",Consolas,ui-monospace,monospace;
+--st-bg:var(--surface-2);--st-fg:var(--paper);--st-line:var(--line);--st-dim:var(--paper-dim)}
+:root:has(#theme-light:checked){--ink:oklch(0.985 0.003 255);--paper:oklch(0.18 0.006 255);--paper-dim:oklch(0.45 0.008 255);--surface:oklch(0.96 0.004 255);--surface-2:oklch(0.93 0.005 255);--line:oklch(0.85 0.006 255);--crit:oklch(0.55 0.19 25);--imp:oklch(0.62 0.13 78);--opp:oklch(0.55 0.13 152)}
+*{box-sizing:border-box}html,body{margin:0;background:var(--ink);color:var(--paper);font-family:var(--sans);line-height:1.6}
+.wrap{max-width:1120px;margin:0 auto;padding:32px 24px 64px}.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.theme-switch{display:flex;justify-content:flex-end}.seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}.seg label{padding:4px 10px;font:12px var(--mono);cursor:pointer;color:var(--paper-dim)}
+.mono-label{font:600 12px var(--mono);letter-spacing:.06em;color:var(--paper-dim);margin:0 0 8px}h1{font-size:32px;line-height:1.2;margin:8px 0}.lede{color:var(--paper-dim);max-width:62ch;margin:0}
+.meta{font:12px var(--mono);color:var(--paper-dim);margin:12px 0}.stats{display:flex;gap:12px;flex-wrap:wrap}.stats a{padding:10px 14px;border:1px solid var(--line);border-radius:8px;color:var(--paper);text-decoration:none;font-family:var(--mono);transition:border-color .2s ease}.stats a:hover{border-color:var(--paper-dim)}.stats b{font-size:20px;margin-right:6px}
+section{margin-top:40px}.assess p{font-size:18px;max-width:72ch;margin:0}h2{font-size:20px;margin:0 0 14px}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}th{font:600 12px var(--mono);color:var(--paper-dim)}code{font-family:var(--mono);font-size:12px}
+.chip{font:11px var(--mono);border:1px solid var(--line);border-radius:4px;padding:1px 6px;color:var(--paper-dim);margin-left:6px}.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
+.lens{border:1px solid var(--line);border-radius:10px;padding:20px}.lens h3{margin:0 0 4px;font-size:19px}.lst{list-style:none;padding:0;margin:8px 0;font-size:14px}.lst li{margin:6px 0;padding-left:20px;position:relative}.good li::before{content:"✓";position:absolute;left:0;color:var(--opp)}.opp li::before{content:"+";position:absolute;left:2px;color:var(--opp);font-weight:700}
+.take{margin-top:16px;padding:12px 14px;background:var(--surface);border:1px solid var(--line);border-radius:8px;font-size:14px}
+.row{display:grid;grid-template-columns:1fr 360px;gap:18px;padding:16px 0;border-top:1px solid var(--line)}.sev{font:600 11px var(--mono);padding:2px 6px;border-radius:4px;border:1px solid}.c{color:var(--crit)}.i{color:var(--imp)}
+h4{margin:10px 0 6px;font-size:16px}.row p{margin:6px 0;font-size:14px}.label{display:block;font:600 11px var(--mono);color:var(--paper-dim)}.fix{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 12px}
+.demo{border:1px solid var(--line);border-radius:10px;overflow:hidden;align-self:start}.bar{display:flex;justify-content:space-between;padding:8px 10px;border-bottom:1px solid var(--line);font-size:12px}.bar small{font-family:var(--mono);color:var(--paper-dim)}
+.stage{height:180px;display:grid;place-items:center;background:var(--st-bg);color:var(--st-fg)}
+.tag{padding:4px 10px;border-radius:6px;border:1px solid var(--st-line);background:color-mix(in oklch,var(--st-fg) 10%,var(--st-bg));font-size:13px}.tag b{color:var(--imp)}
+.dotui{width:12px;height:12px;border-radius:50%;background:var(--st-fg)}.stack{display:grid}.stack>*{grid-area:1/1}
+.sky{width:220px;height:120px;border:1px solid var(--st-line);border-radius:8px;position:relative;overflow:hidden}.tower{position:absolute;bottom:0;left:50%;width:46px;height:96px;margin-left:-23px;background:var(--st-dim)}
+.bars{display:flex;gap:6px;align-items:flex-end;height:60px}.bars i{width:16px;background:var(--st-fg);border-radius:2px;height:40px}
+footer{margin-top:40px;font:12px var(--mono);color:var(--paper-dim)}@media(max-width:860px){.row{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:no-preference){
+@keyframes m1{0%{opacity:0;translate:0 8px}20%,100%{opacity:1;translate:0 0}}.demo-1__mt{animation:m1 3s cubic-bezier(.23,1,.32,1) infinite}
+@keyframes m2{0%{box-shadow:0 0 0 0 var(--st-fg)}14%{box-shadow:0 0 0 9px transparent}100%{box-shadow:0 0 0 0 transparent}}.demo-2__mt{animation:m2 3s cubic-bezier(.23,1,.32,1) infinite}
+@keyframes m3a{0%,30%{opacity:1;translate:0 0;filter:blur(0)}42%,100%{opacity:0;translate:0 -4px;filter:blur(2px)}}@keyframes m3b{0%,34%{opacity:0;translate:0 6px;filter:blur(2px)}50%,100%{opacity:1;translate:0 0;filter:blur(0)}}
+.demo-3__mt .o{animation:m3a 3s cubic-bezier(.23,1,.32,1) infinite}.demo-3__mt .n{animation:m3b 3s cubic-bezier(.23,1,.32,1) infinite}
+@keyframes m4{0%,30%{opacity:1;translate:0 0}40%,92%{opacity:0;translate:0 3px}100%{opacity:1;translate:0 0}}.demo-4__mt{animation:m4 3s cubic-bezier(.23,1,.32,1) infinite}
+@keyframes m5{0%{transform:scale(2.2);opacity:.4}45%,100%{transform:scale(1);opacity:1}}.demo-5__mt{animation:m5 3s cubic-bezier(.65,0,.35,1) infinite}
+@keyframes m6{0%{translate:-40px 0}50%,100%{translate:0 0}}.demo-6__mt{animation:m6 3s cubic-bezier(.23,1,.32,1) infinite}}
+.demo-3__mt .o{opacity:0}
+@media (prefers-reduced-motion:reduce){[class*="__mt"],[class*="__mt"] *{animation:none!important}}
+</style>
+</head>
+<body>
+<input class="vh" type="radio" name="theme" id="theme-dark" checked><input class="vh" type="radio" name="theme" id="theme-light">
+<div class="wrap">
+<div class="theme-switch"><div class="seg"><label for="theme-dark">Dark</label><label for="theme-light">Light</label></div></div>
+<p class="mono-label">MOTION AUDIT · DESIGN-MOTION-PRINCIPLES</p>
+<h1>energy-twin-prototype — 와트나우 입구 랜딩의 3D·스크롤 모션</h1>
+<p class="lede">아파트 전기 디지털 트윈 영업 랜딩. 7초 확대 연출, 스크롤 단계 카메라 이동, 기기 이름표·점, 실시간 요금 계기, 낮밤·비가 흐르는 3D 시뮬레이터.</p>
+<p class="meta">Persuade 랜딩 · 정적 HTML + ES 모듈 + three.js · web/entry.html, web/entry.js · 가중치: Jakub 주 · Jhey 보조 · Emil 반복 모션</p>
+<div class="stats"><a href="#crit"><b class="c">1</b>Critical</a><a href="#imp"><b class="i">5</b>Important</a><a href="#opp"><b style="color:var(--opp)">4</b>Opportunities</a></div>
+
+<section class="assess"><p class="mono-label">OVERALL</p><p>큰 연출은 의도가 분명해요. 곡선 카메라 확대, 층이 하나씩 들려 나가는 걷힘, 단계마다 1.4초로 옮겨 가는 구도는 이야기를 끌고 가고, prefers-reduced-motion도 CSS·JS 모두 처리돼 있어요. 문제는 작은 모션이에요. 이름표가 레이아웃 속성(margin-top)으로 떠오르고, 흰 점 11개가 끝없이 맥박치고, 자동 알림 글자는 전환 없이 바뀌며, 이름표는 꺼질 때 그냥 사라져요. 7초 연출은 다시 열 때마다 처음부터 돌고, 이름표 배치는 프레임마다 강제 레이아웃을 일으켜요.</p></section>
+
+<section><h2>01 · Lens summary</h2><table><tr><th>Lens</th><th>Verdict</th><th>One-line read</th></tr>
+<tr><td>Jakub Krehel<span class="chip">Primary</span></td><td><span class="dot" style="background:var(--imp)"></span>Mixed</td><td>무대 연출은 다듬어졌지만 이름표 입·퇴장과 알림 교체가 거칠어요.</td></tr>
+<tr><td>Jhey Tompkins<span class="chip">Secondary</span></td><td><span class="dot" style="background:var(--opp)"></span>Strong</td><td>시뮬레이터 자체가 놀이감. "켜는 순간"을 몸으로 느낄 여지가 남아요.</td></tr>
+<tr><td>Emil Kowalski<span class="chip">Selective</span></td><td><span class="dot" style="background:var(--crit)"></span>Problem</td><td>끝없는 맥박, 매번 7초, 프레임마다 레이아웃은 절제 기준을 넘어요.</td></tr></table></section>
+
+<section><h2>02 · Where the timings land</h2><table><tr><th>#</th><th>Motion</th><th>Timing</th><th>Zone</th></tr>
+<tr><td>1</td><td>자동 알림 글자 교체</td><td><code>0ms (즉시)</code></td><td class="c">gap</td></tr>
+<tr><td>2</td><td>이름표 꺼짐(퇴장)</td><td><code>0ms (즉시)</code></td><td class="c">gap</td></tr>
+<tr><td>3</td><td>이름표 떠오름</td><td><code>220ms · ease-out (margin-top)</code></td><td style="color:var(--opp)">responsive</td></tr>
+<tr><td>4</td><td>단계 카메라 이동</td><td><code>1400ms · inOutSine</code></td><td class="i">deliberate+</td></tr>
+<tr><td>5</td><td>첫 확대 연출</td><td><code>7000ms</code></td><td class="c">long (매 방문)</td></tr>
+<tr><td>6</td><td>점 맥박 고리</td><td><code>2400ms · infinite</code></td><td class="c">loop</td></tr></table></section>
+
+<section><h2>03 · Jakub Krehel — Production Polish <span class="chip">Primary</span></h2><div class="lens">
+<p class="mono-label">WHAT'S WORKING WELL</p><ul class="lst good"><li>확대 연출이 구면 좌표로 거리·높이·방위를 따로 풀어 곡선으로 내려와요 — <code>entry.js stagePose</code></li><li>층별 걷힘과 지면 상승이 이어지는 연속성 — stagePose</li><li>건너뛰기가 남은 연출을 0.8초에 감아요 — fastForward</li></ul>
+<p class="mono-label">ISSUES TO ADDRESS</p>
+<div class="row" id="crit"><div><span class="sev c">CRITICAL</span><h4>이름표 떠오름이 margin-top(레이아웃 속성)을 움직여요</h4>
+<p><span class="label">What</span><code>@keyframes rise</code>가 margin-top 8px→0. 절대 위치 이름표 8~11개가 켤 때마다 레이아웃을 다시 계산해요.</p>
+<p><span class="label">Why it matters</span>매 프레임 위치를 다시 잡는 3D 페이지에서 레이아웃 애니메이션은 끊김의 원인이에요.</p>
+<div class="fix"><p><span class="label">Recommended motion</span>개별 속성 <code>translate: 0 8px → 0</code> + opacity, 220ms ease-out. 기존 centering transform과 충돌 없음.</p></div><p><code>web/entry.html .tag.on, @keyframes rise</code></p></div>
+<div class="demo"><div class="bar"><span>transform으로 떠오름</span><small>220ms · ease-out</small></div><div class="stage"><div class="demo-1__mt tag">에어컨 <b>1.17kW</b></div></div></div></div>
+<div class="row" id="imp"><div><span class="sev i">IMPORTANT</span><h4>자동 알림 글자가 전환 없이 바뀌어요(모션 공백)</h4>
+<p><span class="label">What</span>"19:15 자동: …" 알림이 textContent 교체로 즉시 바뀌고, 장면 시계가 빨라 몇 초마다 바뀌어요.</p><p><span class="label">Why it matters</span>무엇이 새로 일어났는지 눈이 따라가지 못해요. 자동 생활 패턴은 핵심 증거인데 알아채기 어려워요.</p>
+<div class="fix"><p><span class="label">Recommended motion</span>이전 문장 위로 4px·흐림 2px 나감(120ms), 새 문장 아래 6px에서 들어옴(220ms).</p></div><p><code>web/entry.js paintMeter → autoLog</code></p></div>
+<div class="demo"><div class="bar"><span>알림 문장 교체</span><small>120 out · 220 in</small></div><div class="stage"><div class="demo-3__mt stack"><div class="tag o">19:00 자동: 거실 전등 켬</div><div class="tag n">19:15 자동: 전자레인지 켬</div></div></div></div></div>
+<div class="row"><div><span class="sev i">IMPORTANT</span><h4>이름표가 꺼질 때 퇴장 없이 사라져요</h4><p><span class="label">What</span><code>.tag.on</code>이 빠지면 display:none으로 즉시 사라져요.</p><p><span class="label">Why it matters</span>켤 때는 떠오르는데 끌 때는 끊겨, 고장처럼 보이는 순간이 생겨요.</p>
+<div class="fix"><p><span class="label">Recommended motion</span>visibility+opacity 120ms 퇴장, translate 0→3px.</p></div><p><code>web/entry.html .tag</code></p></div>
+<div class="demo"><div class="bar"><span>이름표 퇴장</span><small>120ms · ease-out</small></div><div class="stage"><div class="demo-4__mt tag">TV <b>0.12kW</b></div></div></div></div>
+<p class="mono-label">OPPORTUNITIES</p><ul class="lst opp" id="opp"><li>단계 설명판 숫자(경우의 수·예측 범위)가 단계 진입 때 한 번 굴러 올라오기 — note 3·5</li></ul>
+<div class="take">Through Jakub's lens: 무대 연출은 이미 다듬어졌어요. 이름표·알림 같은 작은 요소의 입·퇴장을 같은 수준으로 맞추면 완성돼요.</div></div></section>
+
+<section><h2>04 · Jhey Tompkins — Experimentation & Delight <span class="chip">Secondary</span></h2><div class="lens">
+<p class="mono-label">WHAT'S WORKING WELL</p><ul class="lst good"><li>해·달이 실제 태양 궤적 점선을 따라 움직이고 그림자가 따라와요 — ambience</li><li>집이 날씨·시간표대로 스스로 기기를 켜고 이유를 문장으로 남겨요 — routine</li></ul>
+<p class="mono-label">ISSUES TO ADDRESS</p>
+<div class="row"><div><span class="sev i">IMPORTANT</span><h4>7초 확대 연출이 방문할 때마다 처음부터 돌아요</h4><p><span class="label">What</span>발표 중 새로 고침, 랜딩에서 돌아올 때도 7초. 건너뛰기를 매번 눌러야 해요.</p><p><span class="label">Why it matters</span>반복될수록 감탄이 지루함으로 바뀌어요(빈도 기준).</p>
+<div class="fix"><p><span class="label">Recommended motion</span>세션 첫 방문만 7초. 같은 세션 재방문은 마지막 구간(지붕 열림)만 1.6초. sessionStorage로 판별.</p></div><p><code>web/entry.js INTRO_MS, intro()</code></p></div>
+<div class="demo"><div class="bar"><span>재방문용 짧은 확대</span><small>1600ms · inOut</small></div><div class="stage"><div class="sky"><div class="demo-5__mt tower"></div></div></div></div></div>
+<p class="mono-label">OPPORTUNITIES</p><ul class="lst opp"><li>켜는 순간 그 방 빛이 200ms에 차오르고 큰 숫자가 한 번 밝아짐 — refresh, paintMeter</li><li>③ 단계: "처방" 이름표에 체크가 찍히고 다음 처방으로 넘어가는 3박자 장면 — setStep(4)</li></ul>
+<div class="take">Through Jhey's lens: 시뮬레이터는 이미 놀이감이에요. 단계마다 3D가 고유한 동작을 하나씩 갖게 하면 스크롤 이야기가 장면이 돼요.</div></div></section>
+
+<section><h2>05 · Emil Kowalski — Restraint & Speed <span class="chip">Selective</span></h2><div class="lens">
+<p class="mono-label">WHAT'S WORKING WELL</p><ul class="lst good"><li>prefers-reduced-motion: CSS 0ms, JS 연출 생략·카메라 즉시·비 중지</li><li>키보드 목록 토글은 즉시</li><li>휠을 페이지 스크롤로 보내 3D가 스크롤을 가로채지 않아요</li></ul>
+<p class="mono-label">ISSUES TO ADDRESS</p>
+<div class="row"><div><span class="sev i">IMPORTANT</span><h4>흰 점 11개가 끝없이 맥박쳐요(pulsing indicator)</h4><p><span class="label">What</span><code>.tag.spot::after { animation: ping 2.4s infinite }</code> — 상태 표시도 아니고 멈출 방법도 없어요.</p><p><span class="label">Why it matters</span>11개가 동시에 맥박치면 시선이 3D가 아니라 점에 묶이고, 멈출 수 없는 루프는 접근성 기준에도 걸려요.</p>
+<div class="fix"><p><span class="label">Recommended motion</span>장면 준비 직후 한 번만(점마다 80ms 어긋남, 400ms). 마우스를 올린 점만 한 번 더.</p></div><p><code>web/entry.html .tag.spot::after</code></p></div>
+<div class="demo"><div class="bar"><span>한 번만 퍼지는 고리</span><small>400ms · once</small></div><div class="stage"><div class="demo-2__mt dotui"></div></div></div></div>
+<div class="row"><div><span class="sev i">IMPORTANT</span><h4>이름표 배치가 프레임마다 강제 레이아웃을 일으켜요</h4><p><span class="label">What</span><code>placeTags()</code>가 매 프레임 offsetWidth를 읽고 style.left/top을 써요.</p><p><span class="label">Why it matters</span>빠듯한 노트북에서 카메라 이동·확대 중 끊김을 키워요.</p>
+<div class="fix"><p><span class="label">Recommended motion</span>글자가 바뀔 때만 폭을 재 캐시하고, 위치는 transform으로 써서 합성만.</p></div><p><code>web/entry.js placeTags</code></p></div>
+<div class="demo"><div class="bar"><span>합성만으로 따라가는 이름표</span><small>transform · no layout</small></div><div class="stage"><div class="demo-6__mt bars"><i></i><i></i><i></i></div></div></div></div>
+<p class="mono-label">OPPORTUNITIES</p><ul class="lst opp"><li>근거 섹션(종이)이 3D를 덮으면 3D 렌더 정지(시뮬레이션은 계속) — tick</li></ul>
+<div class="take">Through Emil's lens: 끝없이 도는 것과 매번 반복되는 것을 줄이세요. 맥박은 한 번, 7초 연출은 세션 한 번, 프레임마다 레이아웃은 0.</div></div></section>
+
+<section><h2>07 · Lens reference summary</h2><div class="lens"><p><b>Lens referenced most: Jakub Krehel.</b> 무대 연출은 있고 남은 일은 작은 요소의 입·퇴장 마감이라서.</p><p><b>Emil을 더:</b> 확대 연출 3초 이내, 단계 카메라 600ms, 밤 장면 고정. <b>Jhey를 더:</b> 단계마다 3D 고유 동작(빛 램프, 처방 체크, 고지서 낙하).</p></div></section>
+<footer>energy-twin-prototype · 1 Critical · 5 Important · 4 Opportunities · 2026-11-27</footer>
+</div></body></html>

@@ -143,7 +143,7 @@ function paintMeter() {
   $('sumLine').innerHTML = `누적 <span class="num">${fmt(SIM.cumKwh, 1)}</span>kWh · 지금 <span class="num">${fmt(kw, 2)}</span>kW 사용 중${on.length ? ` (기기 ${on.length}개 + 기본 생활)` : ' (기본 생활만)'}`;
   $('tierLine').textContent = `${SIM.months ? `${SIM.months + 1}번째 달 ` : '이번 달 '}${fmt(SIM.monthKwh, 1)}kWh · ${t}구간 · kWh당 ${fmt(tier.wonPerKwh, 1)}원 · 고지서로 치면 ${fmt(wonNow())}원`;
   $('tierChip').textContent = `${t}구간`;
-  $('autoLog').textContent = SIM.log;
+  { const el = $('autoLog'); if (el.dataset.t !== SIM.log) { el.dataset.t = SIM.log; el.textContent = SIM.log; el.classList.remove('in'); void el.offsetWidth; el.classList.add('in'); } } // 새 자동 동작만 한 번 떠오른다
   drawRuler(SIM.monthKwh, t);
   $('nKw').textContent = fmt(kw, 2); $('nHr').textContent = fmt(SIM.h, 1); $('nKwh').textContent = fmt(SIM.cumKwh, 1); $('nWon').textContent = fmt(usageNow());
   $('nWhy').textContent = `${on.length ? `켜진 기기: ${on.map((d) => d.name).join(', ')} + 기본 생활 ${fmt(BASE_KW, 2)}kW` : `지금은 기본 생활 ${fmt(BASE_KW, 2)}kW(냉장고·대기전력 등)만 쓰고 있어요`}. 쌓인 kWh에 ${t}구간 단가(kWh당 ${fmt(tier.wonPerKwh, 1)}원)를 매긴 값이고, 기본요금 ${fmt(basicNow())}원은 따로예요.`;
@@ -366,7 +366,7 @@ function build3d(THREE, { OrbitControls }, { building }, { buildShell, buildDevi
   const tagEl = {};
   for (const d of D) {
     const el = document.createElement('button'); el.type = 'button'; el.className = 'tag'; el.dataset.id = d.id; el.tabIndex = -1; el.setAttribute('aria-hidden', 'true');
-    el.addEventListener('click', () => toggle(d.id)); $('tags').append(el); tagEl[d.id] = el;
+    el.style.setProperty('--d', `${D.indexOf(d) * 80}ms`); el.addEventListener('click', () => toggle(d.id)); $('tags').append(el); tagEl[d.id] = el;
   }
   let hover = null, ready = false, W = 1, H_ = 1;
   const v3 = new THREE.Vector3();
@@ -374,10 +374,11 @@ function build3d(THREE, { OrbitControls }, { building }, { buildShell, buildDevi
     const pos = [];
     for (const d of D) {
       const el = tagEl[d.id], v = vis[d.id][0], sc3 = stepN === 3 && focus?.includes(d.id) ? SCEN.find((x) => x.dev === d.id) : null, rx = stepN === 4 && focus?.includes(d.id), big = d.on || hover === d.id || !!sc3 || rx;
-      el.classList.toggle('dim', !!focus && !focus.includes(d.id)); // 강조 단계에서는 비교·처방 대상만 이름표를 보인다 el.classList.toggle('focus', !!focus && focus.includes(d.id));
-      el.classList.toggle('on', ready && (d.on || !!sc3 || rx)); // 꺼져 있어도 이 단계의 비교·처방 대상이면 이름표를 보인다 el.classList.toggle('spot', ready && !big); el.classList.toggle('hint', ready && !d.on && hover === d.id);
+      // 강조 단계에서는 비교·처방 대상만 이름표를 보인다. 꺼져 있어도 그 단계의 대상이면 이름표를 보인다
+      el.classList.toggle('dim', !!focus && !focus.includes(d.id)); el.classList.toggle('focus', !!focus && focus.includes(d.id));
+      el.classList.toggle('on', ready && (d.on || !!sc3 || rx)); el.classList.toggle('spot', ready && !big); el.classList.toggle('hint', ready && !d.on && hover === d.id);
       const html = sc3 ? `${sc3.short} <span class="k num">−${fmt(sc3.dWon)}원/월</span>` : rx ? `처방 · ${d.name} 22시에 끄기` : d.on ? `${d.name} <span class="k num">${kwTxt(d.kw)}kW</span>` : hover === d.id ? `${d.name} <span class="k num">${kwTxt(d.kw)}kW · 눌러서 켜기</span>` : '';
-      if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
+      if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; el._w = 0; }
       if (!ready) continue;
       v3.set(v.root.position.x, v.top, v.root.position.z).add(UNIT_ORIGIN).project(cam);
       if (v3.z > 1) { el.style.visibility = 'hidden'; continue; } el.style.visibility = '';
@@ -387,14 +388,14 @@ function build3d(THREE, { OrbitControls }, { building }, { buildShell, buildDevi
     pos.sort((a, b) => a.y - b.y); const placed = [];
     for (const t of pos) if (!t.big) {
       const x = Math.min(W - 16, Math.max(16, t.x)), y = Math.min(H_ - 16, Math.max(16, t.y));
-      t.el.style.left = x + 'px'; t.el.style.top = y + 'px'; placed.push({ x, y: y + 14, w: 28 });
+      t.el.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, -50%)`; placed.push({ x, y: y + 14, w: 28 });
     }
     for (const t of pos) {
       if (!t.big) continue;
-      const w = t.el.offsetWidth, hw = w / 2 + 4, x = Math.min(W - hw, Math.max(hw, t.x));
+      const w = t.el._w || (t.el._w = t.el.offsetWidth), hw = w / 2 + 4, x = Math.min(W - hw, Math.max(hw, t.x));
       const free = (y) => y >= 34 && y <= H_ - 4 && !placed.some((p) => Math.abs(p.x - x) < (p.w + w) / 2 + 6 && Math.abs(p.y - y) < 28);
       let y = t.y; for (let i = 1; i < 16 && !free(y); i++) y = t.y + (i % 2 ? -1 : 1) * Math.ceil(i / 2) * 30;
-      t.el.style.left = x + 'px'; t.el.style.top = y + 'px'; placed.push({ x, y, w });
+      t.el.style.transform = `translate3d(${x}px, ${y}px, 0) translate(-50%, -120%)`; placed.push({ x, y, w });
     }
   }
   function refresh() {
@@ -423,7 +424,8 @@ function build3d(THREE, { OrbitControls }, { building }, { buildShell, buildDevi
   if (sphB.theta - sphA.theta > Math.PI) sphB.theta -= 2 * Math.PI; else if (sphA.theta - sphB.theta > Math.PI) sphB.theta += 2 * Math.PI; // 짧은 쪽으로 돈다
   const sph = new THREE.Spherical(), off = new THREE.Vector3();
   const dialMats = []; dial.traverse((o) => { if (o.material) { o.material.transparent = true; dialMats.push([o.material, o.material.opacity]); } });
-  let prog = 0, rate = 1, introDone = false;
+  const seen = (() => { try { return sessionStorage.getItem('wn-intro') === '1'; } catch { return false; } })();
+  let prog = seen ? 0.7 : 0, rate = seen ? 0.3 * INTRO_MS / 1600 : 1, introDone = false; // 세션 첫 방문만 7초 전체
   function stagePose(t) {
     // 처음 5%는 조감도 구도에서 천천히 떠 있다가 곡선으로 내려온다
     const m = t < 0.05 ? t * 0.4 : 0.02 + (t - 0.05) / 0.95 * 0.98;
@@ -442,7 +444,7 @@ function build3d(THREE, { OrbitControls }, { building }, { buildShell, buildDevi
   }
   function finishIntro() {
     if (introDone) return;
-    introDone = true; prog = 1; stagePose(1); unit.visible = true; dial.visible = true; ready = true;
+    introDone = true; prog = 1; stagePose(1); try { sessionStorage.setItem('wn-intro', '1'); } catch {} unit.visible = true; dial.visible = true; ready = true;
     controls.enabled = true; controls.update(); document.body.classList.remove('intro'); $('cv').style.cursor = 'grab'; sync(false); if (stepReady) setStep(curStep); // 이미 스크롤된 채로 열려도 그 단계 구도·강조로
   }
   function intro(now, dt) {
