@@ -8,9 +8,14 @@
     "start": "node serve.js",
     "build:pages": "node build-pages.js",
     "eval:personalize": "node eval-personalize.js",
-    "eval:building": "node eval-building.js"
+    "eval:building": "node eval-building.js",
+    "deploy": "node build-pages.js && wrangler deploy",
+    "preview": "wrangler dev"
   },
   "dependencies": {
     "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "wrangler": "^4.168.0"
   }
 }
