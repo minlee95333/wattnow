@@ -5,7 +5,7 @@ import { building, unitFromQuery } from '../src/building.js';
 const PAGES = [
   { id: 'resident', label: '입주민 앱', href: '/web/resident.html' },
   { id: 'live', label: '우리 집 3D', href: '/web/live.html' },
-  { id: 'analysis', label: '월간 대조', href: '/', tag: '분석' },
+  { id: 'analysis', label: '월간 대조', href: '/web/index.html', tag: '분석' },
   { id: 'building', label: '동 시뮬레이터', href: '/web/building.html', tag: '분석' },
 ];
 

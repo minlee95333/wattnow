@@ -9,7 +9,7 @@ const port = Number(process.env.PORT ?? 5180);
 
 createServer(async (req, res) => {
   const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^([\\/]\.\.)+/, '');
-  const file = join(root, path === '/' || path === '\\' ? 'web/index.html' : path);
+  const file = join(root, path === '/' || path === '\\' ? 'web/entry.html' : path);
   if (!file.startsWith(root)) return res.writeHead(403).end();
   let body;
   try {
