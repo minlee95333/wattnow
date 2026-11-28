@@ -33,7 +33,7 @@ export function missedCardHtml(prev, flow) {
   return `<section class="card result unsure" aria-labelledby="miss-h">
     <h2 id="miss-h">따랐다면 · ${esc(prev.label)} 고지서</h2>
     <div class="big">${won(missed)} <span>더 줄일 수 있었어요</span></div>
-    <div class="sub">실제 <b>${won(flow.billWon)}</b> → 처방대로였다면 약 <b>${won(flow.afterWon)}</b> · <b>${fmt((missed / flow.billWon) * 100, 1)}% 적게</b> 나왔을 거예요</div>
+    <div class="sub">실제 <b>${won(flow.billWon)}</b> → 처방대로였다면 약 <b>${won(flow.afterWon)}</b> <span class="nb">· <b>${fmt((missed / flow.billWon) * 100, 1)}% 적게</b> 나왔을 거예요</span></div>
     ${bar({ full: flow.billWon, dark: flow.afterWon, fullLabel: '실제 고지서', darkLabel: '처방대로였다면', tone: '--warning-solid',
       legend: `짙은 막대 = 처방대로였다면 나왔을 요금 · 끝의 갈색 = 줄일 수 있었던 금액 ${won(missed)}` })}
     <h3>무엇을 했다면 줄었나요</h3>
@@ -109,7 +109,7 @@ export function resultCardHtml(prev, acc, rxItems = [], series = []) {
   return `<section class="card result ${sure ? '' : 'unsure'}" aria-labelledby="res-h">
     <h2 id="res-h">처방 효과 · ${many ? `처방 후 ${acc.months}개월 합계` : `${esc(prev.label)} 고지서`}</h2>
     <div class="big">${good ? `${won(acc.effect)} <span>절감</span>` : `${won(-acc.effect)} <span>더 나왔어요</span>`}</div>
-    <div class="sub">안 따랐다면 <b>${won(acc.baselineWon)}</b> → ${leak ? '처방을 따라' : '실제'} <b>${won(cleanWon)}</b> · <b>${pct}% ${good ? '적게' : '많이'}</b> 나왔어요</div>
+    <div class="sub">안 따랐다면 <b>${won(acc.baselineWon)}</b> → ${leak ? '처방을 따라' : '실제'} <b>${won(cleanWon)}</b> <span class="nb">· <b>${pct}% ${good ? '적게' : '많이'}</b> 나왔어요</span></div>
     ${leak ? `<div class="sub">여기에 이상 사용으로 <b class="bad">${won(acc.leakWon)}</b>이 더 나가 실제 고지서는 <b>${won(billWon)}</b>이었어요. 이 돈은 처방과 별개로 새는 돈이에요(홈의 알림).</div>` : ''}
     ${bar({ full: Math.max(acc.baselineWon, cleanWon), dark: Math.min(acc.baselineWon, cleanWon), fullLabel: good ? '안 따랐다면' : '실제 고지서', darkLabel: good ? (leak ? '이상이 없었다면' : '실제 고지서') : '안 따랐다면', tone: good ? '--success-solid' : '--error-solid', band: acc.band, bandAt: acc.baselineWon,
       legend: `짙은 막대 = ${good ? (leak ? '이상이 없었다면 나왔을 요금' : '실제 고지서') + ' · 초록 = 줄어든 금액' : '안 따랐다면 나왔을 요금 · 붉은 끝 = 더 나온 금액'} ${won(Math.abs(acc.effect))} · 아래 가는 선 = 계산의 보통 오차 ±${won(acc.band)}` })}

@@ -208,6 +208,19 @@
   .demo select, .demo input { min-height: 40px; padding: 0 var(--space-2); border: 1px solid var(--border-field); border-radius: var(--radius-md); background: var(--surface-raised); color: var(--text); }
   .demo .go { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); }
   .demo .go a { display: inline-flex; align-items: center; min-height: var(--target-min); }
+  /* 글줄 정리(휴대폰 화면과 장면 설명 전체). 금액은 줄 중간에서 끊기지 않게, 제목처럼 짧은 글은 줄 길이를 고르게,
+     문장은 마지막 줄에 한 단어만 남지 않게, 표시(✓ !)가 붙은 띠는 둘째 줄이 표시 아래로 들어가지 않게 내어 쓴다 */
+  .nb, .sub b, .where strong, .rx li b, .rank strong, .months em, .months span, .ev dd { white-space: nowrap; }
+  .phone h1, .phone h2, .phone h3, .pick, .guide h3, .guide .when { text-wrap: balance; }
+  .sub, .note, .banner, .empty, .where small, .rank small, .chat p, .guide p, .ob p { text-wrap: pretty; }
+  .sub + .sub { margin-top: var(--space-1); }
+  .banner { position: relative; padding-left: 32px; }
+  .banner::before { position: absolute; left: 12px; }
+  .where li { align-items: start; }
+  .where span { min-width: 0; }
+  .where strong { text-align: right; }
+  .rx li span, .months b { min-width: 0; }
+  .card > .note:last-child, .card > .cta:last-child { margin-bottom: 0; }
 </style>
 </head>
 <body>

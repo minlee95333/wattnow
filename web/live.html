@@ -41,7 +41,12 @@
   .legend .ticks span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
   .legend .ticks span:first-child { transform: none; }
   .legend .ticks span:last-child { transform: translateX(-100%); }
-  .legend p { margin: 6px 0 0; }
+  .legend p { margin: 6px 0 0; text-wrap: pretty; }
+  /* 글줄 정리: 날짜 칸이 잘리지 않게, 패널의 숫자는 줄 중간에서 끊기지 않게, 안내 글은 마지막 줄에 한 단어만 남지 않게 */
+  #date { min-width: 9.2em; }
+  .kv dd, .bar span, .dev small, .big, .clock { white-space: nowrap; }
+  .clock { white-space: normal; text-wrap: balance; }
+  .meta, .note, .hint { text-wrap: pretty; }
   .legend #probe { min-height: 1.5em; color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
   .hint { position: absolute; left: 12px; bottom: 12px; font-size: 12px; color: var(--ink2); background: var(--surface); padding: 4px 10px; border-radius: var(--radius-md); border: 1px solid var(--line); }
 
