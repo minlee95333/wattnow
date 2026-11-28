@@ -13,12 +13,12 @@ export { params };
 
 // anomaly: null | { type: 'boiler'|'waste', startMonth, size }
 // prescribeMonth: null | 월 번호. 그 달 되감기 처방을 다음 달부터 세대가 따른다 → 다음 달에 고지서로 절감 검증
-// weatherSeed: 같은 동 세대들이 같은 날씨를 겪게 할 때 지정 (기본 = seed)
-export function runScenario({ householdId = 'couple2', seed = 1, months = 24, anomaly = null, prescribeMonth = null, weatherSeed = seed } = {}, p = params) {
+// 날씨는 기상청 관측값이라 시드와 무관하다: 어느 세대든 같은 날씨를 겪는다
+export function runScenario({ householdId = 'couple2', seed = 1, months = 24, anomaly = null, prescribeMonth = null } = {}, p = params) {
   const hh = p.households[householdId];
   if (!hh) throw new Error(`unknown household: ${householdId}`);
   // 난수 흐름을 용도별로 분리: 이상을 넣어도 날씨·동작·생활 변동은 그대로
-  const weather = makeWeather(p, months, makeRng(weatherSeed * 7 + 1));
+  const weather = makeWeather(p, months);
   const actions = makeActions(hh, weather, makeRng(seed * 7 + 2));
   const meterMonth = makeTruth(hh, p, makeRng(seed * 7 + 3));
   // 평가 전용 그림자 세대: 같은 난수로 처방을 안 따른 경우의 실제 고지서 (참 절감 = 그림자 − 실제)

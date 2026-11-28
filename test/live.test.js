@@ -13,7 +13,7 @@ const lights = params.devices.list.filter((d) => d.kind === 'light').map((d) => 
 test('실시간 트윈으로 하루를 돌리면 월간 트윈과 같은 사용량이 나온다 (두 트윈 일관성)', () => {
   for (const hid of ['couple2', 'family4']) {
     const hh = params.households[hid];
-    const weather = makeWeather(params, 1, makeRng(11));
+    const weather = makeWeather(params, 1);
     const days = makeActions(hh, weather, makeRng(12))[0];
     const i = Math.max(0, days.findIndex((d) => d.washer)); // 세탁하는 날로 검증
     const day = days[i], temps = weather[0][i];

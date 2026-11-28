@@ -20,7 +20,7 @@ for (const part of ['build', 'examples/jsm/controls', 'examples/jsm/geometries']
 writeFileSync(join(dist, '_redirects'), '/ /web/entry.html 302\n');
 
 // 자체 점검: 화면이 실제로 요청하는 대표 파일이 다 들어갔는지
-const need = ['web/entry.html', 'web/b2c.html', 'web/b2b.html', 'web/resident.html', 'web/live.html', 'web/index.html','web/tokens.css', 'web/shell.js', 'src/tariff.js', 'data/params.json', 'data/building-shell.glb',
+const need = ['web/entry.html', 'web/b2c.html', 'web/b2b.html', 'web/resident.html', 'web/live.html', 'web/index.html','web/tokens.css', 'web/shell.js', 'src/tariff.js', 'data/params.json', 'data/weather-seoul.json','data/building-shell.glb',
   `${three}/build/three.module.js`, `${three}/examples/jsm/controls/OrbitControls.js`, `${three}/examples/jsm/geometries/RoundedBoxGeometry.js`];
 const missing = need.filter((f) => !existsSync(join(dist, f)));
 if (missing.length) { console.error('빠진 파일:', missing); process.exit(1); }

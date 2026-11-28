@@ -9,6 +9,7 @@
     "build:pages": "node build-pages.js",
     "eval:personalize": "node eval-personalize.js",
     "eval:building": "node eval-building.js",
+    "fetch:weather": "node fetch-weather.js",
     "deploy": "node build-pages.js && wrangler deploy",
     "preview": "wrangler dev"
   },

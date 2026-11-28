@@ -52,7 +52,7 @@ export function chooseRx(items, policy, { post, rng, trueP } = {}) {
 export function runPersonalized({ householdId = 'couple2', seed = 1, policy = 'bandit', months = 24 } = {}, p = params) {
   const cfg = p.personalize;
   const hh = p.households[householdId];
-  const weather = makeWeather(p, months, makeRng(seed * 7 + 1));
+  const weather = makeWeather(p, months);
   const actions = makeActions(hh, weather, makeRng(seed * 7 + 2));
   const meterMonth = makeTruth(hh, p, makeRng(seed * 7 + 3));
   const shadowMonth = makeTruth(hh, p, makeRng(seed * 7 + 3));

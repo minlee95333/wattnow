@@ -20,7 +20,7 @@ export function runBuilding({ b = building, p = params, scenario = b.demoScenari
     const prescribed = rxMonth !== null && rng.next() < scenario.prescribe.share;
     const a = scenario.anomalies.find((x) => x.unit === unit.id);
     const anomaly = a ? { type: a.type, startMonth: a.startMonth, size: anomalySize[a.type].size } : null;
-    const r = runScenario({ householdId, seed: seed * 1000 + i + 1, weatherSeed: seed, months: scenario.months, anomaly,
+    const r = runScenario({ householdId, seed: seed * 1000 + i + 1, months: scenario.months, anomaly,
       prescribeMonth: prescribed ? rxMonth : null }, d.params);
     return {
       ...unit, householdId, prescribed, anomaly,

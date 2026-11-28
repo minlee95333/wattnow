@@ -72,8 +72,8 @@ test('동 시뮬레이션: 재현되고, 세대들은 같은 날씨를 겪으며
   const r = runBuilding();
   assert.deepEqual(r.aggregate, runBuilding().aggregate);
   assert.equal(r.units.length, 74);
-  const a = runScenario({ householdId: 'couple2', seed: 5, weatherSeed: 1 }), b = runScenario({ householdId: 'couple2', seed: 9, weatherSeed: 1 });
-  assert.equal(a.months[0].summary.meanTempC, b.months[0].summary.meanTempC, 'weatherSeed가 같으면 날씨가 같다');
+  const a = runScenario({ householdId: 'couple2', seed: 5 }), b = runScenario({ householdId: 'family4', seed: 9 });
+  assert.deepEqual(a.months.map((m) => m.dailyTempC), b.months.map((m) => m.dailyTempC), '세대와 시드가 달라도 날씨(관측값)는 같다');
   const waste = r.units.find((u) => u.anomaly?.type === 'waste');
   assert.ok(waste.months.some((m) => m.month >= waste.anomaly.startMonth && m.flagged.includes('elec')));
   assert.ok(r.aggregate.prescribedUnits > 0);
