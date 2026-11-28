@@ -69,30 +69,56 @@ export function learnCardHtml(log, month, prior) {
   </section>`;
 }
 
+// 달별 막대: 위로 = 그 달의 처방 효과(초록), 아래로 = 이상으로 더 나간 금액이나 더 나온 금액(붉은색). 위아래가 같은 눈금이다
+function monthBars(series) {
+  const W = 340, H = 104, top = 6, bottom = H - 16, n = series.length, step = (W - 4) / n, bw = Math.min(20, step * 0.62);
+  const down = (s) => (s.leakWon > 0 ? s.leakWon : Math.max(0, -s.effect));
+  const up = Math.max(1, ...series.map((s) => s.effect)), dn = Math.max(0, ...series.map(down)), k = (bottom - top) / (up + dn), base = top + up * k;
+  const bars = series.map((s, i) => {
+    const x = 2 + step * i + (step - bw) / 2, e = Math.max(0, s.effect), d = down(s);
+    return `<g><title>${esc(s.label)}: 처방 효과 ${won(s.effect)}${s.leakWon > 0 ? `, 이상으로 ${won(s.leakWon)} 더 나감` : ''}</title>
+      ${e ? `<rect x="${x}" y="${base - e * k}" width="${bw}" height="${e * k}" rx="2" style="fill:var(--success-solid)"/>` : ''}
+      ${d ? `<rect x="${x}" y="${base + 2}" width="${bw}" height="${Math.max(1, d * k - 2)}" rx="2" style="fill:var(--error-solid)"/>` : ''}
+      <text x="${x + bw / 2}" y="${H - 3}" text-anchor="middle">${esc(s.short)}</text></g>`;
+  }).join('');
+  return `<div class="range"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="처방 후 달별 처방 효과${dn ? '와 더 나간 금액' : ''}">
+    <line x1="2" x2="${W - 2}" y1="${base + 1}" y2="${base + 1}" style="stroke:var(--ruler)"/>${bars}</svg>
+    <p class="note">위로 초록 = 그 달의 처방 효과${dn ? ' · 아래로 붉은색 = ' + (series.some((s) => s.leakWon > 0) ? '이상으로 더 나간 금액' : '더 나온 금액') : ''} · 가장 큰 달 ${won(up)}</p></div>`;
+}
+
 // prev = 지난달(고지서가 나온 달, prev.verify 있음), acc = accumulateVerify(처방 후 누적), rxItems = 따르는 처방 항목(rewind.items)
-export function resultCardHtml(prev, acc, rxItems = []) {
-  const v = prev.verify, many = acc.months > 1, sure = acc.measured - acc.band > 0;
-  const billWon = acc.baselineWon - acc.measured, pct = (Math.abs(acc.measured) / acc.baselineWon) * 100;
+// series = 처방 후 달마다 [{ label, short, effect, leakWon }] (두 달 이상이면 달별 막대를 그린다)
+// 경보가 난 계량은 고지서에 이상 사용이 섞여 처방 효과를 확인할 수 없다(src/scenario.js verifyMonth): 그 몫은 예상값으로 보이고,
+// 이상으로 더 나간 금액은 처방 효과에 섞지 않고 따로 적는다. "확실히 줄었다"는 판정은 고지서로 확인한 몫(confirmed)만으로 한다
+export function resultCardHtml(prev, acc, rxItems = [], series = []) {
+  const v = prev.verify, many = acc.months > 1, leak = acc.leakWon !== 0, good = acc.effect >= 0, sure = acc.confirmed - acc.band > 0;
+  const billWon = acc.baselineWon - acc.measured, cleanWon = acc.baselineWon - acc.effect; // 실제 고지서 / 이상이 없었다면 나왔을 요금
   const meters = Object.keys(METER).map((m) => {
     const [name, unit] = METER[m], r = acc.meters[m], d = r.baseline - r.actual;
     const how = rxItems.filter((i) => i.byMeter[m] >= 0.05).map((i) => esc(i.label)).join(' · ');
-    return `<li><b>${name}</b><span>${fmt(r.baseline, 1)} → ${fmt(r.actual, 1)} ${unit}</span><strong>${r.savedWon >= 0 ? `${won(r.savedWon)} 절감` : `${won(-r.savedWon)} 더 나옴`}</strong>
+    const use = `<b>${name}</b><span>${fmt(r.baseline, 1)} → ${fmt(r.actual, 1)} ${unit}</span>`;
+    if (r.leakWon !== 0 || r.estimatedWon !== 0) return `<li>${use}<strong>약 ${won(r.confirmedWon + r.estimatedWon)} 절감 (예상)</strong>
+      <small>이상 사용이 섞여 고지서로는 확인하지 못했어요 · 이상으로 <b class="bad">${won(r.leakWon)}</b> 더 나갔어요(홈의 알림)${how ? ` · 실천한 처방: ${how}` : ''}</small></li>`;
+    return `<li>${use}<strong>${r.savedWon >= 0 ? `${won(r.savedWon)} 절감` : `${won(-r.savedWon)} 더 나옴`}</strong>
       <small>${d >= 0 ? `${fmt(d, 1)} ${unit} 덜 썼어요${how ? ` · 실천한 처방: ${how}` : ''}` : `${fmt(-d, 1)} ${unit} 더 썼어요 · 처방 말고 다른 사용이 늘었어요`}</small></li>`;
   }).join('');
   const last = !many ? `처방할 때 예상은 ${won(v.predicted)}이었어요`
-    : v.measured >= 0 ? `${esc(prev.label)}만 보면 ${won(v.measured)} 절감이에요 (±${won(v.band)})`
-    : `${esc(prev.label)}만 보면 ${won(-v.measured)} 더 나왔어요${-v.measured <= v.band ? ' (오차 범위 안)' : ''}`;
+    : v.effect >= 0 ? `${esc(prev.label)}만 보면 ${won(v.effect)} 절감이에요 (±${won(v.band)})`
+    : `${esc(prev.label)}만 보면 ${won(-v.effect)} 더 나왔어요${-v.effect <= v.band ? ' (오차 범위 안)' : ''}`;
+  const pct = fmt((Math.abs(acc.effect) / acc.baselineWon) * 100, 1);
   return `<section class="card result ${sure ? '' : 'unsure'}" aria-labelledby="res-h">
-    <h2 id="res-h">처방 효과 · ${many ? `처방 후 ${acc.months}개월` : `${esc(prev.label)} 고지서`}</h2>
-    <div class="big">${acc.measured >= 0 ? `${won(acc.measured)} <span>절감</span>` : `${won(-acc.measured)} <span>더 나왔어요</span>`}</div>
-    <div class="sub">안 따랐다면 <b>${won(acc.baselineWon)}</b> → 실제 <b>${won(billWon)}</b> · <b>${fmt(pct, 1)}% ${acc.measured >= 0 ? '적게' : '많이'}</b> 나왔어요</div>
-    ${bar({ full: Math.max(acc.baselineWon, billWon), dark: Math.min(acc.baselineWon, billWon), fullLabel: acc.measured >= 0 ? '안 따랐다면' : '실제 고지서', darkLabel: acc.measured >= 0 ? '실제 고지서' : '안 따랐다면', tone: acc.measured >= 0 ? '--success-solid' : '--error-solid', band: acc.band, bandAt: acc.baselineWon,
-      legend: `짙은 막대 = ${acc.measured >= 0 ? '실제 고지서 · 초록 = 줄어든 금액' : '안 따랐다면 나왔을 요금 · 붉은 끝 = 더 나온 금액'} ${won(Math.abs(acc.measured))} · 아래 가는 선 = 계산의 보통 오차 ±${won(acc.band)}` })}
-    <h3>${acc.measured >= 0 ? '어디서 줄었나요' : '어디서 달라졌나요'}</h3>
+    <h2 id="res-h">처방 효과 · ${many ? `처방 후 ${acc.months}개월 합계` : `${esc(prev.label)} 고지서`}</h2>
+    <div class="big">${good ? `${won(acc.effect)} <span>절감</span>` : `${won(-acc.effect)} <span>더 나왔어요</span>`}</div>
+    <div class="sub">안 따랐다면 <b>${won(acc.baselineWon)}</b> → ${leak ? '처방을 따라' : '실제'} <b>${won(cleanWon)}</b> · <b>${pct}% ${good ? '적게' : '많이'}</b> 나왔어요</div>
+    ${leak ? `<div class="sub">여기에 이상 사용으로 <b class="bad">${won(acc.leakWon)}</b>이 더 나가 실제 고지서는 <b>${won(billWon)}</b>이었어요. 이 돈은 처방과 별개로 새는 돈이에요(홈의 알림).</div>` : ''}
+    ${bar({ full: Math.max(acc.baselineWon, cleanWon), dark: Math.min(acc.baselineWon, cleanWon), fullLabel: good ? '안 따랐다면' : '실제 고지서', darkLabel: good ? (leak ? '이상이 없었다면' : '실제 고지서') : '안 따랐다면', tone: good ? '--success-solid' : '--error-solid', band: acc.band, bandAt: acc.baselineWon,
+      legend: `짙은 막대 = ${good ? (leak ? '이상이 없었다면 나왔을 요금' : '실제 고지서') + ' · 초록 = 줄어든 금액' : '안 따랐다면 나왔을 요금 · 붉은 끝 = 더 나온 금액'} ${won(Math.abs(acc.effect))} · 아래 가는 선 = 계산의 보통 오차 ±${won(acc.band)}` })}
+    ${series.length > 1 ? `<h3>달마다 얼마나 줄었나요</h3>${monthBars(series)}` : ''}
+    <h3>${good ? '어디서 줄었나요' : '어디서 달라졌나요'}</h3>
     <ul class="where">${meters}</ul>
     <div class="banner ${sure ? 'ok' : 'warn'}">${sure
-      ? `보통 오차(±${won(acc.band)})를 감안해도 확실히 줄었어요.`
-      : `아직 보통 오차(±${won(acc.band)}) 안이라 확정하기 어려워요. 몇 달 더 모으면 분명해져요.`}</div>
+      ? (leak ? `고지서로 확인한 몫 ${won(acc.confirmed)}만으로도 보통 오차(±${won(acc.band)})를 넘어요. 확실히 줄었어요.` : `보통 오차(±${won(acc.band)})를 감안해도 확실히 줄었어요.`)
+      : (leak ? `고지서로 확인한 몫은 ${won(acc.confirmed)}로 아직 보통 오차(±${won(acc.band)}) 안이에요. 나머지는 예상값이에요.` : `아직 보통 오차(±${won(acc.band)}) 안이라 확정하기 어려워요. 몇 달 더 모으면 분명해져요.`)}</div>
     <p class="note">${last}. "안 따랐다면"은 처방 전 생활을 ${many ? '그 달들' : '그 달'} 날씨에서 했다면 나왔을 사용량을 트윈이 계산한 값이에요.</p>
   </section>`;
 }

@@ -16,8 +16,9 @@ export const TOOL_DEFS = [
       + 'comfort(권하지 않는 한계: 난방 heatMinC 아래, 냉방 coolMaxC 위). items가 비어 있으면 쾌적함을 해치지 않고 줄일 것이 없었다는 뜻.' },
   { name: 'get_rx_effect', strict: true, input_schema: monthOnly,
     description: '처방을 따른 뒤 지정한 달까지 고지서로 확인한 절감액과 보통 오차. 처방이 효과가 있었는지 물을 때 쓴다. '
-      + '돌려주는 값: label, measured(그 달 절감액)와 band(그 달의 보통 오차), months(처방 후 지난 달 수), accMeasured(처방 후 누적 절감액)와 accBand(누적의 보통 오차), '
-      + 'sure(누적 절감액에서 오차를 빼도 0보다 크면 true). 처방을 따른 달의 고지서가 아직 없으면 null.' },
+      + '돌려주는 값: label, measured(그 달 절감액)와 band(그 달의 보통 오차), months(처방 후 지난 달 수), accEffect(처방 후 누적 처방 효과. 이것을 절감액으로 말한다)와 accBand(누적의 보통 오차), accConfirmed(그중 고지서로 확인한 몫), '
+      + 'accLeak(이상 사용으로 따로 더 나간 금액. 0보다 크면 처방 효과와 별개로 새는 돈이 있다고 알려 준다), accMeasured(고지서의 실제 차이 = accEffect − accLeak), '
+      + 'sure(고지서로 확인한 몫에서 오차를 빼도 0보다 크면 true). 처방을 따른 달의 고지서가 아직 없으면 null.' },
 ];
 
 // 지시문. 숫자를 도구 값으로만 말하게 하는 이유까지 적는다(이유를 알아야 애매한 경우에도 같은 쪽으로 판단한다)

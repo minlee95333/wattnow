@@ -357,7 +357,8 @@ function alertCards(prev) {
 // 효과 탭(지나간 결과를 확인하는 곳, 정하는 버튼 없음): 지난달 고지서가 말해 주는 것 하나만 보인다(web/result-card.js)
 //   처방을 따랐으면 고지서로 확인한 절감(지난달 + 처방 후 누적), 그만뒀으면 따랐다면 줄었을 금액, 아직이면 언제 볼 수 있는지
 function fxCard(prev) {
-  if (prev?.verify) return resultCardHtml(prev, accumulateVerify(result.months, prev.month), result.months[prescribeMonth].rewind.items);
+  if (prev?.verify) return resultCardHtml(prev, accumulateVerify(result.months, prev.month), result.months[prescribeMonth].rewind.items,
+    result.months.slice(prescribeMonth + 1, prev.month + 1).filter((mo) => mo.verify).map((mo) => ({ label: mo.label, short: `${(mo.month % 12) + 1}월`, effect: mo.verify.effect, leakWon: mo.verify.leakWon })));
   if (prev?.rewind && declineMonth !== null && prev.month > declineMonth) return missedCardHtml(prev, rewindFlow(prev, UNIT_DERIVED.params));
   return `<section class="card"><h2>처방 효과</h2><p class="empty">${prescribeMonth !== null
     ? '처방을 따르기 시작한 달이에요. 이번 달 고지서가 나오면 여기에서 효과를 확인할 수 있어요.'

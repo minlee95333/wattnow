@@ -49,7 +49,9 @@ const TOOLS = {
     if (!mo?.verify) return null;
     const acc = accumulateVerify(result.months, month);
     return { label: mo.label, measured: mo.verify.measured, band: mo.verify.band, months: acc.months,
-      accMeasured: acc.measured, accBand: acc.band, sure: acc.measured - acc.band > 0 };
+      accMeasured: acc.measured, accBand: acc.band,
+      // 이상 사용이 섞인 계량은 예상값으로 대신한 처방 효과(accEffect)와 이상으로 더 나간 금액(accLeak)을 나눠 준다. 확실 여부는 고지서로 확인한 몫만으로
+      accEffect: acc.effect, accLeak: acc.leakWon, accConfirmed: acc.confirmed, sure: acc.confirmed - acc.band > 0 };
   },
 };
 
@@ -154,7 +156,8 @@ function sayRx(r) {
 function sayEffect(r) {
   if (!r) return "아직 처방을 실천한 뒤 나온 고지서가 없어요. '이번 달부터 해볼게요'를 누르면 다음 고지서로 효과를 확인해 드릴게요.";
   const span = r.months > 1 ? `처방 후 ${r.months}개월 동안` : `${r.label} 고지서로`;
-  return r.sure
-    ? `네, ${span} 약 ${won(r.accMeasured)} 줄었어요. 보통 오차(±${won(r.accBand)})를 감안해도 확실히 줄었어요.`
-    : `${span} 약 ${won(Math.max(0, r.accMeasured))} 줄어든 것으로 보이지만, 보통 오차(±${won(r.accBand)}) 안이라 아직 확정하기 어려워요. 몇 달 더 모으면 분명해져요.`;
+  const leak = r.accLeak > 0 ? ` 다만 이상 사용으로 약 ${won(r.accLeak)}이 따로 더 나가고 있어요. 처방과 별개로 새는 돈이라 홈의 알림을 확인해 주세요.` : '';
+  return (r.sure
+    ? `네, ${span} 약 ${won(r.accEffect)} 줄었어요. ${r.accLeak > 0 ? `고지서로 확인한 몫 ${won(r.accConfirmed)}만으로도 보통 오차(±${won(r.accBand)})를 넘어요.` : `보통 오차(±${won(r.accBand)})를 감안해도 확실히 줄었어요.`}`
+    : `${span} 약 ${won(Math.max(0, r.accEffect))} 줄어든 것으로 보이지만, 보통 오차(±${won(r.accBand)}) 안이라 아직 확정하기 어려워요. 몇 달 더 모으면 분명해져요.`) + leak;
 }

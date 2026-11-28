@@ -25,6 +25,9 @@ export function runScenario({ householdId = 'couple2', seed = 1, months = 24, an
   const shadowMonth = prescribeMonth === null ? null : makeTruth(hh, p, makeRng(seed * 7 + 3));
   let calib = initCalibration();
   let Tin = 20, rx = null;
+  // 경보가 난 계량: 그 달부터 고지서에 이상 사용이 섞여 처방 효과를 고지서로 확인할 수 없다(verifyMonth가 예상값으로 대신한다)
+  // shortcut: 이상이 해소됐다는 신호(A/S 완료)가 없어 한번 경보가 난 계량은 끝까지 그렇게 본다. 해소 신호가 생기면 그때 지운다
+  const leaky = {};
   const out = [];
   for (let m = 0; m < months; m++) {
     const startTin = Tin;
@@ -36,8 +39,9 @@ export function runScenario({ householdId = 'couple2', seed = 1, months = 24, an
     const actual = meterMonth(acts, weather[m], m, anomaly);
     const shadow = shadowMonth?.(actions[m], weather[m], m, anomaly);
     const res = reconcileMonth(raw, actual, calib, p, m);
+    for (const k of METERS) if (res.meters[k].status === 'alert') leaky[k] = true;
     const verify = rx && m > prescribeMonth
-      ? verifyMonth(sumDays(simulateMonth(hh, actions[m], weather[m], p, { Tin: startTin, ...thermal }).days), raw, actual, shadow, calib, rx, p, m)
+      ? verifyMonth(sumDays(simulateMonth(hh, actions[m], weather[m], p, { Tin: startTin, ...thermal }).days), raw, actual, shadow, calib, rx, p, m, leaky)
       : null;
     const rw = rewind(hh, acts, weather[m], p, res.calib, startTin, actual, m);
     out.push({
@@ -63,24 +67,32 @@ export function runScenario({ householdId = 'couple2', seed = 1, months = 24, an
 //   promised = 처방 때 말한 절감, predicted = 이번 달 날씨로 다시 계산한 절감(트윈 안에서),
 //   measured = 기준선 − 실제 고지서 (입주민에게 보여주는 값), truth = 그림자 세대 − 실제 고지서 (평가 전용)
 //   band = measured의 '보통 오차'(원): 기준선을 p.verifyError만큼 틀렸을 때의 요금 차이, 계량끼리 독립 가정해 제곱합
-function verifyMonth(baseRaw, rxRaw, actual, shadow, calib, rx, p, month) {
+// 이상이 섞인 계량(leaky)은 고지서로 확인한 값 대신 예상 절감을 처방 효과로 보고, 둘의 차이를 "이상으로 더 나간 금액"으로 따로 둔다:
+//   effect = 처방 효과(확인한 몫 confirmed + 예상으로 대신한 몫), leakWon = 이상으로 더 나간 금액. 항상 effect − leakWon = measured(고지서의 사실)
+//   이상이 없으면 effect = confirmed = measured, leakWon = 0 (평가·랜딩 수치는 measured를 쓰므로 그대로다)
+function verifyMonth(baseRaw, rxRaw, actual, shadow, calib, rx, p, month, leaky = {}) {
   const won = (m, v) => cost(m, Math.max(0, v), p.tariff, month);
   // baselineWon = 처방을 안 따랐다면 나왔을 요금(기준선). 실제 고지 요금 = baselineWon − measured. 계량별 savedWon은 어디서 줄었는지 보여 주는 값
-  const r = { promised: rx.combined.won, predicted: 0, measured: 0, truth: 0, band: 0, baselineWon: 0, meters: {} };
+  const r = { promised: rx.combined.won, predicted: 0, measured: 0, truth: 0, band: 0, baselineWon: 0, effect: 0, confirmed: 0, leakWon: 0, meters: {} };
   let band2 = 0;
   for (const m of METERS) {
     const baseline = calibrated(calib[m], baseRaw[m]);
     const after = calibrated(calib[m], rxRaw[m]);
     const saved = won(m, baseline) - won(m, actual[m]);
-    r.predicted += won(m, baseline) - won(m, after);
+    const predicted = won(m, baseline) - won(m, after), mixed = !!leaky[m];
+    r.predicted += predicted;
     r.measured += saved;
+    r.effect += mixed ? predicted : saved;
+    r.confirmed += mixed ? 0 : saved;
+    r.leakWon += mixed ? predicted - saved : 0;
     r.baselineWon += won(m, baseline);
     r.truth += won(m, shadow[m]) - won(m, actual[m]);
     band2 += (won(m, baseline * (1 + p.verifyError[m])) - won(m, baseline)) ** 2;
-    r.meters[m] = { baseline, actual: actual[m], shadow: shadow[m], savedWon: Math.round(saved) };
+    r.meters[m] = { baseline, actual: actual[m], shadow: shadow[m], savedWon: Math.round(saved),
+      confirmedWon: Math.round(mixed ? 0 : saved), estimatedWon: Math.round(mixed ? predicted : 0), leakWon: Math.round(mixed ? predicted - saved : 0) };
   }
   r.band = Math.sqrt(band2);
-  for (const k of ['predicted', 'measured', 'truth', 'band', 'baselineWon']) r[k] = Math.round(r[k]);
+  for (const k of ['predicted', 'measured', 'truth', 'band', 'baselineWon', 'effect', 'confirmed', 'leakWon']) r[k] = Math.round(r[k]);
   return r;
 }
 
@@ -90,8 +102,8 @@ export function accumulateVerify(months, upTo) {
   const vs = months.slice(0, upTo + 1).map((mo) => mo.verify).filter(Boolean);
   if (!vs.length) return null;
   const sum = (k) => vs.reduce((s, v) => s + v[k], 0);
-  const meters = Object.fromEntries(METERS.map((m) => [m, Object.fromEntries(['baseline', 'actual', 'savedWon'].map((k) => [k, vs.reduce((s, v) => s + v.meters[m][k], 0)]))]));
-  return { months: vs.length, measured: sum('measured'), predicted: sum('predicted'), truth: sum('truth'), baselineWon: sum('baselineWon'), meters,
+  const meters = Object.fromEntries(METERS.map((m) => [m, Object.fromEntries(['baseline', 'actual', 'savedWon', 'confirmedWon', 'estimatedWon', 'leakWon'].map((k) => [k, vs.reduce((s, v) => s + v.meters[m][k], 0)]))]));
+  return { months: vs.length, measured: sum('measured'), predicted: sum('predicted'), truth: sum('truth'), baselineWon: sum('baselineWon'), effect: sum('effect'), confirmed: sum('confirmed'), leakWon: sum('leakWon'), meters,
     band: Math.round(Math.sqrt(vs.reduce((s, v) => s + v.band ** 2, 0))) };
 }
 

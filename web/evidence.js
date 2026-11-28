@@ -36,7 +36,8 @@ const VIEW = {
   // 처방 효과: 고지서로 확인한 절감액과 보통 오차
   get_rx_effect(r) {
     return `<h3>고지서로 확인한 절감</h3>
-      ${rows([[`${esc(r.label)} 고지서`, `${won(r.measured)} ± ${won(r.band)}`], ...(r.months > 1 ? [[`처방 후 ${r.months}개월 합계`, `${won(r.accMeasured)} ± ${won(r.accBand)}`]] : []),
+      ${rows([[`${esc(r.label)} 고지서`, `${won(r.measured)} ± ${won(r.band)}`], ...(r.months > 1 ? [[`처방 후 ${r.months}개월 처방 효과`, `${won(r.accEffect)} ± ${won(r.accBand)}`]] : []),
+        ...(r.accLeak ? [['그중 고지서로 확인한 몫', won(r.accConfirmed)], ['이상으로 더 나간 금액(별도)', won(r.accLeak)]] : []),
         ['판정', r.sure ? '오차를 감안해도 줄었어요' : '아직 오차 범위 안이에요']])}
       <p class="note">± 뒤의 숫자는 보통 오차예요. 절감액에서 오차를 빼도 0원보다 클 때만 줄었다고 말해요.</p>`;
   },

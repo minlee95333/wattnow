@@ -68,7 +68,17 @@ test('처방 효과 카드: 절감액만이 아니라 기준(안 따랐다면 �
   // 이상(대기전력 증가)이 시작된 뒤 누적: 전기는 더 나오고 가스는 줄어든 것이 따로 보인다
   const late = months[STORY.anomalyStart + 1], acc = accumulateVerify(months, late.month), many = resultCardHtml(late, acc, items);
   assert.ok(acc.meters.elec.savedWon < 0 && acc.meters.gas.savedWon > 0);
-  assert.ok(many.includes(`처방 후 ${acc.months}개월`) && many.includes(`${won(-acc.meters.elec.savedWon)} 더 나옴`) && many.includes(`${won(acc.meters.gas.savedWon)} 절감`));
+  // 이상(경보)이 난 전기는 "더 나옴"으로 처방 효과를 깎지 않는다: 처방 효과(예상)와 이상으로 더 나간 금액을 나눠 적는다
+  assert.ok(acc.leakWon > 0 && acc.effect > acc.measured && Math.abs(acc.effect - acc.leakWon - acc.measured) <= acc.months);
+  for (const part of [`처방 후 ${acc.months}개월 합계`, `${won(acc.effect)} <span>절감`, `이상 사용으로 <b class="bad">${won(acc.leakWon)}</b>`, `${won(acc.meters.gas.savedWon)} 절감`,
+    `약 ${won(acc.meters.elec.confirmedWon + acc.meters.elec.estimatedWon)} 절감 (예상)`, `이상으로 <b class="bad">${won(acc.meters.elec.leakWon)}</b> 더 나갔어요`]) assert.ok(many.includes(part), part);
+  assert.ok(!many.includes('더 나옴'), '이상이 난 계량을 처방 탓으로 적지 않는다');
+  // 달별 막대: 달 수만큼 막대 묶음, 이상이 난 달에는 아래쪽 붉은 막대
+  const series = months.slice(STORY.prescribeMonth + 1, late.month + 1).map((mo) => ({ label: mo.label, short: `${(mo.month % 12) + 1}월`, effect: mo.verify.effect, leakWon: mo.verify.leakWon }));
+  const chart = resultCardHtml(late, acc, items, series);
+  assert.equal(chart.match(/<g><title>/g).length, acc.months);
+  assert.ok(chart.includes('달마다 얼마나 줄었나요') && chart.includes('이상으로 더 나간 금액') && chart.includes(`${series.at(-1).label}: 처방 효과 ${won(series.at(-1).effect)}`));
+  assert.ok(!one.includes('달마다 얼마나 줄었나요'), '한 달치에는 달별 막대가 없다');
   assert.ok(!many.includes('NaN') && !many.includes('undefined'));
 });
 

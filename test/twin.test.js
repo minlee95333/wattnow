@@ -220,6 +220,22 @@ test('검증 결과는 절감액의 기준도 준다: 안 따랐다면 요금, �
   for (const m of meters) for (const k of ['baseline', 'actual', 'savedWon']) assert.equal(acc.meters[m][k], vs.reduce((s, v) => s + v.meters[m][k], 0), `${m}.${k}`);
 });
 
+test('이상 사용이 섞인 계량은 처방 효과에서 분리한다: 처방 효과 − 이상으로 더 나간 금액 = 고지서의 차이, 처방 효과는 참 절감에 가깝다', () => {
+  const a = params.evaluation.anomalies.standby, run = (anomaly) => runScenario({ householdId: 'couple2', seed: 1, prescribeMonth: 12, anomaly }).months;
+  // 이상이 없으면 그대로다: 처방 효과 = 확인한 몫 = 고지서로 확인한 절감 (평가 수치가 쓰는 measured는 바뀌지 않는다)
+  for (const mo of run(null).slice(13)) assert.deepEqual([mo.verify.effect, mo.verify.confirmed, mo.verify.leakWon], [mo.verify.measured, mo.verify.measured, 0], mo.label);
+  // 2025년 4월부터 대기전력이 늘어난다
+  const r = run({ type: a.type, startMonth: 15, size: a.size }), acc = accumulateVerify(r, 22);
+  for (const mo of r.slice(13)) assert.ok(Math.abs(mo.verify.effect - mo.verify.leakWon - mo.verify.measured) <= 1, `${mo.label} 항등식`);
+  assert.deepEqual([r[13].verify.leakWon, r[14].verify.leakWon], [0, 0], '경보 전에는 분리하지 않는다');
+  assert.ok(r[15].meters.elec.status === 'alert' && r[15].verify.leakWon > 0 && r[15].verify.meters.gas.leakWon === 0, '경보가 난 계량만, 그 달부터');
+  assert.ok(r.slice(15, 23).every((mo) => mo.verify.meters.elec.estimatedWon !== 0 || mo.verify.meters.elec.leakWon !== 0), '경보가 잠시 꺼진 달(여름)에도 이어서 분리한다');
+  // 누적: 고지서 차이는 이상에 묻혀 음수지만, 분리한 처방 효과는 참 절감(평가용)에 가깝다
+  assert.ok(acc.measured < 0, `고지서 차이 ${acc.measured}`);
+  assert.ok(Math.abs(acc.effect - acc.truth) / acc.truth < 0.15, `처방 효과 ${acc.effect} / 참 절감 ${acc.truth}`);
+  assert.ok(acc.confirmed > 0 && acc.confirmed < acc.effect, '확인한 몫(가스)은 처방 효과의 일부');
+});
+
 test('정량 기준: 고지서로 확인한 절감이 참 절감과 맞는다 (월간 트윈 일사 누락 회귀)', () => {
   // 수정 전 버그: 월간 트윈이 일사를 몰라 늦가을·한여름 기준선을 계통적으로 과소 추정 → 확인 절감이 참값의 1/3
   const ev = evaluateRewind({ seeds: 3 });
