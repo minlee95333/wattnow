@@ -28,6 +28,7 @@ const ROOMS = LAYOUT.rooms, WALLS = PLAN.walls, BALCONY = PLAN.balcony;
 // 실제 창 높이(m)를 컷어웨이 벽 높이(WALL_H)에 비례해 그린다
 const WINDOWS = PLAN.windows.map((w) => ({ wall: w.wall, from: w.from, to: w.to, sill: (w.sillM / TPL.clearHeightM) * WALL_H }));
 const PLACE = LAYOUT.place, FURNITURE = LAYOUT.furniture, SLOTS = LAYOUT.slots;
+const PLACE0 = { ...PLACE }; // 기기의 처음 자리: 끌어 옮긴 것을 "처음부터"로 되돌릴 때 쓴다(resetPlaces)
 function slotFor(roomId, k) {
   const s = SLOTS[roomId];
   return { at: [s.at[0] + (k % s.n) * s.dx, s.at[1] + Math.floor(k / s.n) * s.dz], rot: s.rot };
@@ -201,7 +202,9 @@ for (const w of params.weather.presets) $('wx').add(new Option(w.label, w.id));
 $('preset').add(new Option('직접 입력', ''));
 params.devices.presets.forEach((p, i) => $('preset').add(new Option(`${p.label} (${fmt(p.kw * 1000)}W)`, i)));
 for (const r of ROOMS.filter((r) => SLOTS[r.id])) $('dRoom').add(new Option(r.label, r.id)); // 추가 기기 자리가 있는 방만
-$('unitInfo').textContent = `${building.building.label.split(' ')[0]} ${UNIT.label} · 바닥면적 ${fmt(DERIVED.areaM2)}㎡(IFC 추출) · 열손실 ${fmt(DERIVED.uaKwPerK * 1000)} W/K${VIEW_ID === 'IFC' ? ' · 평면: 현대건설 IFC · 형 이름: 84㎡ AH형 · 가구 배치: CAD 도면 이미지 판독' : ' · 3D 평면은 예시'}`;
+// 입주민에게는 어느 집인지만 보이고, 모델의 출처와 제원은 맨 아래 "모델 정보"에 접어 둔다
+$('unitInfo').textContent = `${building.building.label.split(' ')[0]} ${UNIT.label} · ${fmt(DERIVED.areaM2)}㎡`;
+$('modelInfo').textContent = `바닥면적 ${fmt(DERIVED.areaM2)}㎡는 설계 모델(IFC)에서 읽은 값이에요 · 열손실 ${fmt(DERIVED.uaKwPerK * 1000)} W/K${VIEW_ID === 'IFC' ? ' · 평면: 현대건설 IFC · 형 이름: 84㎡ AH형 · 가구 배치: CAD 도면 이미지 판독' : ' · 3D 평면은 예시'}`;
 
 function reset() {
   for (const c of customs) if (visuals[c.id]) removeVisual(c.id);
@@ -354,6 +357,21 @@ function relocate(id, at) {
   sharpKey = '';
   updateField();
 } // 해 위치·날씨가 같으면 다시 칠하지 않는다(촘촘한 판정은 한 번에 20ms쯤 든다)
+// "처음부터": 끌어 옮긴 기기를 처음 자리로 되돌린다(되돌릴 방법이 새로 고침뿐이면 실수로 끈 것을 못 물린다).
+// 추가한 기기는 옮긴 자리 기록만 지운다: reset()이 다시 놓을 때 방의 제자리로 간다
+function resetPlaces() {
+  for (const id of Object.keys(PLACE)) {
+    if (!(id in PLACE0)) { delete PLACE[id]; continue; }
+    if (PLACE[id] === PLACE0[id]) continue;
+    const [x, z] = PLACE0[id].at, v = visuals[id];
+    PLACE[id] = PLACE0[id];
+    v.root.position.x = x; v.root.position.z = z;
+    if (v.lamp) v.lamp.position.set(x, v.lamp.position.y, z);
+    delete lampCache[id];
+    if (id === 'ac' || id === 'vent') DIST[id] = distanceField(GRID, FPLAN, [[x, z]]);
+  }
+  sharpKey = '';
+}
 // 촘촘한 칸의 천공광 계수 = 위 격자 값을 이웃 네 칸으로 이어 붙인 값(방 밖 칸은 빼고 가중)
 const SKYF_FINE = Float32Array.from({ length: FINE.n }, (_, i) => {
   if (FINE.room[i] < 0) return 0;
@@ -588,6 +606,9 @@ function renderPanel() {
     const tier = elecTiers(tf, mo).findIndex((x) => x.upToKwh === null || pe <= x.upToKwh) + 1;
     $('proj').innerHTML = `<dt>전기</dt><dd>${fmt(pe)} kWh · ${fmt(cost('elec', pe, tf, mo))}원 (누진 ${tier}구간)</dd><dt>가스</dt><dd>${fmt(T.gas * k, 1)} m³ · ${fmt(cost('gas', T.gas * k, tf))}원</dd>`;
   } else $('proj').innerHTML = '<dt>계산 중</dt><dd>30분 이상 진행 후 표시</dd>';
+  // 지난 몇 시간을 한 달로 늘린 값이라 처음에는 켜 둔 기기에 따라 크게 출렁인다: 무엇을 늘린 값인지 적고, 하루가 지나기 전에는 그렇다고 알린다
+  $('projNote').textContent = s.t < 0.5 ? '' : `지난 ${s.t < 24 ? `${fmt(s.t, 1)}시간` : `${fmt(s.t / 24, 1)}일`}처럼 한 달 내내 쓰면`;
+  $('projWarn').hidden = s.t >= 24;
   const names = { base: '냉장고·대기전력', misc: '기타 생활(월패드 기록 없음)', ac: '에어컨' };
   const rows = Object.entries(s.elecByDevice).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
   const max = rows[0]?.[1] || 1;
@@ -643,6 +664,11 @@ $('addForm').addEventListener('submit', (e) => {
     nextCustom++;
     $('addErr').textContent = '';
     renderPanelStatic();
+    // 추가된 것을 보여 준다: 폼을 비우고, 위쪽 기기 목록에 생긴 새 카드로 화면과 초점을 옮긴다
+    e.target.reset();
+    const card = document.querySelector(`.dev[data-id="${c.id}"]`);
+    card.scrollIntoView({ block: 'nearest' });
+    card.focus({ preventScroll: true });
   } catch (err) {
     customs.pop(); // 검증 실패: 코어가 거부한 기기는 남기지 않는다
     $('addErr').textContent = err.message;
@@ -657,7 +683,7 @@ function resize() {
 }
 addEventListener('resize', resize);
 $('play').addEventListener('click', () => { playing = !playing; $('play').textContent = playing ? '일시정지' : '재생'; });
-$('reset').addEventListener('click', reset);
+$('reset').addEventListener('click', () => { resetPlaces(); reset(); });
 $('hh').addEventListener('change', reset);
 $('date').addEventListener('change', reset);
 $('layer').addEventListener('click', (e) => { const b = e.target.closest('[data-layer]'); if (b) setLayer(b.dataset.layer); });

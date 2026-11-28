@@ -20,7 +20,7 @@ const VIEW = {
     }).join('');
     const change = r.prevBillWon === null ? [] : [[`${esc(r.prevLabel)}보다`, signed(r.billWon - r.prevBillWon)], ...Object.keys(METER).map((m) => [`그중 ${METER[m][0]}`, signed(r.meters[m].changeWon)])];
     return `<h3>${esc(r.label)} 고지서 대조</h3>
-      <table class="evt"><thead><tr><th>계량</th><th>고지서</th><th>생활 기록 계산</th><th>판정</th></tr></thead><tbody>${meters}</tbody></table>
+      <table class="evt"><thead><tr><th>종류</th><th>고지서</th><th>생활 기록 계산</th><th>판정</th></tr></thead><tbody>${meters}</tbody></table>
       ${rows([['요금 합계', won(r.billWon)], ...change])}
       <h3>생활 기록 요약${p ? ` · ${esc(r.prevLabel)} → ${esc(r.label)}` : ''}</h3>
       ${rows([['평균 외기온', vs('meanTempC', 1, '℃')], ['난방 시간', vs('heatHours', 0, '시간')], ['난방 평균 설정', vs('avgHeatSetC', 1, '℃')], ['냉방 시간', vs('coolHours', 0, '시간')],

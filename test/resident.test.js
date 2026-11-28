@@ -128,7 +128,7 @@ test('처음 설정 대화: 인원 → 평일 낮 → 동의 순으로 묻고, �
   const ob = params.onboarding, qs = chatQuestions(ob);
   assert.equal(qs.length, 3);
   assert.deepEqual(qs[0].options, ob.persons.map((o) => o.label));
-  assert.deepEqual(qs[2].options, ['동의해요']);
+  assert.deepEqual(qs[2].options, ['동의해요', '지금은 안 할래요'], '기록 사용은 거절할 수 있다(첫 선택지가 동의)');
   for (const o of ob.persons) assert.ok(params.households[o.household], `${o.label} → 생활 유형`);
   const before = JSON.stringify(params.households);
   const r = applyOnboarding(params.households, ob, [1, 2, 0]); // 2명, 대부분 집에 있어요, 동의
@@ -195,4 +195,38 @@ test('사용성 회귀: 우리 집 3D의 범례와 조작 안내는 한 묶음�
   assert.ok(foot.includes('class="touch"') && html.includes('@media (pointer: coarse)'), '터치 기기에는 터치용 안내 문구');
   const narrow = html.slice(html.lastIndexOf('@media (max-width: 980px)'));
   for (const rule of ['flex-wrap: nowrap', 'overflow-x: auto', '.legend p { display: none; }', '#stage.touched .hint { display: none; }']) assert.ok(narrow.includes(rule), rule);
+});
+
+test('사용성 회귀(경미): 건너뛰기 표시, 동의 거절, 접수한 알림, 월초 장면, 아래 더 있음 표시', () => {
+  const read = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
+  const html = read('../web/resident.html'), js = read('../web/resident.js');
+  // 1년 뒤·처방 받기 장면은 월초(7일까지): 홈 화면 맨 위가 지난달 고지서 대조라 설명이 말하는 한 줄이 스크롤 없이 보인다
+  for (const id of ['year', 'rx']) assert.ok(STEPS.find((s) => s.id === id).at.day <= 7, `${id} 월초`);
+  // 대화를 끝내지 않았거나 동의하지 않았으면 다음 단추는 "건너뛰기"이고, 휴대폰 안에는 트윈을 만들러 가는 단추가 없다
+  assert.ok(js.includes("const skip = step === 'who' && !agreed();") && js.includes("${skip ? '건너뛰기' : '다음'}") && html.includes('.story.skip'), '건너뛰기');
+  assert.ok(js.includes(`\${agreed() ? '<button class="cta" data-go="ready">다음</button>' : ''}`), '동의해야 휴대폰 안의 다음 단추가 생긴다');
+  // 거절한 답도 저장했다가 되읽는다
+  const units = listUnits().map((u) => u.id), saved = { unit: units[0], hh: 'couple2', scen: '', start: 15, seed: 1, answers: [0, 1, 1], step: 'who', scene: null, free: false, month: 13, day: 5, tab: 'home', prescribeMonth: null, declineMonth: null, flips: [], as: [] };
+  assert.deepEqual(restoreState(JSON.stringify(saved), params, units, ['home', 'rx', 'fx', 'ask'])?.answers, [0, 1, 1]);
+  // 접수한 알림은 탭의 알림 수에서 빠지고 제목이 바뀐다. 대기전력 알림은 접수 전에 스스로 해 볼 것을 먼저 권한다
+  assert.ok(js.includes('flagged(r) && !asRequested.has(`${prev.month}-${m}`)') && js.includes("sent ? 'A/S 접수됨'"), '접수한 알림');
+  assert.ok(/waste: \[[^\]]*전원을 확인해 보세요/.test(js), '대기전력 알림의 스스로 해 볼 것');
+  // 스크롤 막대를 숨긴 휴대폰 화면: 아래에 더 있으면 알리고, 맞춤 처방의 이번 달 처방은 내려도 위에 붙어 있다
+  assert.ok(html.includes('.phone main.more') && js.includes("classList.toggle('more'"), '아래 더 있음 표시');
+  assert.ok(/\.pick \{[^}]*position: sticky/.test(html), '이번 달 처방은 위에 붙는다');
+  // 두 화면의 이름을 같게 쓴다
+  assert.ok(html.includes('<strong aria-current="page">입주민 앱</strong><a id="liveLink" href="/web/live.html">우리 집 3D</a>'));
+  assert.ok(!js.includes('<th>계량</th>') && !read('../web/evidence.js').includes('<th>계량</th>'), '입주민 화면의 표 머리글은 낯선 말(계량)을 쓰지 않는다');
+});
+
+test('사용성 회귀(경미): 우리 집 3D의 이번 달 예상 표시, 기기 추가 폼, 배치 되돌리기, 모델 정보', () => {
+  const read = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
+  const html = read('../web/live.html'), js = read('../web/home3d.js');
+  assert.ok(html.includes('id="projNote"') && html.includes('id="projWarn"') && js.includes("$('projWarn').hidden = s.t >= 24"), '몇 시간치를 늘린 값인지와, 하루 전에는 출렁인다는 안내');
+  assert.ok(!html.includes('novalidate'), '기기 추가 폼은 칸마다 브라우저 기본 검사를 쓴다');
+  assert.ok(/\.dev \.del \{[^}]*min-width: 24px; min-height: 24px/.test(html), '삭제 단추 누름 영역 24px 이상');
+  assert.ok(js.includes('e.target.reset();') && js.includes("card.scrollIntoView({ block: 'nearest' })"), '추가하면 폼을 비우고 새 카드를 보인다');
+  assert.ok(js.includes('resetPlaces(); reset();') && js.includes('const PLACE0 = { ...PLACE };'), '처음부터가 옮긴 기기 자리도 되돌린다');
+  const unitInfo = js.split('\n').find((l) => l.startsWith("$('unitInfo')"));
+  assert.ok(!/IFC|W\/K|CAD/.test(unitInfo) && html.includes('id="modelInfo"'), '출처·제원은 모델 정보에 접어 둔다');
 });

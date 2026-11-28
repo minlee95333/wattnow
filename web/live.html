@@ -72,6 +72,7 @@
   .dev[aria-pressed="true"] { border-color: var(--brand); background: var(--brand-soft); }
   .dev[aria-pressed="true"]::before { background: var(--brand); box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--brand); }
   .dev:active { transform: scale(0.98); }
+  .dev { scroll-margin: 12px; } /* 새로 추가한 카드로 화면을 옮길 때(home3d.js) 패널 가장자리에 붙지 않게 */
   .dev b { display: block; font-size: 13px; }
   .dev small { color: var(--muted); font-variant-numeric: tabular-nums; }
   .dev[aria-pressed="true"] small { color: var(--brand-ink); }
@@ -91,7 +92,7 @@
   .form input[type=range] { width: 100%; }
   .form button[type=submit] { grid-column: 1 / -1; }
   .err { grid-column: 1 / -1; margin: 0; color: var(--bad); font-size: 12px; min-height: 0; }
-  .dev .del { position: absolute; right: 6px; top: 4px; border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 15px; line-height: 1; padding: 2px; }
+  .dev .del { position: absolute; right: 2px; top: 2px; min-width: 24px; min-height: 24px; border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 15px; line-height: 1; padding: 2px; } /* 누름 영역 24px 이상(WCAG 2.2) */
   .dev .del:hover { color: var(--bad); }
   details.card > summary { cursor: pointer; font-size: 13px; color: var(--ink2); font-weight: 600; list-style: none; display: flex; justify-content: space-between; }
   details.card > summary::-webkit-details-marker { display: none; }
@@ -128,7 +129,7 @@
       <span class="sep" aria-hidden="true"></span>
       <button id="play" type="button" class="btn ghost">일시정지</button>
       <label class="field">속도 <select id="speed"><option value="0.01667">1초 = 1분</option><option value="0.1667" selected>1초 = 10분</option><option value="1">1초 = 1시간</option><option value="24">1초 = 1일</option></select></label>
-      <button id="reset" type="button" class="btn ghost">처음부터</button>
+      <button id="reset" type="button" class="btn ghost" title="시간과 사용량, 옮긴 기기 자리를 처음으로 되돌려요">처음부터</button>
       <span class="sep" aria-hidden="true"></span>
       <!-- 겹쳐 보기: 고를 것이 늘 보이게 단추로 둔다. 냉난방·환기를 켜면 해당 층으로 저절로 바뀐다(home3d.js toggle) -->
       <div class="seg" id="layer" role="group" aria-label="바닥에 겹쳐 보기">
@@ -172,8 +173,9 @@
   </section>
 
   <section class="card">
-    <h2>이번 달 예상 <small>이 페이스가 계속되면</small></h2>
+    <h2>이번 달 예상 <small id="projNote"></small></h2>
     <dl class="kv" id="proj"></dl>
+    <p class="note" id="projWarn">하루가 지나기 전에는 지금 켜 둔 기기에 따라 크게 달라져요. 하루치가 쌓이면 고르게 잡혀요.</p>
     <h2 style="margin-top:12px">시작 후 누적</h2>
     <dl class="kv" id="totals"></dl>
   </section>
@@ -195,7 +197,8 @@
 
   <details class="card">
     <summary>전기기기 추가</summary>
-    <form id="addForm" class="form" novalidate>
+    <!-- 칸마다 브라우저의 기본 검사를 쓴다(빈 이름, 1~10,000W 밖): 틀린 칸에서 그 칸의 단위로 알려 준다. 코어의 검사(addErr)는 마지막 방어선으로 남는다 -->
+    <form id="addForm" class="form">
       <label>종류 <select id="preset"></select></label>
       <label>이름 <input id="dName" maxlength="20" required></label>
       <label>소비전력(W) <input id="dW" type="number" min="1" max="10000" required></label>
@@ -211,6 +214,11 @@
     <summary>동작 로그 (월패드 → 트윈 입력)</summary>
     <ol class="log" id="log" reversed></ol>
     <p class="note">실서비스에서는 월패드·홈IoT 이벤트예요. 월말에 고지서와 대조돼요(월간 대조 화면). 요금·제원은 예시값.</p>
+  </details>
+
+  <details class="card">
+    <summary>모델 정보</summary>
+    <p class="note" id="modelInfo" style="margin-top:0"></p>
   </details>
 </aside>
 <script type="module" src="/web/nav.js"></script>

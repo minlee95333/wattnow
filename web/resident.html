@@ -10,6 +10,7 @@
 <style>
   /* 입주민 앱 데모. 값은 tokens.css(DESIGN.md) 의미 별칭만 쓴다. 색은 데이터에만: 버튼은 잉크, 전기 값만 앰버, 기능색은 글자와 함께 */
   /* 좁은 화면: 폰 → 설명 → 발표자 설정 순으로 쌓는다. 넓은 화면: 폰은 왼쪽, 화면 설명은 오른쪽 */
+  .bar .links strong { display: inline-flex; align-items: center; min-height: var(--target-min); } /* 지금 화면(링크 아님) */
   .stage { display: grid; grid-template-columns: minmax(0, 410px); justify-content: center; gap: var(--space-5); padding: var(--space-5) var(--gutter) var(--space-8); }
   @media (min-width: 60em) {
     .stage { grid-template-columns: 410px minmax(0, 26rem); column-gap: var(--space-8); align-items: start; }
@@ -67,6 +68,9 @@
   .guide ol button.story { display: flex; justify-content: center; width: 100%; min-height: 48px; margin-top: var(--space-4); padding: 0 var(--space-4); border: 1px solid var(--accent-solid); border-radius: var(--radius-md); background: var(--accent-solid); color: var(--accent-on-solid); font-size: var(--text-base); font-weight: 700; }
   @media (hover: hover) { .guide ol button.story:hover { color: var(--accent-on-solid); background: var(--accent-solid-hover); } }
   @media (hover: hover) { .guide ol button:hover { color: var(--text); } }
+  /* 건너뛰기: 휴대폰 안에서 답하는 것이 주 동작인 장면에서는 다음 단추를 보조 단추로 낮춘다(resident.js skip) */
+  .guide ol button.story.skip, .nextbar .story.skip { background: transparent; color: var(--text); border-color: var(--border-field); }
+  @media (hover: hover) { .guide ol button.story.skip:hover { background: var(--surface-hover); color: var(--text); } }
   .tabs { display: grid; grid-template-columns: repeat(4, 1fr); background: var(--surface-raised); border-top: 1px solid var(--border); }
   .tabs button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 56px; border: 0; border-top: 2px solid transparent; background: none; color: var(--text-secondary); font-weight: 600; cursor: pointer; }
   .tabs button[aria-current] { color: var(--text); border-top-color: var(--text); }
@@ -86,6 +90,8 @@
   /* 휴대폰 화면처럼 스크롤 막대는 숨긴다(스크롤은 그대로: 휠·터치·키보드) */
   .phone main { scrollbar-width: none; }
   .phone main::-webkit-scrollbar { display: none; }
+  /* 막대가 없으니 아래에 내용이 더 있으면 아랫부분을 흐리게 해 알린다(resident.js markMore가 끝에 닿으면 푼다) */
+  .phone main.more { -webkit-mask-image: linear-gradient(#000 calc(100% - 40px), transparent); mask-image: linear-gradient(#000 calc(100% - 40px), transparent); }
   .card { background: var(--surface-raised); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: var(--space-4); }
   .card h2 { font-size: var(--text-sm); line-height: 1.5; letter-spacing: 0; font-weight: 600; color: var(--text-secondary); margin: 0 0 6px; }
   .big { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: var(--text-3xl); font-weight: 600; line-height: 1.2; }
@@ -125,7 +131,8 @@
   /* 맞춤 처방: 이번 달 권하는 것, 후보별 따를 가능성(막대는 실제 비율), 달별 기록(누르면 따름 여부가 바뀐다) */
   .learn h3 { margin: var(--space-4) 0 0; padding-bottom: 6px; border-bottom: 2px solid var(--text); font-size: var(--text-sm); }
   .learn h3 small { font-weight: 400; color: var(--text-secondary); }
-  .pick { font-size: var(--text-xl); line-height: 1.35; font-weight: 400; }
+  /* 이번 달 권하는 처방은 카드를 내려도 위에 붙어 있다: 아래쪽 달별 기록을 눌러 바꾼 결과가 바로 보인다 */
+  .pick { font-size: var(--text-xl); line-height: 1.35; font-weight: 400; position: sticky; top: 0; z-index: 1; margin: 0 calc(-1 * var(--space-4)); padding: var(--space-2) var(--space-4); background: var(--surface-raised); border-bottom: 1px solid var(--border-subtle); }
   .rank, .months { list-style: none; margin: 0; padding: 0; }
   .rank li { display: grid; grid-template-columns: 1fr auto; gap: 2px var(--space-3); align-items: baseline; padding: 10px 0; border-bottom: 1px dotted var(--border); font-size: var(--text-sm); color: var(--text-secondary); }
   .rank li.on { color: var(--text); }
@@ -231,7 +238,8 @@
   <div class="wrap">
     <a class="logo" href="/web/entry.html" aria-label="와트나우 처음 화면으로">와트나우</a>
     <span class="who">입주민 데모 · 합성 데이터와 모의 고지서</span>
-    <div class="links"><a id="liveLink" href="/web/live.html">우리 집 3D로 보기</a></div>
+    <!-- 화면 이름은 "우리 집 3D"의 이동 메뉴(nav.js)와 같게 쓴다: 두 화면을 오가도 같은 이름이 보인다 -->
+    <div class="links"><strong aria-current="page">입주민 앱</strong><a id="liveLink" href="/web/live.html">우리 집 3D</a></div>
     <a class="btn sm" href="/web/b2c.html">소개로 돌아가기</a>
   </div>
 </header>

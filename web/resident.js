@@ -21,7 +21,8 @@ const DONG = building.building.label.split(' ')[0];
 
 const METER = { elec: { label: '전기', unit: 'kWh' }, gas: { label: '가스', unit: 'm³' } };
 const ALERT = {
-  waste: ['꺼진 기기가 전기를 쓰고 있어요', '대기전력이나 켜 둔 기기로 보이는 사용이 늘었어요.'],
+  // 셋째 칸 = 접수 전에 스스로 해 볼 것(원인이 집 안 기기라 관리사무소보다 먼저 확인할 수 있다)
+  waste: ['꺼진 기기가 전기를 쓰고 있어요', '대기전력이나 켜 둔 기기로 보이는 사용이 늘었어요.', '먼저 셋톱박스·충전기·전기장판처럼 늘 꽂아 두는 기기의 전원을 확인해 보세요. 원인을 찾기 어려우면 접수해 주세요.'],
   boiler: ['보일러 효율이 떨어진 것 같아요', '같은 난방에 가스가 더 들었어요. 점검을 받아 보세요.'],
   gas_unexplained: ['설명되지 않는 사용', '난방·조리로 설명되지 않는 가스 사용이 있었어요.'],
   below: ['사용량이 평소보다 적게 나왔어요', '검침 오류일 수 있어요. 고지서를 확인해 주세요.'],
@@ -43,6 +44,7 @@ let scene = null; // 앱에 들어온 뒤 지금 보고 있는 이야기 장면(
 let free = false; // 이야기를 끝까지 본 뒤 자유롭게 둘러보는 중(시간 넘기기 조작판이 보인다)
 const CHAT = chatQuestions(params.onboarding);
 let answers = []; // 처음 설정 대화에서 고른 답(선택지 번호). 인원을 답한 뒤부터 트윈 입력에 반영
+const agreed = () => answers.length === CHAT.length && answers.at(-1) === 0; // 대화를 끝냈고 마지막 질문(기록 사용)에 동의했다
 const TABS = [['home', '홈'], ['rx', '처방'], ['fx', '효과'], ['ask', '비서']];
 const asRequested = new Set();
 let chat = []; // 비서 탭 대화 기록 [{ q, a }] (a가 아직 없으면 답을 쓰는 중). 달이 바뀌면 지움
@@ -117,7 +119,7 @@ const OB = {
     const turns = CHAT.slice(0, answers.length + (typing ? 0 : 1)).map((c, i) => bot(esc(c.q)) + (i < answers.length ? me(esc(c.options[answers[i]])) : '')).join('');
     return `<div class="chat" role="log"><div class="ob">${obHead(2, '비서와 첫 대화')}</div>
       <p class="sys">데모 모드: 준비된 질문에 아래 답변 버튼으로 답해요.</p>
-      ${turns}${typing ? TYPING : answers.length === CHAT.length ? bot('고마워요. 이제 우리 집 트윈을 만들게요.') : ''}</div>`;
+      ${turns}${typing ? TYPING : answers.length === CHAT.length ? bot(agreed() ? '고마워요. 이제 우리 집 트윈을 만들게요.' : '알겠어요. 동의 없이는 이 집의 요금을 계산하지 않아요. 마음이 바뀌면 아래 "다시 답하기"로 바꿀 수 있어요.') : ''}</div>`;
   },
   ready: () => {
     const jan = result.months[0], bill = METERS.reduce((t, m) => t + cost(m, jan.daily[m].at(-1), params.tariff, jan.month), 0), away = params.onboarding.weekdayAway[answers[1]];
@@ -174,16 +176,20 @@ function render() {
   try { sessionStorage.setItem(KEEP, JSON.stringify({ unit: UNIT.id, hh: $('hh').value, scen: $('scen').value, start: Number($('start').value), seed: Math.max(1, Number($('seed').value) || 1),
     answers, step, scene, free, month, day, tab, prescribeMonth, declineMonth, flips: [...flips], as: [...asRequested] })); } catch { /* 저장소를 못 쓰면 이어 보기만 안 된다 */ }
   const cur = step === 'app' ? scene : step, at = STEPS.findIndex((s) => s.id === cur), next = STEPS[at + 1];
+  // 다음 장면 단추(설명과 아래 막대에 같은 것). 첫 대화를 끝내지 않았거나 동의하지 않은 채 넘어가는 것은 "건너뛰기"라고 밝히고 보조 단추로 낮춘다:
+  // 휴대폰 안의 답 버튼과 주 단추가 둘이 되지 않고, 말없이 기본 가구로 넘어가지 않는다
+  const skip = step === 'who' && !agreed();
+  const nextBtn = next && `<button type="button" class="story${skip ? ' skip' : ''}" data-go="${next.id}">${skip ? '건너뛰기' : '다음'} · ${next.label}</button>`;
   // 지금 장면만 펼친다: 지나간 시간, 설명, 직접 눌러 볼 것, 그리고 다음 장면으로 가는 버튼
   $('guide').innerHTML = STEPS.map((s) => (s.declined && declineMonth !== null ? { ...s, ...s.declined } : s)).map((s, i) => `<li${i === at ? ' aria-current="step"' : ''}><button type="button" data-go="${s.id}"><span>${i + 1}</span>${s.label}</button><div>
     <p class="when">${free && i === at ? '자유 둘러보기' : s.when}${i === at && step === 'app' ? ` · ${esc(result.months[month].label)} ${day}일` : ''}</p><h3>${s.title}</h3><p>${s.body}</p>${s.act ? `<p class="act">${s.act}</p>` : ''}
-    ${i !== at ? '' : next ? `<button type="button" class="story" data-go="${next.id}">다음 · ${next.label}</button>`
+    ${i !== at ? '' : next ? nextBtn
       : free ? '<p class="act">위 "시간 넘기기" 조작판에서 달과 날짜를 직접 넘겨 볼 수 있어요.</p>' : '<button type="button" class="story" data-end>자유롭게 둘러보기</button>'}</div></li>`).join('');
   // 좁은 화면용 아래 고정 막대(넓은 화면에서는 CSS가 숨긴다): 설명이 휴대폰 아래로 내려가도 다음 장면으로 갈 수 있게, 지금 장면과 다음 단추를 늘 보이는 곳에 둔다.
   // 눌러 볼 것(act)도 여기에 둔다: 설명을 읽고 올라와 기억해서 누르지 않게. 자유 둘러보기에서는 다음 단추 자리가 조작판으로 가는 단추가 된다(전부 지우는 "처음부터 다시 보기"는 조작판 안에 있다)
   const whereText = () => `${at + 1} / ${STEPS.length} · ${reading ? '휴대폰 보기' : '설명 보기'}`;
   $('nextbar').innerHTML = `${STEPS[at].act ? `<p class="act">${STEPS[at].act}</p>` : ''}<button type="button" class="where" data-guide><small>${whereText()}</small><b>${STEPS[at].label}</b></button>${next
-    ? `<button type="button" class="story" data-go="${next.id}">다음 · ${next.label}</button>`
+    ? nextBtn
     : free ? '<button type="button" class="story" data-time>시간 넘기기</button>' : '<button type="button" class="story" data-end>자유롭게 둘러보기</button>'}`;
   // 설명 보기 ↔ 휴대폰 보기: 설명으로 내려갔다가 같은 단추로 휴대폰으로 돌아온다
   const where = $('nextbar').querySelector('[data-guide]');
@@ -203,7 +209,7 @@ function render() {
     // 답하면 바로 트윈에 반영하고, 비서가 잠깐 답을 쓰는 것처럼 보인 뒤 다음 질문을 붙인다
     document.querySelectorAll('[data-ans]').forEach((b) => b.addEventListener('click', () => {
       answers.push(Number(b.dataset.ans)); prescribeMonth = declineMonth = null; typing = true; pop = 2; run();
-      later(() => { typing = false; pop = 1; render(); $('composer').querySelector('[data-ans], [data-go=ready]')?.focus(); });
+      later(() => { typing = false; pop = 1; render(); ($('composer').querySelector('[data-ans], [data-go=ready]') ?? $('chatReset'))?.focus(); });
     }));
     $('chatReset')?.addEventListener('click', () => { answers = []; run(); $('composer').querySelector('[data-ans]').focus(); });
     return;
@@ -226,7 +232,7 @@ function render() {
   const rx = () => (scene === 'learn' && learnLog().some((e) => e.month === month) ? learnCardHtml(learnLog(), month, P.personalize.prior) : rxCard(prev));
   const view = { home, rx, fx: () => fxCard(prev), ask: () => askView(mo) };
   paint(view[tab]());
-  const nAlert = Object.values(prev?.meters ?? {}).filter(flagged).length;
+  const nAlert = Object.entries(prev?.meters ?? {}).filter(([m, r]) => flagged(r) && !asRequested.has(`${prev.month}-${m}`)).length; // 접수한 알림은 세지 않는다
   $('tabs').innerHTML = TABS.map(([id, label]) => `<button type="button" data-tab="${id}"${id === tab ? ' aria-current="page"' : ''}>${label}${id === 'home' && nAlert ? `<small>알림 ${nAlert}</small>` : ''}</button>`).join('');
   document.querySelectorAll('[data-q]').forEach((b) => b.addEventListener('click', () => ask(b.dataset.q)));
   $('askForm')?.addEventListener('submit', (e) => { e.preventDefault(); ask($('askInput').value); });
@@ -257,7 +263,12 @@ function paint(html) {
     screen.scrollTop = screen.scrollHeight;
     pop = 0;
   }
+  markMore();
 }
+// 휴대폰 화면 아래에 내용이 더 있으면 아랫부분을 흐리게 해 이어짐을 알린다(스크롤 막대를 숨겼으므로, resident.html .more)
+function markMore() { const s = $('screen'); s.classList.toggle('more', s.scrollHeight - s.scrollTop - s.clientHeight > 8); }
+$('screen').addEventListener('scroll', markMore, { passive: true });
+new ResizeObserver(markMore).observe($('screen')); // 화면을 그린 뒤 탭 줄(알림 배지)이나 창 크기가 바뀌어 보이는 높이가 달라질 때
 
 // 숫자 롤링: 화면에 들어올 때 큰 숫자(.big의 첫 글자 노드)를 0에서 최종값까지 올린다. 값 자체는 바꾸지 않는다
 function rollNumbers() {
@@ -282,7 +293,7 @@ function composerHtml() {
   const quick = (list, attr) => `<div class="quick">${list.map((o, i) => `<button type="button" class="chip" data-${attr}="${attr === 'ans' ? i : esc(o)}">${esc(o)}</button>`).join('')}</div>`;
   const row = (on) => `<form id="askForm" class="askrow"><input id="askInput" type="text" placeholder="${on ? '궁금한 걸 물어보세요' : '위 답변 중에서 골라 주세요'}" aria-label="${on ? '비서에게 질문' : '답변 입력 (데모에서는 잠겨 있어요)'}"${on ? '' : ' disabled'}><button type="submit" class="send"${on ? '' : ' disabled'}>보내기</button></form>`;
   if (step === 'who') return answers.length === CHAT.length && !typing
-    ? '<div class="obnav"><button class="cta ghost" id="chatReset">다시 답하기</button><button class="cta" data-go="ready">다음</button></div>'
+    ? `<div class="obnav"><button class="cta ghost" id="chatReset">다시 답하기</button>${agreed() ? '<button class="cta" data-go="ready">다음</button>' : ''}</div>` // 동의하지 않았으면 트윈을 만들러 가는 단추가 없다
     : quick(typing ? [] : CHAT[answers.length].options, 'ans') + row(false);
   return step === 'app' && tab === 'ask' ? quick(SUGGESTIONS, 'q') + row(true) : '';
 }
@@ -326,7 +337,7 @@ function billCard(prev) {
   const rows = METERS.map((m) => { const r = prev.meters[m]; return `<tr><th>${METER[m].label}</th><td>${fmt(r.actual)} ${METER[m].unit}</td><td>${fmt(r.sim, 1)} ${METER[m].unit}</td></tr>`; }).join('');
   return `<section class="card" aria-labelledby="bill-h">
     <h2 id="bill-h">지난달 고지서 대조 · ${esc(prev.label)}</h2>
-    <table class="evt"><thead><tr><th>계량</th><th>고지서</th><th>트윈 계산</th></tr></thead><tbody>${rows}</tbody></table>
+    <table class="evt"><thead><tr><th>종류</th><th>고지서</th><th>트윈 계산</th></tr></thead><tbody>${rows}</tbody></table>
     <div class="banner ${v.kind === 'flag' ? 'warn' : 'ok'}">${line}</div>
   </section>`;
 }
@@ -372,15 +383,16 @@ function askView(mo) {
 function alertCards(prev) {
   if (!prev) return '';
   return Object.entries(prev.meters).filter(([, r]) => flagged(r)).map(([m, r]) => {
-    const [title, body] = ALERT[r.type] ?? ['확인이 필요해요', ''];
-    const key = `${prev.month}-${m}`;
+    const [title, body, tip] = ALERT[r.type] ?? ['확인이 필요해요', ''];
+    const key = `${prev.month}-${m}`, sent = asRequested.has(key);
     const more = r.actual - r.sim;
     return `<section class="card alert" aria-labelledby="al-${key}">
-      <h2 id="al-${key}">${r.status === 'alert' ? '확인 필요' : '지켜보는 중'} · ${METER[m].label} · ${esc(title)}</h2>
+      <h2 id="al-${key}">${sent ? 'A/S 접수됨' : r.status === 'alert' ? '확인 필요' : '지켜보는 중'} · ${METER[m].label} · ${esc(title)}</h2>
       <p style="margin:0">${esc(body)}</p>
       <p class="sub">${esc(prev.label)} 고지서가 생활 패턴으로 설명되는 양보다 <b>${fmt(more, 1)}${METER[m].unit}</b> 많았어요${r.lossWon ? ` · 한 달 약 <b>${won(r.lossWon)}</b> 더 나감` : ''}.</p>
+      ${tip && !sent ? `<p class="note">${esc(tip)}</p>` : ''}
       ${r.status === 'alert'
-        ? (asRequested.has(key) ? '<button class="cta ghost" disabled>A/S 접수했어요 (데모)</button>' : `<button class="cta" data-as="${key}">관리사무소 A/S 접수</button>`)
+        ? (sent ? '<button class="cta ghost" disabled>A/S 접수했어요 (데모)</button>' : `<button class="cta" data-as="${key}">관리사무소 A/S 접수</button>`)
         : '<p class="note">한 달 더 보고 같은 패턴이면 알려 드릴게요.</p>'}
     </section>`;
   }).join('');
