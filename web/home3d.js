@@ -291,6 +291,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
 });
 renderer.domElement.addEventListener('pointercancel', () => { if (held) controls.enabled = true; held = null; down = null; }); // 누른 채 놓친 경우(창 전환 등)에도 잡은 상태를 푼다
 renderer.domElement.addEventListener('pointermove', (e) => (renderer.domElement.style.cursor = pick(e) ? 'pointer' : 'grab'));
+renderer.domElement.addEventListener('pointerdown', () => stage.classList.add('touched'), { once: true }); // 좁은 화면에서는 집을 한 번 만지면 조작 안내를 접어 집이 더 보이게 한다(live.html)
 
 const elecKw = (p) => Object.entries(p).filter(([k]) => !k.startsWith('gas:')).reduce((s, [, v]) => s + v, 0);
 const gasRate = (p) => Object.entries(p).filter(([k]) => k.startsWith('gas:')).reduce((s, [, v]) => s + v, 0);

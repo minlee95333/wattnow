@@ -51,6 +51,24 @@ export const chatQuestions = (ob) => [
   { q: '마지막이에요. 요금을 미리 계산하려면 월패드의 기기 사용 기록과 매달 관리비 고지서의 사용량이 필요해요. 이 집 계산에만 쓸게요. 사용해도 될까요?', options: ['동의해요'] },
 ];
 
+// 저장해 둔 진행 상태(sessionStorage의 JSON)를 되읽는다: "우리 집 3D"에 다녀와도 보던 장면에서 이어 보게.
+// 브라우저에 남아 있던 값이라 믿지 않는다. 깨졌거나 코드가 바뀌기 전의 값이면 null을 돌려주고, 화면은 처음부터 시작한다
+// p = params(가구 유형·이상 시나리오·처음 설정 선택지), units = 고를 수 있는 호실 id, tabs = 앱 탭 id
+export function restoreState(raw, p, units, tabs) {
+  try {
+    const s = JSON.parse(raw), int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi, monthOrNull = (v) => v === null || int(v, 0, 23);
+    const q = chatQuestions(p.onboarding);
+    const ok = (ONBOARDING.includes(s.step) || (s.step === 'app' && STEPS.some((x) => x.id === s.scene && x.at)))
+      && units.includes(s.unit) && Object.hasOwn(p.households, s.hh) && (s.scen === '' || Object.hasOwn(p.evaluation.anomalies, s.scen)) && int(s.start, 12, 23) && int(s.seed, 1, 1e9)
+      && Array.isArray(s.answers) && s.answers.length <= q.length && s.answers.every((a, i) => int(a, 0, q[i].options.length - 1))
+      && int(s.month, 0, 23) && int(s.day, 1, 31) && tabs.includes(s.tab) && monthOrNull(s.prescribeMonth) && monthOrNull(s.declineMonth)
+      && typeof s.free === 'boolean' && [s.flips, s.as].every(Array.isArray) && s.flips.every((m) => int(m, 0, 23)) && s.as.every((k) => typeof k === 'string');
+    return ok ? s : null;
+  } catch {
+    return null; // JSON이 아니거나 null·숫자처럼 모양이 다른 값
+  }
+}
+
 // 대화의 답(선택지 번호 배열) → 트윈 입력. 원본 households는 바꾸지 않고, 고른 유형의 평일 낮 부재 확률만 덮어쓴 사본을 돌려준다
 export function applyOnboarding(households, ob, [personsIdx, awayIdx]) {
   const who = ob.persons[personsIdx], away = ob.weekdayAway[awayIdx], id = who.household;

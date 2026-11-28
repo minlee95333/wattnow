@@ -18,12 +18,14 @@
   /* 좁은 화면: 설명이 휴대폰 아래로 내려가므로 "다음" 단추를 화면 아래에 고정한다. 누르면 바뀐 휴대폰 화면이 보이게 올려 준다(resident.js showPhone) */
   .nextbar { display: none; }
   @media (max-width: 59.99em) {
-    .nextbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-3); align-items: center; padding: var(--space-2) var(--gutter) calc(var(--space-2) + env(safe-area-inset-bottom)); background: var(--surface-raised); border-top: 1px solid var(--border); }
+    .nextbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-1) var(--space-3); align-items: center; padding: var(--space-2) var(--gutter) calc(var(--space-2) + env(safe-area-inset-bottom)); background: var(--surface-raised); border-top: 1px solid var(--border); }
     .nextbar .where { display: grid; min-height: 48px; align-content: center; padding: 0; border: 0; background: none; color: var(--text); text-align: left; cursor: pointer; }
     .nextbar .where small { font-size: var(--text-xs); color: var(--accent-text); }
     .nextbar .where b { font-size: var(--text-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .nextbar .story { min-height: 48px; padding: 0 var(--space-4); border: 1px solid var(--accent-solid); border-radius: var(--radius-md); background: var(--accent-solid); color: var(--accent-on-solid); font-size: var(--text-sm); font-weight: 700; white-space: nowrap; cursor: pointer; }
-    .stage { padding-bottom: calc(var(--space-8) + 72px); } /* 고정 막대에 가려지지 않게 */
+    /* 이 장면에서 휴대폰으로 눌러 볼 것: 설명은 휴대폰 아래로 내려가 있으므로 늘 보이는 막대에 둔다. 두 줄까지만(전체 글은 "설명 보기") */
+    .nextbar .act { grid-column: 1 / -1; margin: 0; font-size: var(--text-xs); line-height: 1.5; color: var(--text); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+    .stage { padding-bottom: calc(var(--space-8) + 116px); } /* 고정 막대에 가려지지 않게 */
     .phone, .guide li[aria-current] { scroll-margin-top: var(--space-3); }
   }
   /* 휴대폰 틀(기기 그림이라 모서리·테두리는 토큰 밖 값): 높이를 고정하고 가운데(main)만 스크롤, 하단에 탭 바 */
@@ -73,7 +75,8 @@
   .home { font-size: var(--text-xs); color: var(--text-secondary); }
   .phone h1 { font-size: var(--text-xl); letter-spacing: 0; line-height: 1.4; font-weight: 700; margin: 2px 0 0; }
   .date { font-size: var(--text-sm); font-weight: 600; color: var(--text-secondary); }
-  .time { margin-top: var(--space-5); padding: var(--space-4); border: 1px dashed var(--border-strong); border-radius: var(--radius-md); }
+  /* scroll-margin: 조작판으로 화면을 옮길 때(resident.js showTime) 위의 고정 띠와 아래 고정 막대에 가려지지 않게 */
+  .time { margin-bottom: var(--space-5); padding: var(--space-4); border: 1px dashed var(--border-strong); border-radius: var(--radius-md); scroll-margin: 88px 0 136px; }
   .monthnav { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
   .monthnav button { width: 44px; height: 44px; border-radius: var(--radius-md); border: 1px solid var(--border-field); background: transparent; color: var(--text); font-size: 18px; cursor: pointer; }
   .monthnav button:disabled { opacity: .3; cursor: default; }
@@ -247,9 +250,7 @@
   </div>
 
   <aside class="guide" aria-label="화면 설명">
-    <p class="eyebrow">입주민이 겪는 순서 · "다음"을 누르면 시간이 흘러요</p>
-    <ol id="guide"></ol>
-    <!-- 달·날짜 넘기기는 실제 앱에 없는 데모 조작이라 폰 밖에 둔다 -->
+    <!-- 달·날짜 넘기기는 실제 앱에 없는 데모 조작이라 폰 밖에 둔다. 설명 맨 위에 둔다: 넓은 화면에서는 휴대폰 옆, 좁은 화면에서는 휴대폰 바로 아래라 조작과 결과가 함께 보인다 -->
     <div class="time" id="timeBox" hidden>
       <p class="eyebrow">시간 넘기기 · 데모 조작 (실제 앱에는 없어요)</p>
       <div class="monthnav">
@@ -258,7 +259,11 @@
         <button id="next" aria-label="다음 달">›</button>
       </div>
       <label class="today">오늘 <input id="day" type="range" min="1" max="28" value="15" aria-label="이번 달 날짜"> <span id="dayLabel"></span></label>
+      <!-- 전부 지우는 버튼이라 "자유롭게 둘러보기"가 있던 자리(주 버튼)에 두지 않는다: 두 번 눌러 지우는 실수를 막는다 -->
+      <button type="button" class="cta ghost" id="restart">처음부터 다시 보기</button>
     </div>
+    <p class="eyebrow">입주민이 겪는 순서 · "다음"을 누르면 시간이 흘러요</p>
+    <ol id="guide"></ol>
   </aside>
 
   <details class="demo">

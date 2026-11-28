@@ -9,7 +9,7 @@ import { evidenceHtml } from './evidence.js';
 import { resultCardHtml, missedCardHtml, learnCardHtml } from './result-card.js';
 import { runPersonalized } from '../src/personalize.js';
 import { building, unitFromQuery, unitById, listUnits, deriveUnit } from '../src/building.js';
-import { STEPS, ONBOARDING, STORY, chatQuestions, applyOnboarding } from './resident-steps.js';
+import { STEPS, ONBOARDING, STORY, chatQuestions, applyOnboarding, restoreState } from './resident-steps.js';
 import { monthVerdict, rewindFlow } from './analysis-core.js';
 import { monthLabel } from '../src/weather.js';
 
@@ -65,6 +65,18 @@ $('hh').value = 'couple2';
 // 이야기 속 이상(몇 달 뒤 대기전력 증가)을 처음부터 걸어 둔다. 시작 달 전에는 정상 세대와 같다
 $('scen').value = STORY.anomaly;
 $('start').value = STORY.anomalyStart;
+
+// 진행 상태를 이 탭에 남겨 둔다(sessionStorage): "우리 집 3D"에 다녀오거나 새로 고쳐도 보던 장면에서 이어 본다.
+// 저장소를 못 쓰는 브라우저나 믿을 수 없는 값이면 처음부터 시작한다(검증은 resident-steps.js restoreState)
+const KEEP = 'wattnow-resident';
+const kept = (() => { try { return restoreState(sessionStorage.getItem(KEEP), params, listUnits().map((u) => u.id), TABS.map(([id]) => id)); } catch { return null; } })();
+if (kept) {
+  setUnit(unitById(kept.unit));
+  for (const id of ['hh', 'scen', 'start', 'seed']) $(id).value = kept[id];
+  ({ answers, step, scene, free, month, day, tab, prescribeMonth, declineMonth } = kept);
+  flips = new Set(kept.flips);
+  for (const k of kept.as) asRequested.add(k);
+}
 
 function run() {
   const a = params.evaluation.anomalies[$('scen').value];
@@ -147,26 +159,41 @@ function go(id) {
 
 // 좁은 화면에서는 설명이 휴대폰 아래에 쌓인다. 장면을 넘기면 바뀐 휴대폰 화면이 보이도록 올려 준다(넓은 화면은 나란히 있어 그대로)
 const NARROW = matchMedia('(max-width: 59.99em)');
+let reading = false; // 좁은 화면에서 아래 막대의 "설명 보기"로 설명에 내려가 있는 중(같은 단추가 "휴대폰 보기"가 된다)
 function showPhone() {
+  reading = false;
   if (NARROW.matches) document.querySelector('.phone').scrollIntoView({ block: 'start' });
+}
+// 자유 둘러보기의 시간 넘기기 조작판을 화면 안으로 데려오고 날짜 막대에 초점을 둔다(누른 결과가 어디에 생겼는지 바로 보이게)
+function showTime() {
+  $('timeBox').scrollIntoView({ block: 'nearest' });
+  $('day').focus({ preventScroll: true });
 }
 
 function render() {
+  try { sessionStorage.setItem(KEEP, JSON.stringify({ unit: UNIT.id, hh: $('hh').value, scen: $('scen').value, start: Number($('start').value), seed: Math.max(1, Number($('seed').value) || 1),
+    answers, step, scene, free, month, day, tab, prescribeMonth, declineMonth, flips: [...flips], as: [...asRequested] })); } catch { /* 저장소를 못 쓰면 이어 보기만 안 된다 */ }
   const cur = step === 'app' ? scene : step, at = STEPS.findIndex((s) => s.id === cur), next = STEPS[at + 1];
   // 지금 장면만 펼친다: 지나간 시간, 설명, 직접 눌러 볼 것, 그리고 다음 장면으로 가는 버튼
   $('guide').innerHTML = STEPS.map((s) => (s.declined && declineMonth !== null ? { ...s, ...s.declined } : s)).map((s, i) => `<li${i === at ? ' aria-current="step"' : ''}><button type="button" data-go="${s.id}"><span>${i + 1}</span>${s.label}</button><div>
-    <p class="when">${s.when}${i === at && step === 'app' ? ` · ${esc(result.months[month].label)} ${day}일` : ''}</p><h3>${s.title}</h3><p>${s.body}</p>${s.act ? `<p class="act">${s.act}</p>` : ''}
+    <p class="when">${free && i === at ? '자유 둘러보기' : s.when}${i === at && step === 'app' ? ` · ${esc(result.months[month].label)} ${day}일` : ''}</p><h3>${s.title}</h3><p>${s.body}</p>${s.act ? `<p class="act">${s.act}</p>` : ''}
     ${i !== at ? '' : next ? `<button type="button" class="story" data-go="${next.id}">다음 · ${next.label}</button>`
-      : `<button type="button" class="story" id="storyEnd" data-end>${free ? '처음부터 다시 보기' : '자유롭게 둘러보기'}</button>${free ? '<p class="act">아래 조작판에서 달과 날짜를 직접 넘겨 볼 수 있어요.</p>' : ''}`}</div></li>`).join('');
-  // 좁은 화면용 아래 고정 막대(넓은 화면에서는 CSS가 숨긴다): 설명이 휴대폰 아래로 내려가도 다음 장면으로 갈 수 있게, 지금 장면과 다음 단추를 늘 보이는 곳에 둔다
-  $('nextbar').innerHTML = `<button type="button" class="where" data-guide><small>${at + 1} / ${STEPS.length} · 설명 보기</small><b>${STEPS[at].label}</b></button>${next
+      : free ? '<p class="act">위 "시간 넘기기" 조작판에서 달과 날짜를 직접 넘겨 볼 수 있어요.</p>' : '<button type="button" class="story" data-end>자유롭게 둘러보기</button>'}</div></li>`).join('');
+  // 좁은 화면용 아래 고정 막대(넓은 화면에서는 CSS가 숨긴다): 설명이 휴대폰 아래로 내려가도 다음 장면으로 갈 수 있게, 지금 장면과 다음 단추를 늘 보이는 곳에 둔다.
+  // 눌러 볼 것(act)도 여기에 둔다: 설명을 읽고 올라와 기억해서 누르지 않게. 자유 둘러보기에서는 다음 단추 자리가 조작판으로 가는 단추가 된다(전부 지우는 "처음부터 다시 보기"는 조작판 안에 있다)
+  const whereText = () => `${at + 1} / ${STEPS.length} · ${reading ? '휴대폰 보기' : '설명 보기'}`;
+  $('nextbar').innerHTML = `${STEPS[at].act ? `<p class="act">${STEPS[at].act}</p>` : ''}<button type="button" class="where" data-guide><small>${whereText()}</small><b>${STEPS[at].label}</b></button>${next
     ? `<button type="button" class="story" data-go="${next.id}">다음 · ${next.label}</button>`
-    : `<button type="button" class="story" data-end>${free ? '처음부터 다시 보기' : '자유롭게 둘러보기'}</button>`}`;
-  $('nextbar').querySelector('[data-guide]').addEventListener('click', () => $('guide').querySelector('[aria-current]').scrollIntoView({ block: 'start' }));
-  document.querySelectorAll('[data-end]').forEach((b) => b.addEventListener('click', () => {
-    if (!free) { free = true; render(); return; }
-    free = false; answers = []; prescribeMonth = declineMonth = null; flips.clear(); asRequested.clear(); step = ONBOARDING[0]; scene = null; run(); showPhone();
-  }));
+    : free ? '<button type="button" class="story" data-time>시간 넘기기</button>' : '<button type="button" class="story" data-end>자유롭게 둘러보기</button>'}`;
+  // 설명 보기 ↔ 휴대폰 보기: 설명으로 내려갔다가 같은 단추로 휴대폰으로 돌아온다
+  const where = $('nextbar').querySelector('[data-guide]');
+  where.addEventListener('click', () => {
+    reading = !reading;
+    where.querySelector('small').textContent = whereText();
+    (reading ? $('guide').querySelector('[aria-current]') : document.querySelector('.phone')).scrollIntoView({ block: 'start' });
+  });
+  $('nextbar').querySelector('[data-time]')?.addEventListener('click', showTime);
+  document.querySelectorAll('[data-end]').forEach((b) => b.addEventListener('click', () => { free = true; render(); showTime(); }));
   $('appHead').hidden = $('tabs').hidden = step !== 'app';
   $('timeBox').hidden = step !== 'app' || !free; // 달·날짜 조작판은 이야기를 다 본 뒤에만
   $('liveLink').href = `/web/live.html?unit=${UNIT.id}&hh=${result.householdId}`;
@@ -397,6 +424,12 @@ function rxCard(prev) {
   </section>`;
 }
 
+// 처음부터 다시 보기: 답·처방·기록을 모두 지우고 처음 설정으로 돌아간다
+$('restart').addEventListener('click', () => {
+  free = false; answers = []; prescribeMonth = declineMonth = null; flips.clear(); asRequested.clear(); step = ONBOARDING[0]; scene = null;
+  run(); showPhone();
+  $('guide').querySelector('[aria-current] .story').focus({ preventScroll: NARROW.matches }); // 누른 단추가 사라지므로 초점을 첫 장면의 다음 단추로 옮긴다
+});
 $('prev').addEventListener('click', () => { month = Math.max(FIRST, month - 1); chat = []; typing = false; render(); });
 $('next').addEventListener('click', () => { month = Math.min(LAST, month + 1); chat = []; typing = false; render(); });
 $('day').addEventListener('input', (e) => { day = Number(e.target.value); render(); });

@@ -13,7 +13,6 @@
   html, body { height: 100%; }
   body { display: grid; grid-template-columns: 1fr 400px; grid-template-rows: auto 1fr; }
   .appnav { grid-column: 1 / -1; }
-  @media (max-width: 980px) { body { grid-template-columns: 1fr; grid-template-rows: auto 62vh auto; } }
   #stage { position: relative; overflow: hidden; min-height: 400px; }
   #stage canvas { display: block; }
   #labels { position: absolute; inset: 0; pointer-events: none; }
@@ -33,7 +32,9 @@
   .seg button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--surface); font-weight: 600; }
   #toolbar .toolbar { flex-wrap: wrap; row-gap: 6px; }
   /* 겹쳐 보기 범례. 색 띠 바탕은 바닥에 얹힌 모습에 가깝게 어두운 중립색(채광·환기는 옅음이 곧 값이라 바탕이 있어야 보인다) */
-  .legend { position: absolute; left: 12px; bottom: 48px; width: min(300px, calc(100% - 24px)); padding: 10px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); font-size: 12px; color: var(--ink2); }
+  .foot { position: absolute; left: 12px; right: 12px; bottom: 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; pointer-events: none; }
+  .foot > * { pointer-events: auto; }
+  .legend { width: min(300px, 100%); padding: 10px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); font-size: 12px; color: var(--ink2); }
   .legend b { display: block; color: var(--ink); font-size: 13px; }
   .legend .ramp { height: 12px; margin-top: 8px; border-radius: 2px; background: #6f675d; overflow: hidden; }
   .legend .ramp i { display: block; height: 100%; }
@@ -48,7 +49,9 @@
   .clock { white-space: normal; text-wrap: balance; }
   .meta, .note, .hint { text-wrap: pretty; }
   .legend #probe { min-height: 1.5em; color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
-  .hint { position: absolute; left: 12px; bottom: 12px; font-size: 12px; color: var(--ink2); background: var(--surface); padding: 4px 10px; border-radius: var(--radius-md); border: 1px solid var(--line); }
+  .hint .touch { display: none; }
+  @media (pointer: coarse) { .hint .mouse { display: none; } .hint .touch { display: inline; } }
+  .hint { font-size: 12px; color: var(--ink2); background: var(--surface); padding: 4px 10px; border-radius: var(--radius-md); border: 1px solid var(--line); }
 
   #app { background: var(--page); border-left: 1px solid var(--line); overflow: auto; padding: 12px; display: grid; gap: 10px; align-content: start; }
   .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; }
@@ -97,6 +100,21 @@
   details.card[open] > summary::after { content: "접기"; }
   svg { width: 100%; height: auto; display: block; }
   svg text { font-size: 10px; fill: var(--muted); }
+  /* 좁은 화면(휴대폰): 3D 집 위, 기기 패널 아래. 집을 덮던 것을 줄인다(390×844에서 3D 영역의 62%를 덮었다)
+     - 툴바는 한 줄로 두고 옆으로 넘긴다. 가장 자주 쓰는 겹쳐 보기를 맨 앞에 둔다
+     - 범례는 제목·색 띠·눈금만 남긴다(설명 글과 가리킨 곳의 값은 넓은 화면에서). 조작 안내는 집을 한 번 만지면 접는다
+     - 패널이 스스로 스크롤할 자리를 넉넉히 준다(3D와 기기 목록이 한 화면에 함께 보이게 반씩) */
+  @media (max-width: 980px) {
+    body { grid-template-columns: 1fr; grid-template-rows: auto 50vh minmax(0, 1fr); }
+    #stage { min-height: 300px; }
+    #app { border-left: 0; border-top: 1px solid var(--line); }
+    #toolbar .toolbar { display: flex; flex-wrap: nowrap; max-width: 100%; overflow-x: auto; }
+    #toolbar .toolbar > * { flex: none; }
+    #toolbar .seg { order: -1; }
+    #toolbar .sep { display: none; }
+    .legend p { display: none; }
+    #stage.touched .hint { display: none; } /* 집을 한 번 만진 뒤에는 조작 안내를 접는다(home3d.js) */
+  }
 </style>
 </head>
 <body>
@@ -123,14 +141,17 @@
     </div>
   </div>
   <!-- 겹쳐 보기 범례: 색 띠 + 눈금 + 무엇을 계산한 값인지 한 줄 + 가리킨 곳의 값(색만으로 읽지 않게) -->
-  <div class="legend" id="legend" hidden>
-    <b id="lgTitle"></b>
-    <div class="ramp"><i id="lgRamp"></i></div>
-    <div class="ticks" id="lgTicks"></div>
-    <p id="lgNote"></p>
-    <p id="probe"></p>
+  <!-- 범례와 조작 안내는 한 묶음으로 아래에 쌓는다: 안내가 두 줄이 되어도 범례를 가리지 않는다 -->
+  <div class="foot">
+    <div class="legend" id="legend" hidden>
+      <b id="lgTitle"></b>
+      <div class="ramp"><i id="lgRamp"></i></div>
+      <div class="ticks" id="lgTicks"></div>
+      <p id="lgNote"></p>
+      <p id="probe"></p>
+    </div>
+    <div class="hint">기기를 누르면 켜고 꺼요 · 기기를 끌면 자리를 옮겨요 · 빈 곳을 끌면 회전 · <span class="mouse">휠로 확대</span><span class="touch">두 손가락으로 확대</span></div>
   </div>
-  <div class="hint">기기를 누르면 켜고 꺼요 · 기기를 끌면 자리를 옮겨요 · 빈 곳을 끌면 회전 · 휠로 확대</div>
 </div>
 
 <aside id="app" aria-label="입주민 앱">

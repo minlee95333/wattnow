@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { STEPS, ONBOARDING, STORY, chatQuestions, applyOnboarding } from '../web/resident-steps.js';
+import { STEPS, ONBOARDING, STORY, chatQuestions, applyOnboarding, restoreState } from '../web/resident-steps.js';
 import { monthVerdict, rewindFlow } from '../web/analysis-core.js';
 import { building, listUnits, deriveUnit } from '../src/building.js';
 import { runScenario, params, accumulateVerify } from '../src/scenario.js';
@@ -154,4 +154,45 @@ test('처음 설정 입력: 단지 이름·호실·생활 유형 선택지가 �
   assert.ok(listUnits().length > 1 && Object.keys(params.households).length > 1);
   const ua = (id) => deriveUnit(listUnits().find((u) => u.id === id)).uaKwPerK;
   assert.ok(ua('17-1') > ua('5-2'), '지붕 아래 끝 세대가 가운데 세대보다 열손실이 크다');
+});
+
+test('진행 상태 되읽기: 3D에 다녀와도 보던 장면에서 잇고, 깨지거나 범위를 벗어난 저장값은 버리고 처음부터 시작한다', () => {
+  const units = listUnits().map((u) => u.id), tabs = ['home', 'rx', 'fx', 'ask'];
+  const good = { unit: units[0], hh: 'couple2', scen: STORY.anomaly, start: STORY.anomalyStart, seed: 1, answers: [0, 1], step: 'app', scene: 'alert', free: false,
+    month: 16, day: 5, tab: 'home', prescribeMonth: STORY.prescribeMonth, declineMonth: null, flips: [14], as: ['15-elec'] };
+  const read = (s) => restoreState(typeof s === 'string' ? s : JSON.stringify(s), params, units, tabs);
+  assert.deepEqual(read(good), good, '저장한 그대로 되읽는다');
+  assert.equal(read({ ...good, step: 'who', scene: null }).step, 'who', '처음 설정 단계도 잇는다');
+  assert.equal(read({ ...good, scen: '' }).scen, '', '이상 없음(정상)도 저장값이다');
+  // 저장소가 비었거나(null) JSON이 아니거나 모양이 다르면 처음부터
+  for (const raw of [null, '', '{', 'null', '7', '[]']) assert.equal(restoreState(raw, params, units, tabs), null, String(raw));
+  // 한 칸이라도 범위를 벗어나면 통째로 버린다(반쯤 맞는 상태로 화면을 그리지 않는다)
+  const bad = { unit: '999-9', hh: 'nobody', scen: 'nothing', start: 3, seed: 0, answers: [99], step: 'app2', scene: 'where', month: 24, day: 0, tab: 'x',
+    prescribeMonth: -1, declineMonth: 1.5, free: 'yes', flips: [40], as: [1] };
+  for (const [k, v] of Object.entries(bad)) assert.equal(read({ ...good, [k]: v }), null, `${k} = ${JSON.stringify(v)}`);
+  for (const k of Object.keys(good)) { const s = { ...good }; delete s[k]; assert.equal(read(s), null, `${k} 없음`); }
+});
+
+test('사용성 회귀: 시간 넘기기 조작판은 설명 맨 위에 있고, 전부 지우는 버튼은 주 버튼 자리가 아니라 조작판 안에 있다', () => {
+  const read = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
+  const html = read('../web/resident.html'), js = read('../web/resident.js');
+  const box = html.slice(html.indexOf('id="timeBox"'), html.indexOf('id="guide"'));
+  assert.ok(html.indexOf('id="timeBox"') > 0 && html.indexOf('id="timeBox"') < html.indexOf('id="guide"'), '조작판이 장면 목록보다 먼저 온다(넓은 화면: 휴대폰 옆, 좁은 화면: 휴대폰 바로 아래)');
+  assert.ok(box.includes('id="restart"') && box.includes('처음부터 다시 보기'), '처음부터 다시 보기는 조작판 안에 있다');
+  assert.equal(js.match(/처음부터 다시 보기'/g), null, '화면을 그리는 코드가 "자유롭게 둘러보기" 자리에 지우는 버튼을 만들지 않는다');
+  assert.equal(js.match(/data-end>자유롭게 둘러보기</g).length, 2, '자유롭게 둘러보기 단추는 설명과 아래 막대에 하나씩');
+  // 좁은 화면의 아래 막대: 눌러 볼 것을 보이고, 설명에 내려갔다가 같은 단추로 돌아온다
+  assert.ok(js.includes('`<p class="act">${STEPS[at].act}</p>`') && html.includes('.nextbar .act'), '아래 막대에 눌러 볼 것이 있다');
+  assert.ok(js.includes("'휴대폰 보기' : '설명 보기'"), '설명 보기 ↔ 휴대폰 보기');
+  for (const s of STEPS.filter((x) => x.act)) assert.ok(s.act.split('. ')[0].length <= 40, `${s.id}: 눌러 볼 것의 첫 문장은 두 줄 안에 든다`);
+});
+
+test('사용성 회귀: 우리 집 3D의 범례와 조작 안내는 한 묶음으로 쌓이고, 좁은 화면에서는 툴바가 한 줄이다', () => {
+  const html = readFileSync(new URL('../web/live.html', import.meta.url), 'utf8');
+  const foot = html.slice(html.indexOf('<div class="foot">'), html.indexOf('<aside id="app"'));
+  assert.ok(foot.includes('id="legend"') && foot.includes('class="hint"'), '범례와 안내가 같은 묶음 안에 있다');
+  assert.ok(!/\.(legend|hint) \{[^}]*position: absolute/.test(html), '범례와 안내를 따로 띄우지 않는다(겹침의 원인)');
+  assert.ok(foot.includes('class="touch"') && html.includes('@media (pointer: coarse)'), '터치 기기에는 터치용 안내 문구');
+  const narrow = html.slice(html.lastIndexOf('@media (max-width: 980px)'));
+  for (const rule of ['flex-wrap: nowrap', 'overflow-x: auto', '.legend p { display: none; }', '#stage.touched .hint { display: none; }']) assert.ok(narrow.includes(rule), rule);
 });
