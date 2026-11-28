@@ -66,14 +66,19 @@ export function runTool(name, args, ctx) {
 //   history = 지난 턴까지 주고받은 메시지. 모델이 돌려준 내용은 고치지 않고 그대로 이어 붙인다(생각 블록을 바꾸면 다음 요청이 거절된다)
 // 반환은 answer와 같은 모양에 messages(다음 질문의 history)가 붙는다. 실패(거절·빈 답·도구만 되풀이)는 던지고, 화면이 준비된 응답으로 대신한다
 const MAX_TURNS = 4;
+// 이어 붙일 기록의 한도(메시지 수). 서버는 한 요청에 16개까지 받고 질문 하나가 도구를 부르면 최대 7개가 더 붙는다.
+// 넘으면 앞을 잘라내지 않고 새 대화로 시작한다(앞부분만 지우면 남은 생각 블록이 원래 대화와 달라져 거절될 수 있다)
+const MAX_HISTORY = 8;
 export async function answerLLM(question, ctx, post, history = []) {
-  const messages = [...history, { role: 'user', content: String(question ?? '').trim() }];
+  const messages = [...(history.length > MAX_HISTORY ? [] : history), { role: 'user', content: String(question ?? '').trim() }];
   const toolCalls = [];
   for (let turn = 0; turn < MAX_TURNS; turn++) {
     const res = await post({ messages, month: ctx.month, day: ctx.day });
     if (res?.stop_reason === 'refusal' || !Array.isArray(res?.content)) throw new Error('assistant: refused or malformed');
     messages.push({ role: 'assistant', content: res.content });
     const calls = res.content.filter((b) => b.type === 'tool_use');
+    // 도구를 부르다 끊긴 턴(max_tokens 등)은 답으로 쓰지 않는다: 결과 없는 도구 호출이 기록에 남으면 다음 요청이 거절된다
+    if (res.stop_reason !== 'tool_use' && calls.length) throw new Error('assistant: truncated tool call');
     if (res.stop_reason !== 'tool_use' || !calls.length) {
       const text = res.content.filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
       if (!text) throw new Error('assistant: empty answer');

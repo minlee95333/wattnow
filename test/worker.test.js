@@ -114,3 +114,23 @@ test('이어받은 턴 정리: 다른 모델이 이어받기 전의 생각·도�
   const mixed = [{ type: 'thinking' }, use('t0', 'x', {}), { type: 'text', text: '앞' }, { type: 'fallback' }, { type: 'thinking' }, use('t1', 'x', {}), { type: 'text', text: '뒤' }];
   assert.deepEqual(echoable(mixed).map((b) => b.type), ['text', 'fallback', 'thinking', 'tool_use', 'text']);
 });
+
+test('코드 리뷰 회귀: 기록이 길어지면 새 대화로 시작해 서버 한도(메시지 16개)를 넘지 않는다', async () => {
+  // 수정 전 버그: 기록을 끝없이 이어 붙여 다섯 번째 질문쯤 서버가 거절 → 그 방문 내내 준비된 응답만 나옴
+  let history = [];
+  for (let i = 0; i < 12; i++) {
+    const { post, sent } = scripted(
+      { stop_reason: 'tool_use', content: [use(`a${i}`, 'get_rx_effect', { month: 13 })] },
+      { stop_reason: 'tool_use', content: [use(`b${i}`, 'get_bill_diagnosis', { month: 13 })] },
+      { stop_reason: 'tool_use', content: [use(`c${i}`, 'get_rewind_rx', { month: 13 })] },
+      { stop_reason: 'end_turn', content: [{ type: 'text', text: '답' }] },
+    );
+    history = (await answerLLM(`질문 ${i}`, ctx, post, history)).messages;
+    for (const body of sent) assert.equal(checkBody(body), null, `질문 ${i}: 메시지 ${body.messages.length}개`);
+  }
+});
+
+test('코드 리뷰 회귀: 도구를 부르다 끊긴 턴은 답으로 쓰지 않는다 (결과 없는 도구 호출이 기록에 남지 않는다)', async () => {
+  const cut = { stop_reason: 'max_tokens', content: [{ type: 'text', text: '확인해 볼게요' }, use('t9', 'get_rx_effect', { month: 13 })] };
+  await assert.rejects(answerLLM('q', ctx, scripted(cut).post), /truncated/);
+});

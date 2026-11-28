@@ -69,6 +69,12 @@ function wonSaved(base, after, calib, billed, tariff, month) {
 // 반환: { items: [{id, label, kind, won, byMeter}] (최대 top개, 종류당 1개), combined: {won, byMeter}, options, humid } | null
 //   humid = { coolDays, limitedDays }: 그 달 냉방한 날 수와, 그중 습도 때문에 냉방 설정을 덜 올리게 된 날 수
 //   (냉방 처방이 절감 기준에 못 미쳐 items에서 빠진 달에도 이유를 보여 줄 수 있게 달 단위로 둔다)
+// 그 달 냉방한 날 수와, 습도 때문에 냉방 설정을 덜 올리게 된 날 수. 처방이 하나도 없는 달(rewind가 null)에도 이유를 보여 줄 수 있게 따로 낸다
+export function humidDays(monthActions, monthWeather, p) {
+  const coolMax = p.rewind.candidates.filter((rx) => rx.kind === 'coolSet').sort((a, b) => b.delta - a.delta)[0]; // 가장 많이 올리는 냉방 후보 기준
+  return coolMax ? humidLimit(monthActions, coolMax, p.rewind.comfort, monthWeather, p.humidity) : { coolDays: 0, limitedDays: 0 };
+}
+
 export function rewind(hh, monthActions, monthWeather, p, calib, Tin, billed, month) {
   const cfg = p.rewind;
   const thermal = { uaScale: calib.gas.seasonal.theta ?? 1 }; // 고지서로 역추정한 열손실로 되감는다
@@ -86,7 +92,6 @@ export function rewind(hh, monthActions, monthWeather, p, calib, Tin, billed, mo
   const combined = wonSaved(base, sim(apply(items)), calib, billed, p.tariff, month);
   // options = 기준을 넘은 후보 전체(같은 종류의 1℃·2℃ 포함, 절감액 큰 순) — 처방 개인화가 강도를 고를 때 사용
   // 가장 많이 올리는 냉방 후보 기준으로 센다
-  const coolMax = cfg.candidates.filter((rx) => rx.kind === 'coolSet').sort((a, b) => b.delta - a.delta)[0];
-  const humid = coolMax ? humidLimit(monthActions, coolMax, cfg.comfort, monthWeather, p.humidity) : { coolDays: 0, limitedDays: 0 };
+  const humid = humidDays(monthActions, monthWeather, p);
   return { items, combined, options: scored, humid };
 }

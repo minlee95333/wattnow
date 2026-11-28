@@ -138,7 +138,7 @@ function go(id) {
     if (want !== prescribeMonth) { prescribeMonth = want; run(); }
     ({ month, day, tab } = s.at);
     if (id === 'alert' || id === 'ask') month = alertMonth(s.at.month);
-    chat = [];
+    chat = []; typing = false;
   }
   render();
   $('screen').scrollTop = 0;
@@ -309,8 +309,8 @@ function billCard(prev) {
 let aiDown = false; // AI 호출이 한 번 실패하면(열쇠 없음·로컬 서버·끊김) 이 방문 동안은 준비된 응답만 쓴다(질문마다 실패를 기다리지 않게)
 let aiHistory = []; // AI와 주고받은 메시지(다음 질문에 그대로 이어 붙인다). 대화 기록(chat)이 비워지면 함께 비운다
 const postAsk = async (body) => {
-  const r = await fetch('/api/ask', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-  if (!r.ok) throw new Error(`ask ${r.status}`);
+  const r = await fetch('/api/ask', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(30000) }); // 30초 안에 답이 없으면 준비된 응답으로 대신한다
+  if (!r.ok) throw Object.assign(new Error('ask ' + r.status), { status: r.status });
   return r.json();
 };
 function ask(q) {
@@ -320,12 +320,17 @@ function ask(q) {
   const turn = { q, a: null }, ctx = { result, month, day };
   chat.push(turn); typing = true; pop = 2; render();
   const done = (a) => {
+    if (!chat.includes(turn)) return; // 답을 기다리는 사이 대화가 비워졌다(입력 중 표시는 비울 때 이미 풀었다)
     typing = false;
-    if (!chat.includes(turn)) return; // 답을 기다리는 사이 달이 바뀌어 대화가 비워졌다
     turn.a = a; pop = 1; render(); $('askInput')?.focus();
   };
-  if (aiDown) return void later(() => done(answer(q, ctx)));
-  answerLLM(q, ctx, postAsk, aiHistory).then((a) => { if (chat.includes(turn)) aiHistory = a.messages; done(a); }, () => { aiDown = true; done(answer(q, ctx)); });
+  // 서버가 받지 않는 요청(지난달이 없는 첫 달, 500자 넘는 질문)은 보내지 않고 준비된 응답으로 답한다
+  if (aiDown || month < 1 || q.length > 500) return void later(() => done(answer(q, ctx)));
+  answerLLM(q, ctx, postAsk, aiHistory).then((a) => { if (chat.includes(turn)) aiHistory = a.messages; done(a); }, (err) => {
+    // 서버가 없거나 끊긴 경우에만 이 방문 동안 AI를 끈다. 이 요청만의 문제(서버의 거절 400·413·429, 모델의 거절이나 끊긴 답)는 기록을 비우고 다음 질문에 다시 시도한다
+    if ([400, 413, 429].includes(err?.status) || /^assistant:/.test(err?.message)) aiHistory = []; else aiDown = true;
+    done(answer(q, ctx));
+  });
 }
 // 비서 탭: 채팅 화면(날짜 줄, 비서 인사, 주고받은 말). 추천 질문과 입력 칸은 화면 아래(composerHtml)
 function askView(mo) {
@@ -392,12 +397,12 @@ function rxCard(prev) {
   </section>`;
 }
 
-$('prev').addEventListener('click', () => { month = Math.max(FIRST, month - 1); chat = []; render(); });
-$('next').addEventListener('click', () => { month = Math.min(LAST, month + 1); chat = []; render(); });
+$('prev').addEventListener('click', () => { month = Math.max(FIRST, month - 1); chat = []; typing = false; render(); });
+$('next').addEventListener('click', () => { month = Math.min(LAST, month + 1); chat = []; typing = false; render(); });
 $('day').addEventListener('input', (e) => { day = Number(e.target.value); render(); });
 $('tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) { tab = b.dataset.tab; render(); $('screen').scrollTop = 0; $('tabs').querySelector('[aria-current]').focus(); } });
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (b) { const inGuide = b.closest('#guide'); go(b.dataset.go); // 좁은 화면에서는 초점을 옮겨도 화면을 설명 쪽으로 다시 끌어내리지 않는다
   if (inGuide) ($('guide').querySelector('[aria-current] .story') ?? $('guide').querySelector('[aria-current] button')).focus({ preventScroll: NARROW.matches });
   else if (b.closest('#nextbar')) $('nextbar').querySelector('.story').focus({ preventScroll: true }); } });
-for (const id of ['hh', 'scen', 'start', 'seed']) $(id).addEventListener('change', () => { if (id === 'hh') answers = []; prescribeMonth = declineMonth = null; asRequested.clear(); chat = []; run(); });
+for (const id of ['hh', 'scen', 'start', 'seed']) $(id).addEventListener('change', () => { if (id === 'hh') answers = []; prescribeMonth = declineMonth = null; asRequested.clear(); chat = []; typing = false; run(); });
 run();

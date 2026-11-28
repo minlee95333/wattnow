@@ -316,3 +316,39 @@ test('보정: 추정 열손실 θ는 가구와 무관하게 비슷한 값으로 
     assert.ok(Math.max(...y2) - Math.min(...y2) < 0.1, `${hid} 2025년 θ 변동`);
   }
 });
+
+test('코드 리뷰 회귀: 이상으로 더 나간 금액은 음수가 되지 않고, 항등식(처방 효과 − 이상분 = 고지서의 차이)은 그대로다', () => {
+  // 수정 전 버그: 경보가 났던 계량에서 고지서가 예상보다 더 줄어든 달에 leakWon = 예상 − 실제가 음수 → 화면에 "이상으로 -N원 더 나갔어요"
+  let checked = 0;
+  for (const householdId of ['elderly1', 'couple2', 'family4']) for (const seed of [1, 2, 10]) for (const a of Object.values(params.evaluation.anomalies)) {
+    for (const mo of runScenario({ householdId, seed, prescribeMonth: 12, anomaly: { type: a.type, startMonth: 15, size: a.size } }).months.slice(13)) {
+      const v = mo.verify; checked++;
+      assert.ok(v.leakWon >= 0 && Object.values(v.meters).every((x) => x.leakWon >= 0 && x.estimatedWon >= 0), `${householdId}/${seed}/${a.type} ${mo.label}: ${v.leakWon}`);
+      assert.ok(Math.abs(v.effect - v.leakWon - v.measured) <= 1, `${mo.label} 항등식`);
+    }
+  }
+  assert.equal(checked, 3 * 3 * 2 * 11, '세대 3 × 시드 3 × 이상 2 × 검증한 11개월');
+});
+
+test('코드 리뷰 회귀: 우세하지 않은 성분의 연속 횟수는 끊긴다 (봄의 의심 한 번이 가을의 첫 달에 바로 경보가 되지 않는다)', () => {
+  // 수정 전 버그: 연속 횟수가 성분별인데 그 달의 우세 성분만 갱신 → 난방 성분의 "1회"가 여름 내내 남아, 가을의 한 달로 두 달 연속 취급
+  let calib = trained();
+  calib.gas.seasonal = { ...calib.gas.seasonal, n: 6, residuals: [0.05, -0.05, 0.04, -0.04, 0.05, -0.05] };
+  const winter = { elec: { base: 200, seasonal: 0 }, gas: { base: 10, seasonal: 100 } }, high = { elec: 200, gas: 150 };
+  const march = reconcileMonth(winter, high, calib, params, 2);
+  assert.deepEqual([march.meters.gas.status, march.meters.gas.type, march.calib.gas.seasonal.streak], ['suspect', 'boiler', 1], '난방 달 한 번은 의심');
+  calib = march.calib;
+  for (let m = 3; m < 10; m++) calib = reconcileMonth(raw(200, 10), { elec: 200, gas: 10 }, calib, params, m).calib; // 4~10월: 취사만, 정상
+  assert.equal(calib.gas.seasonal.streak, 0, '난방을 안 한 달에 연속이 끊긴다');
+  assert.ok(calib.gas.seasonal.cusum < march.calib.gas.seasonal.cusum - 3, `누적 치우침도 그동안 줄어든다: ${march.calib.gas.seasonal.cusum} → ${calib.gas.seasonal.cusum}`);
+  assert.equal(reconcileMonth(winter, high, calib, params, 10).meters.gas.status, 'suspect', '11월의 한 달은 다시 의심부터');
+  // 정말 두 달 연속이면 경보다(규칙 자체는 그대로)
+  assert.equal(reconcileMonth(winter, high, march.calib, params, 3).meters.gas.status, 'alert');
+});
+
+test('코드 리뷰 회귀: 처방이 하나도 없는 달에도 습도로 냉방 처방을 줄인 날 수가 남는다', () => {
+  const months = runScenario({ householdId: 'couple2', seed: 1 }).months;
+  assert.ok(months.every((mo) => Number.isInteger(mo.humid.coolDays) && mo.humid.limitedDays <= mo.humid.coolDays));
+  assert.ok(months.some((mo) => mo.humid.coolDays > 0) && months.some((mo) => mo.humid.coolDays === 0), '냉방한 달과 안 한 달이 모두 있다');
+  for (const mo of months) if (mo.rewind) assert.deepEqual(mo.rewind.humid, mo.humid, mo.label);
+});

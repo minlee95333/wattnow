@@ -60,6 +60,10 @@ export function reconcileMonth(raw, actual, calib, params, month) {
     } else {
       next[m] = { ...c, [key]: { ...comp, cusum: flagged ? cusum : comp.cusum, streak: flagged ? comp.streak + 1 : 0 } };
     }
+    // 이번 달에 우세하지 않은 성분: "연속"이 끊긴 것이므로 연속 횟수를 지우고, 누적 치우침은 잔차가 0인 달처럼 줄인다
+    // (그러지 않으면 봄의 의심 한 번이 여름을 건너 가을의 첫 달에 바로 경보가 된다)
+    const other = key === 'seasonal' ? 'base' : 'seasonal';
+    next[m] = { ...next[m], [other]: { ...next[m][other], streak: 0, cusum: Math.max(0, (next[m][other].cusum ?? 0) - cfg.cusumK) } };
   }
   return { meters, calib: next };
 }

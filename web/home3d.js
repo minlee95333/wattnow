@@ -215,7 +215,7 @@ function reset() {
 function placeCustom(c) {
   live.addDevice(c);
   const n = customs.filter((x) => x.room === c.room).indexOf(c);
-  addVisual(c.id, buildCustom(c.label), slotFor(c.room, n));
+  addVisual(c.id, buildCustom(c.label), { ...slotFor(c.room, n), ...(PLACE[c.id] && { at: PLACE[c.id].at }) }); // 끌어 옮긴 자리가 있으면 그 자리에
 }
 
 const label = (id) => (id === 'away' ? '월패드(외출 모드)' : live.devices.find((d) => d.id === id)?.label ?? id);
@@ -223,7 +223,8 @@ const hourOfDay = () => (START_HOUR + live.state.t) % 24;
 // 날짜: 날짜 칸에서 고른 날에 시작해 하루씩 넘어간다. 달력은 날씨 자료와 같다(2024-01 ~ 2025-12, 윤일 없음). 끝에 닿으면 처음으로 돌아간다
 const WEATHER = makeWeather(params, 24), TOTAL_DAYS = 2 * 365; // [월][일][시] 기상청 서울 관측에서 만든 시간별 기온(+ 그날의 습도)
 const daysBefore = (m) => 365 * Math.floor(m / 12) + DAYS_IN_MONTH.slice(0, m % 12).reduce((s, n) => s + n, 0);
-const startDay = () => { const [y, mo, d] = ($('date').value || '2025-01-15').split('-').map(Number); return daysBefore((y - 2024) * 12 + mo - 1) + Math.min(d, DAYS_IN_MONTH[mo - 1]) - 1; };
+const startDay = () => { const [y, mo, d] = ($('date').value || '2025-01-15').split('-').map(Number); const n = daysBefore((y - 2024) * 12 + mo - 1) + Math.min(d, DAYS_IN_MONTH[mo - 1]) - 1;
+  return Number.isFinite(n) ? Math.min(TOTAL_DAYS - 1, Math.max(0, n)) : daysBefore(12) + 14; }; // 자료 범위 밖이거나 타이핑 중인 날짜(0002년 등)는 범위 안으로 맞춘다
 const today = () => { // { n: 2024-01-01부터의 날수, m: 시나리오 월 번호, d: 그 달의 날(0부터) }
   const n = (startDay() + Math.floor((START_HOUR + live.state.t) / 24)) % TOTAL_DAYS;
   let m = 0, d = n;
@@ -268,6 +269,7 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
   const hit = pick(e);
   held = hit && hit.userData.id !== 'away' ? hit : null;
   grab = held && { p: floorAt(e), at: [held.position.x, held.position.z] };
+  if (held) renderer.domElement.setPointerCapture(e.pointerId); // 화면 밖에서 놓아도 pointerup을 받는다(안 그러면 잡은 상태로 남아 회전이 죽는다)
   if (held) controls.enabled = false; // 기기를 잡은 동안에는 화면이 돌지 않게(회전 조작보다 먼저 받도록 capture로 듣는다)
 }, { capture: true });
 renderer.domElement.addEventListener('pointermove', (e) => {
@@ -287,6 +289,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   else if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) <= 5) { const hit = pick(e); if (hit) toggle(hit.userData.id); }
   held = null; down = null;
 });
+renderer.domElement.addEventListener('pointercancel', () => { if (held) controls.enabled = true; held = null; down = null; }); // 누른 채 놓친 경우(창 전환 등)에도 잡은 상태를 푼다
 renderer.domElement.addEventListener('pointermove', (e) => (renderer.domElement.style.cursor = pick(e) ? 'pointer' : 'grab'));
 
 const elecKw = (p) => Object.entries(p).filter(([k]) => !k.startsWith('gas:')).reduce((s, [, v]) => s + v, 0);

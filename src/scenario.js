@@ -6,7 +6,7 @@ import { makeActions } from './actions.js';
 import { simulateMonth, simulateForReconcile, sumDays } from './twin.js';
 import { makeTruth } from './truth.js';
 import { initCalibration, reconcileMonth, calibrated, thermalOf, METERS } from './reconcile.js';
-import { rewind, applyRx } from './rewind.js';
+import { rewind, humidDays, applyRx } from './rewind.js';
 import { cost } from './tariff.js';
 
 export { params };
@@ -54,6 +54,7 @@ export function runScenario({ householdId = 'couple2', seed = 1, months = 24, an
       dailyTempC: weather[m].map((day) => day.reduce((s, t) => s + t, 0) / day.length), // 하루 평균 바깥 기온(화면의 한 달 기온 차트용)
       dailyRhPct: weather[m].map((day) => day.rh), // 하루 평균 바깥 상대습도(%)
       rewind: rw,
+      humid: humidDays(acts, weather[m], p), // 냉방한 날 수와 습도로 냉방 처방을 줄인 날 수(처방이 하나도 없는 달에도 이유를 보여 준다)
       prescribed: !!rx,
       verify,
     });
@@ -82,14 +83,15 @@ function verifyMonth(baseRaw, rxRaw, actual, shadow, calib, rx, p, month, leaky 
     const predicted = won(m, baseline) - won(m, after), mixed = !!leaky[m];
     r.predicted += predicted;
     r.measured += saved;
-    r.effect += mixed ? predicted : saved;
+    const leak = mixed ? Math.max(0, predicted - saved) : 0; // 이상으로 더 나간 금액은 음수가 될 수 없다(고지서가 예상보다 더 줄었으면 그 몫은 처방 효과로 둔다)
+    r.effect += saved + leak;
     r.confirmed += mixed ? 0 : saved;
-    r.leakWon += mixed ? predicted - saved : 0;
+    r.leakWon += leak;
     r.baselineWon += won(m, baseline);
     r.truth += won(m, shadow[m]) - won(m, actual[m]);
     band2 += (won(m, baseline * (1 + p.verifyError[m])) - won(m, baseline)) ** 2;
     r.meters[m] = { baseline, actual: actual[m], shadow: shadow[m], savedWon: Math.round(saved),
-      confirmedWon: Math.round(mixed ? 0 : saved), estimatedWon: Math.round(mixed ? predicted : 0), leakWon: Math.round(mixed ? predicted - saved : 0) };
+      confirmedWon: Math.round(mixed ? 0 : saved), estimatedWon: Math.round(mixed ? saved + leak : 0), leakWon: Math.round(leak) };
   }
   r.band = Math.sqrt(band2);
   for (const k of ['predicted', 'measured', 'truth', 'band', 'baselineWon', 'effect', 'confirmed', 'leakWon']) r[k] = Math.round(r[k]);

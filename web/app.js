@@ -145,7 +145,7 @@ function rewindCard(mo) {
   // 계산 순서를 그대로 보여준다 (src/rewind.js): 같은 달 다시 계산 → 후보를 하나씩 적용 → 절감 큰 순 → 다음 달 검증
   const first = `<li><b>이 달을 그대로 다시 돌려요</b><span>같은 날씨와 같은 생활 기록으로 트윈을 다시 계산해요. 이 달 고지서 요금은 ${fmt(f.billWon)}원이에요.</span></li>
     <li><b>한 가지씩 바꿔 봐요</b><span>처방 후보 ${f.candidates}가지를 하나씩 넣어 다시 계산해요. 쾌적 한계(난방 ${c.heatMinC}℃, 잘 때 ${c.nightHeatMinC}℃, 냉방 ${c.coolMaxC}℃. 습한 날은 냉방 한계가 더 낮아요)는 넘지 않아요.</span></li>`;
-  if (!rw) return `<div class="rx">${head}<ol class="flow">${first}<li><b>이 달은 처방이 없어요</b><span>요금이 ${fmt(f.minWon)}원 이상 줄어드는 후보가 없었어요.</span></li></ol></div>`;
+  if (!rw) return `<div class="rx">${head}<ol class="flow">${first}<li><b>이 달은 처방이 없어요</b><span>요금이 ${fmt(f.minWon)}원 이상 줄어드는 후보가 없었어요.${mo.humid?.limitedDays ? ' 냉방한 ' + mo.humid.coolDays + '일 중 ' + mo.humid.limitedDays + '일은 습해서 냉방 설정을 올리는 처방을 줄였기 때문이기도 해요.' : ''}</span></li></ol></div>`;
   const less = (by) => Object.entries(by).filter(([, d]) => Math.abs(d) >= 0.05).map(([m, d]) => `${METER[m].label} ${fmt(-d, 1)}${METER[m].unit}`).join(', ');
   const canFollow = mo.month < result.months.length - 1;
   return `<div class="rx">${head}<ol class="flow">${first}
