@@ -41,7 +41,8 @@ const L59A = (tpl) => build({
 // (도면 가로 기준선 1.5·5.04·6.88·9.12·9.68·10.93m = IFC 벽 x 1.45·5.01·6.88·9.12·9.73·10.83, 세로는 벽 두께만큼 +0.3m).
 // 이미지 판독이라 ±0.3m 수준. 앞면(x 0) = 안방 앞 발코니·거실·방3, 뒷면 = 욕실·드레스룸·방2 욕실·다용도실
 const IFC_ROOMS = [
-  { id: 'balcony1', label: '발코니(안방 앞)', x: 0.12, z: 0.2, w: 1.33, d: 4.05, floor: 'tile' },
+  // unheated = 난방 구역 밖(바닥 난방이 없고 바깥 온도에 가깝다). 온도 분포 겹쳐 보기(src/field.js)에서만 쓴다
+  { id: 'balcony1', label: '발코니(안방 앞)', x: 0.12, z: 0.2, w: 1.33, d: 4.05, floor: 'tile', unheated: true },
   { id: 'bed1', label: '안방', x: 1.45, z: 0.1, w: 3.56, d: 4.32, floor: 'wood' },
   { id: 'hall', label: '복도', x: 5.01, z: 0.2, w: 1.4, d: 4.77, floor: 'wood' },
   { id: 'bath2', label: '욕실', x: 6.88, z: 0.36, w: 2.24, d: 1.75, floor: 'tile' },
@@ -50,7 +51,7 @@ const IFC_ROOMS = [
   { id: 'bath3', label: '욕실(방2)', x: 9.12, z: 2.11, w: 1.71, d: 2.86, floor: 'tile' },
   { id: 'living', label: '거실', x: 0.1, z: 4.42, w: 6.22, d: 5.0, floor: 'wood' },
   { id: 'kitchen', label: '식당·주방', x: 6.32, z: 4.97, w: 3.46, d: 3.85, floor: 'tile' },
-  { id: 'balcony2', label: '다용도실', x: 9.78, z: 5.18, w: 1.35, d: 3.68, floor: 'tile' },
+  { id: 'balcony2', label: '다용도실', x: 9.78, z: 5.18, w: 1.35, d: 3.68, floor: 'tile', unheated: true },
   { id: 'entry', label: '현관', x: 6.32, z: 8.86, w: 1.9, d: 2.29, floor: 'tile' },
   { id: 'hall2', label: '복도', x: 5.01, z: 9.42, w: 1.31, d: 1.0, floor: 'wood' },
   { id: 'bed3', label: '방3', x: 0.94, z: 9.42, w: 4.07, d: 3.57, floor: 'wood' },

@@ -7,6 +7,7 @@ import { outdoorTemp } from '../src/weather.js';
 import { cost, elecTiers } from '../src/tariff.js';
 import { buildShell, buildDevice, buildCustom, furniture, place, disposeModel, WALL_H } from './models.js';
 import { layoutFor, planFor } from './layouts.js';
+import { planOf, makeGrid, skyFactors, daylight, sunMask, distanceField, windowPoints, tempField, ventField } from '../src/field.js';
 
 const $ = (id) => document.getElementById(id);
 const fmt = (x, d = 0) => x.toLocaleString('ko-KR', { maximumFractionDigits: d, minimumFractionDigits: d });
@@ -143,6 +144,7 @@ function addTag(id) {
 function addVisual(id, model, { at, rot = 0, y = 0 }) {
   place(model.root, at, rot, y);
   model.root.userData.id = id;
+  shadowPolicy(model.root); // 기기 모형은 그림자를 드리우지도 받지도 않는다(아래 그림자 규칙)
   scene.add(model.root);
   pickables.push(model.root);
   const top = new THREE.Box3().setFromObject(model.root).max.y + 0.12;
@@ -159,6 +161,24 @@ for (const dev of params.devices.list) {
   scene.add(v.lamp);
 }
 addVisual('away', buildDevice('away'), PLACE.away);
+
+// ---- 그림자: 집 안은 채광 층이 빛이 드는 자리를 보여 주므로 벽·가구의 그림자를 두지 않는다. 외벽이 바깥 땅에 드리우는 그림자만 남긴다 ----
+// 외벽 = 벽 한쪽이 건물 밖인 벽. 밖 = 네 방향(±x, ±z) 가운데 어느 한쪽으로 벽을 하나도 만나지 않는 곳
+const enclosed = (px, pz) => [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([dx, dz]) => WALLS.some(([x1, z1, x2, z2]) => (dx
+  ? x1 === x2 && (x1 - px) * dx > 0 && pz >= Math.min(z1, z2) && pz <= Math.max(z1, z2)
+  : z1 === z2 && (z1 - pz) * dz > 0 && px >= Math.min(x1, x2) && px <= Math.max(x1, x2))));
+const isExterior = ([x1, z1, x2, z2]) => {
+  const mx = (x1 + x2) / 2, mz = (z1 + z2) / 2, nx = z1 === z2 ? 0 : 0.3, nz = z1 === z2 ? 0.3 : 0; // 벽 가운데에서 양쪽으로 0.3m
+  return !enclosed(mx + nx, mz + nz) || !enclosed(mx - nx, mz - nz);
+};
+function shadowPolicy(root) {
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    o.castShadow = !!o.userData.wall && o.castShadow && isExterior(o.userData.wall); // 유리처럼 원래 그림자가 없던 조각은 그대로
+    o.receiveShadow = !!o.userData.ground;
+  });
+}
+shadowPolicy(scene);
 
 function removeVisual(id) {
   const v = visuals[id];
@@ -208,6 +228,9 @@ function toggle(id) {
   if (id === 'away') live.setAway(!live.state.away);
   else live.set(id, !live.state.on[id]);
   renderPanelStatic();
+  // 냉난방이나 환기를 켜면 그 효과가 보이는 층으로 바꿔 준다(끌 때와 다른 기기는 그대로)
+  const show = { heating: 'temp', ac: 'temp', vent: 'vent' }[id];
+  if (show && live.state.on[id]) setLayer(show);
 }
 
 // 클릭(드래그와 구분)
@@ -232,6 +255,139 @@ renderer.domElement.addEventListener('pointermove', (e) => (renderer.domElement.
 const elecKw = (p) => Object.entries(p).filter(([k]) => !k.startsWith('gas:')).reduce((s, [, v]) => s + v, 0);
 const gasRate = (p) => Object.entries(p).filter(([k]) => k.startsWith('gas:')).reduce((s, [, v]) => s + v, 0);
 
+// ---- 겹쳐 보기: 바닥 위의 채광·온도·환기 분포. 계산은 src/field.js(평면 기하), 여기서는 값을 색으로 칠할 뿐이다 ----
+// 채광은 창 기하로 계산한 값이고, 온도·환기는 집 전체 평균을 중심으로 한 근사다(범례에 그렇게 적는다)
+const F = params.field;
+const FPLAN = planOf({ walls: PLAN.walls, windows: PLAN.windows.map((w) => ({ ...w, headM: w.headM ?? TPL.clearHeightM })) });
+const GRID = makeGrid(ROOMS, F.cellM), UNHEATED = ROOMS.map((r) => !!r.unheated);
+const SKYF = skyFactors(GRID, FPLAN); // 기하만의 함수라 한 번만
+const DIST = { win: distanceField(GRID, FPLAN, windowPoints(FPLAN, F.cellM / 2)), ac: distanceField(GRID, FPLAN, [PLACE.ac.at]), vent: distanceField(GRID, FPLAN, [PLACE.vent.at]) };
+// 격자 하나를 바닥 바로 위에 얹는 그림(칸 하나 = 화소 하나, 화소 사이는 부드럽게 이어 그린다)
+function surface(grid) {
+  const can = Object.assign(document.createElement('canvas'), { width: grid.nx, height: grid.nz }), ctx = can.getContext('2d'), img = ctx.createImageData(grid.nx, grid.nz);
+  const tex = new THREE.CanvasTexture(can);
+  Object.assign(tex, { flipY: false, colorSpace: THREE.SRGBColorSpace, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, generateMipmaps: false, premultiplyAlpha: true }); // 미리 곱한 알파: 빈 칸과의 경계가 검게 번지지 않는다
+  const geo = new THREE.BufferGeometry(), x1 = grid.x0 + grid.nx * grid.cell, z1 = grid.z0 + grid.nz * grid.cell, y = 0.03;
+  geo.setAttribute('position', new THREE.Float32BufferAttribute([grid.x0, y, grid.z0, x1, y, grid.z0, x1, y, z1, grid.x0, y, z1], 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2)); // 그림의 (열, 행) = 격자의 (x, z)
+  geo.setIndex([0, 2, 1, 0, 3, 2]);
+  const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, transparent: true, premultipliedAlpha: true, depthWrite: false, toneMapped: false }));
+  mesh.visible = false;
+  scene.add(mesh);
+  // 칸마다 색 [r, g, b, 알파]를 받아 칠한다(방 밖 칸은 비운다)
+  const paint = (colorAt) => {
+    for (let i = 0; i < grid.n; i++) { const [r, g, b, a] = grid.room[i] < 0 ? [0, 0, 0, 0] : colorAt(i); img.data.set([r, g, b, a * 255], i * 4); }
+    ctx.putImageData(img, 0, 0);
+    tex.needsUpdate = true;
+  };
+  return { mesh, paint };
+}
+const COARSE = surface(GRID);
+const HEATED_M2 = GRID.room.filter((r) => r >= 0 && !UNHEATED[r]).length * GRID.cell ** 2; // 바닥 난방이 깔린 면적(범례 설명용, 계산은 field.js)
+// 채광 그림 전용의 촘촘한 격자(칸의 1/3, 약 7cm): 볕 든 자리의 경계는 칸 단위로 판정하면 계단처럼 보인다. 숫자(범례·가리킨 곳)는 위 격자 값을 쓴다
+const FINE = makeGrid(ROOMS, F.cellM / 3), SHARP = surface(FINE);
+let sharpKey = ''; // 해 위치·날씨가 같으면 다시 칠하지 않는다(촘촘한 판정은 한 번에 20ms쯤 든다)
+// 촘촘한 칸의 천공광 계수 = 위 격자 값을 이웃 네 칸으로 이어 붙인 값(방 밖 칸은 빼고 가중)
+const SKYF_FINE = Float32Array.from({ length: FINE.n }, (_, i) => {
+  if (FINE.room[i] < 0) return 0;
+  const [x, z] = FINE.at(i), gx = (x - GRID.x0) / GRID.cell - 0.5, gz = (z - GRID.z0) / GRID.cell - 0.5, ix = Math.floor(gx), iz = Math.floor(gz), fx = gx - ix, fz = gz - iz;
+  let sum = 0, wsum = 0;
+  for (const [dx, dz, k] of [[0, 0, (1 - fx) * (1 - fz)], [1, 0, fx * (1 - fz)], [0, 1, (1 - fx) * fz], [1, 1, fx * fz]]) {
+    const cx = ix + dx, cz = iz + dz, j = cz * GRID.nx + cx;
+    if (cx < 0 || cz < 0 || cx >= GRID.nx || cz >= GRID.nz || GRID.room[j] < 0) continue;
+    sum += SKYF[j] * k; wsum += k;
+  }
+  return wsum ? sum / wsum : 0;
+});
+
+// 값 → [r, g, b, 알파]. 크기(채광·환기)는 한 색의 옅음→짙음, 방향이 있는 온도는 파랑 ↔ 중립 회색 ↔ 빨강(가운데 = neutralC)
+const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t), clamp01 = (t) => Math.min(1, Math.max(0, t));
+const LUX = [10, 30000], luxT = (lx) => clamp01(Math.log(lx / LUX[0]) / Math.log(LUX[1] / LUX[0])); // 조도는 로그 눈금
+const LAYERS = {
+  light: {
+    title: '채광 · 바닥 조도', ticks: [[10, '10 lx'], [F.daylight.needLux, `${F.daylight.needLux}`], [1000, '1천'], [10000, '1만 lx']].map(([v, s]) => [luxT(v), s]),
+    // 한 색(노랑)의 옅음→짙음. 어두운 곳은 바닥이 비치고, 볕 든 자리는 거의 불투명한 밝은 노랑으로 또렷하게
+    color: (lx) => (lx < LUX[0] ? [0, 0, 0, 0] : [...mix([255, 190, 60], [255, 240, 150], luxT(lx)), 0.25 + 0.7 * luxT(lx) ** 1.5]),
+    sample: (t) => LUX[0] * (LUX[1] / LUX[0]) ** t,
+    read: (v) => `${fmt(v < 100 ? v : Math.round(v / 10) * 10)} lx`,
+  },
+  temp: {
+    title: '온도 · 방 안 분포(근사)', ticks: [[0, `${F.temp.neutralC - F.temp.spanC}℃`], [0.5, `${F.temp.neutralC}℃`], [1, `${F.temp.neutralC + F.temp.spanC}℃`]],
+    color: (c) => { const t = Math.max(-1, Math.min(1, (c - F.temp.neutralC) / F.temp.spanC)); return [...mix([226, 226, 222], t < 0 ? [43, 108, 176] : [197, 48, 48], Math.abs(t)), 0.8]; },
+    sample: (t) => F.temp.neutralC + (2 * t - 1) * F.temp.spanC,
+    read: (v) => `${fmt(v, 1)}℃`,
+  },
+  vent: {
+    title: '환기 · 신선 공기 도달(근사)', ticks: [[0, '닿지 않음'], [1, '환기구 앞']],
+    color: (v) => (v < 0.02 ? [0, 0, 0, 0] : [...mix([170, 226, 218], [15, 118, 110], v), 0.3 + 0.6 * v]),
+    sample: (t) => t,
+    read: (v) => `${fmt(v * 100)}%`,
+  },
+};
+let fieldNow = null; // 지금 그려 둔 분포 { layer, values } (가리킨 곳의 값을 읽을 때 쓴다)
+let layer = 'light'; // 지금 겹쳐 보는 층: 'light' | 'temp' | 'vent' | ''(끔)
+function setLayer(kind) {
+  layer = kind;
+  document.querySelectorAll('#layer [data-layer]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.layer === kind)));
+  updateField();
+}
+function updateField() {
+  const kind = layer, L = LAYERS[kind];
+  SHARP.mesh.visible = kind === 'light';
+  COARSE.mesh.visible = !!L && kind !== 'light';
+  $('legend').hidden = !L;
+  if (!L) return void (fieldNow = null);
+  const hr = hourOfDay(), w = weather(), S = skyDir(hr, decOf(month())), sinEl = Math.max(0, Math.sin(S.el)), cosEl = Math.cos(S.el);
+  // 바깥 조도: 직달 = 수직 직달 조도 × 날씨의 일사 비율 × sin(고도). 천공은 흐려도 절반은 남고 해가 낮으면 준다(근사)
+  const sky = { directLux: F.daylight.directNormalLux * w.solar * sinEl, diffuseLux: F.daylight.diffuseHorizLux * (0.5 + 0.5 * w.solar) * Math.sqrt(sinEl), glassT: F.daylight.glassT };
+  const sunDir = { el: S.el, dx: S.v.x / cosEl, dz: S.v.z / cosEl };
+  const day = kind === 'vent' ? null : daylight(GRID, FPLAN, sunDir, sky, SKYF);
+  const s = live.state, u = params.unit.design, tout = s.Tout ?? toutAt(hr);
+  const heatKw = (s.power['gas:heating'] ?? 0) * params.gasKwhPerM3 * u.boilerEff; // 보일러가 바닥에 넣는 열
+  const values = kind === 'light' ? day.lux
+    : kind === 'temp' ? tempField(GRID, DIST, { Tin: s.Tin, Tout: tout, heatKw, coolLoad: Math.min(1, ((s.power.ac ?? 0) * u.acCop) / u.acMaxKw), sun: day.sun.map((x) => x * w.solar * sinEl) }, F.temp, UNHEATED)
+    : ventField(GRID, DIST.vent, s.on.vent, F.vent.lenM);
+  if (kind === 'light') { // 그림은 촘촘한 격자로: 천공광은 이어 붙인 계수, 볕 든 자리는 촘촘한 칸마다 다시 판정
+    const key = [Math.round(hr * 60), month(), w.id].join();
+    if (key !== sharpKey) {
+      sharpKey = key;
+      const mask = sky.directLux > 0 ? sunMask(FINE, FPLAN, sunDir, sky.glassT) : null;
+      SHARP.paint((i) => L.color(sky.diffuseLux * sky.glassT * SKYF_FINE[i] + (mask ? sky.directLux * mask[i] : 0)));
+    }
+  } else COARSE.paint((i) => L.color(values[i]));
+  fieldNow = { L, values };
+  const inRoom = [...values.keys()].filter((i) => GRID.room[i] >= 0);
+  $('lgTitle').textContent = L.title;
+  $('lgNote').textContent = kind === 'light'
+    ? (sinEl > 0 ? `조명 없이 지낼 만한 ${F.daylight.needLux} lx 이상인 바닥: ${fmt((100 * inRoom.filter((i) => values[i] >= F.daylight.needLux).length) / inRoom.length)}% · 창 기하로 계산(반사광 제외)` : '해가 져서 채광이 없어요 · 조명의 빛은 아직 계산하지 않아요')
+    : kind === 'temp' ? `집 평균 ${fmt(s.Tin, 1)}℃는 트윈 계산값, 방 안 분포는 근사예요 · 바깥 ${fmt(tout, 1)}℃${heatKw > 0 ? ` · 난방 중이라 바닥 면이 공기보다 약 ${fmt((heatKw * 1000) / (F.temp.floorHWm2K * HEATED_M2), 1)}℃ 따뜻해요` : ''}`
+    : s.on.vent ? '환기구에서 문을 지나 멀어질수록 옅어요 · 기류 계산이 아닌 근사예요' : '환기장치가 꺼져 있어요. 켜면 퍼지는 범위가 보여요';
+  if (legendFor !== kind) { // 색 띠와 눈금은 겹쳐 보기를 바꿀 때만 다시 그린다(칠하는 색 함수와 같은 것으로)
+    legendFor = kind;
+    const stops = Array.from({ length: 13 }, (_, k) => { const [r, g, b, a] = L.color(L.sample(k / 12)); return `rgba(${r | 0},${g | 0},${b | 0},${a.toFixed(2)}) ${((k / 12) * 100).toFixed(0)}%`; });
+    $('lgRamp').style.backgroundImage = `linear-gradient(90deg, ${stops.join(', ')})`;
+    $('lgTicks').innerHTML = L.ticks.map(([t, label]) => `<span style="left:${(t * 100).toFixed(1)}%">${esc(label)}</span>`).join('');
+  }
+}
+let legendFor = null;
+// 가리킨 바닥 칸의 값(색만으로 읽지 않게): 방 이름과 숫자를 범례 아래에 적는다
+const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), floorHit = new THREE.Vector3();
+function probe(e) {
+  let text = '';
+  if (fieldNow) {
+    const r = renderer.domElement.getBoundingClientRect();
+    ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(ndc, camera);
+    if (ray.ray.intersectPlane(floorPlane, floorHit)) {
+      const ix = Math.floor((floorHit.x - GRID.x0) / F.cellM), iz = Math.floor((floorHit.z - GRID.z0) / F.cellM), i = iz * GRID.nx + ix;
+      if (ix >= 0 && ix < GRID.nx && iz >= 0 && iz < GRID.nz && GRID.room[i] >= 0) text = `가리킨 곳 · ${ROOMS[GRID.room[i]].label} ${fieldNow.L.read(fieldNow.values[i])}`;
+    }
+  }
+  $('probe').textContent = text;
+}
+renderer.domElement.addEventListener('pointermove', probe);
+renderer.domElement.addEventListener('pointerleave', () => ($('probe').textContent = ''));
+
 // ---- 루프 ----
 let last = performance.now(), lastPanel = 0, nextSample = 0;
 function frame(now) {
@@ -251,7 +407,7 @@ function frame(now) {
     }
   }
   update3d(realDt);
-  if (now - lastPanel > 250) renderPanel(), (lastPanel = now);
+  if (now - lastPanel > 250) renderPanel(), updateField(), (lastPanel = now);
   controls.update();
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
@@ -435,6 +591,7 @@ $('play').addEventListener('click', () => { playing = !playing; $('play').textCo
 $('reset').addEventListener('click', reset);
 $('hh').addEventListener('change', reset);
 $('month').addEventListener('change', reset);
+$('layer').addEventListener('click', (e) => { const b = e.target.closest('[data-layer]'); if (b) setLayer(b.dataset.layer); });
 $('wxOffset').addEventListener('input', () => ($('wxOffsetOut').textContent = `${$('wxOffset').value > 0 ? '+' : ''}${$('wxOffset').value}℃`));
 
 reset();

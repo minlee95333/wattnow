@@ -89,6 +89,7 @@ export function buildShell(scene, { rooms, walls, windows, balcony }) {
   const [x0, x1, z0, z1] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
   const ground = add(scene, new THREE.PlaneGeometry(80, 80), mat(0xdde1da, { roughness: 1 }), [(x0 + x1) / 2, -0.17, (z0 + z1) / 2], [-Math.PI / 2, 0, 0]);
   ground.castShadow = false;
+  ground.userData.ground = true; // 화면이 그림자 받을 면을 고를 때 쓰는 표식(우리 집 3D)
   const [bx0, bx1] = [(balcony ? balcony.x0 : x0) - 0.1, x1 + 0.1];
   box(scene, [bx1 - bx0, 0.12, z1 - z0 + 0.4], [(bx0 + bx1) / 2, -0.11, (z0 + z1) / 2], mat(0xc4c1ba, { roughness: 0.9 }));
 
@@ -123,7 +124,9 @@ function buildWalls(scene, floors, walls, windows) {
     const horiz = z1 === z2, len = horiz ? x2 - x1 : z2 - z1;
     const seg = (s0, s1, y0, y1, m, t = WALL_T) => {
       const c = (s0 + s1) / 2, size = horiz ? [s1 - s0, y1 - y0, t] : [t, y1 - y0, s1 - s0];
-      return box(scene, size, horiz ? [x1 + c, (y0 + y1) / 2, z1] : [x1, (y0 + y1) / 2, z1 + c], m);
+      const piece = box(scene, size, horiz ? [x1 + c, (y0 + y1) / 2, z1] : [x1, (y0 + y1) / 2, z1 + c], m);
+      piece.userData.wall = [x1, z1, x2, z2]; // 어느 벽의 조각인지(화면이 외벽만 골라 그림자를 드리울 때 쓴다)
+      return piece;
     };
     const wins = windows.filter((w) => w.wall.join() === [x1, z1, x2, z2].join()).sort((a, b) => a.from - b.from);
     let s = 0;

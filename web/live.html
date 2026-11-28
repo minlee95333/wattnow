@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>와트나우 · 우리 집 3D</title>
+<link rel="icon" href="data:,">
 <script type="importmap">
 { "imports": { "three": "/node_modules/three/build/three.module.js", "three/addons/": "/node_modules/three/examples/jsm/" } }
 </script>
@@ -23,6 +24,25 @@
   #toolbar { position: absolute; left: 12px; top: 12px; right: 12px; pointer-events: none; }
   #toolbar .toolbar { display: inline-flex; pointer-events: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 8px; box-shadow: var(--shadow); }
   #toolbar .sep { width: 1px; height: 22px; background: var(--line); }
+  /* 겹쳐 보기 단추: 고른 것은 잉크색으로 채운다(색은 데이터에만 쓰고 단추는 무채색) */
+  .seg { display: inline-flex; align-items: center; gap: 2px; }
+  .seg .lbl { margin: 0 6px 0 0; font-size: 13px; color: var(--ink2); }
+  .seg button { min-height: 32px; padding: 0 10px; border: 1px solid var(--line); background: var(--surface); color: var(--ink2); font: inherit; font-size: 13px; cursor: pointer; }
+  .seg button:first-of-type { border-radius: var(--radius-md) 0 0 var(--radius-md); }
+  .seg button:last-of-type { border-radius: 0 var(--radius-md) var(--radius-md) 0; }
+  .seg button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--surface); font-weight: 600; }
+  #toolbar .toolbar { flex-wrap: wrap; row-gap: 6px; }
+  /* 겹쳐 보기 범례. 색 띠 바탕은 바닥에 얹힌 모습에 가깝게 어두운 중립색(채광·환기는 옅음이 곧 값이라 바탕이 있어야 보인다) */
+  .legend { position: absolute; left: 12px; bottom: 48px; width: min(300px, calc(100% - 24px)); padding: 10px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); font-size: 12px; color: var(--ink2); }
+  .legend b { display: block; color: var(--ink); font-size: 13px; }
+  .legend .ramp { height: 12px; margin-top: 8px; border-radius: 2px; background: #6f675d; overflow: hidden; }
+  .legend .ramp i { display: block; height: 100%; }
+  .legend .ticks { position: relative; height: 16px; margin-top: 2px; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .legend .ticks span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
+  .legend .ticks span:first-child { transform: none; }
+  .legend .ticks span:last-child { transform: translateX(-100%); }
+  .legend p { margin: 6px 0 0; }
+  .legend #probe { min-height: 1.5em; color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
   .hint { position: absolute; left: 12px; bottom: 12px; font-size: 12px; color: var(--ink2); background: var(--surface); padding: 4px 10px; border-radius: var(--radius-md); border: 1px solid var(--line); }
 
   #app { background: var(--page); border-left: 1px solid var(--line); overflow: auto; padding: 12px; display: grid; gap: 10px; align-content: start; }
@@ -86,7 +106,24 @@
       <button id="play" type="button" class="btn ghost">일시정지</button>
       <label class="field">속도 <select id="speed"><option value="0.01667">1초 = 1분</option><option value="0.1667" selected>1초 = 10분</option><option value="1">1초 = 1시간</option></select></label>
       <button id="reset" type="button" class="btn ghost">처음부터</button>
+      <span class="sep" aria-hidden="true"></span>
+      <!-- 겹쳐 보기: 고를 것이 늘 보이게 단추로 둔다. 냉난방·환기를 켜면 해당 층으로 저절로 바뀐다(home3d.js toggle) -->
+      <div class="seg" id="layer" role="group" aria-label="바닥에 겹쳐 보기">
+        <span class="lbl">겹쳐 보기</span>
+        <button type="button" data-layer="light" aria-pressed="true">채광</button>
+        <button type="button" data-layer="temp" aria-pressed="false">온도</button>
+        <button type="button" data-layer="vent" aria-pressed="false">환기</button>
+        <button type="button" data-layer="" aria-pressed="false">끔</button>
+      </div>
     </div>
+  </div>
+  <!-- 겹쳐 보기 범례: 색 띠 + 눈금 + 무엇을 계산한 값인지 한 줄 + 가리킨 곳의 값(색만으로 읽지 않게) -->
+  <div class="legend" id="legend" hidden>
+    <b id="lgTitle"></b>
+    <div class="ramp"><i id="lgRamp"></i></div>
+    <div class="ticks" id="lgTicks"></div>
+    <p id="lgNote"></p>
+    <p id="probe"></p>
   </div>
   <div class="hint">기기를 클릭하면 켜고 꺼요 · 드래그로 회전 · 휠로 확대</div>
 </div>
