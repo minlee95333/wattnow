@@ -69,21 +69,24 @@ export function learnCardHtml(log, month, prior) {
   </section>`;
 }
 
-// 달별 막대: 위로 = 그 달의 처방 효과(초록), 아래로 = 이상으로 더 나간 금액이나 더 나온 금액(붉은색). 위아래가 같은 눈금이다
-function monthBars(series) {
-  const W = 340, H = 104, top = 6, bottom = H - 16, n = series.length, step = (W - 4) / n, bw = Math.min(20, step * 0.62);
-  const down = (s) => (s.leakWon > 0 ? s.leakWon : Math.max(0, -s.effect));
-  const up = Math.max(1, ...series.map((s) => s.effect)), dn = Math.max(0, ...series.map(down)), k = (bottom - top) / (up + dn), base = top + up * k;
-  const bars = series.map((s, i) => {
-    const x = 2 + step * i + (step - bw) / 2, e = Math.max(0, s.effect), d = down(s);
-    return `<g><title>${esc(s.label)}: 처방 효과 ${won(s.effect)}${s.leakWon > 0 ? `, 이상으로 ${won(s.leakWon)} 더 나감` : ''}</title>
-      ${e ? `<rect x="${x}" y="${base - e * k}" width="${bw}" height="${e * k}" rx="2" style="fill:var(--success-solid)"/>` : ''}
-      ${d ? `<rect x="${x}" y="${base + 2}" width="${bw}" height="${Math.max(1, d * k - 2)}" rx="2" style="fill:var(--error-solid)"/>` : ''}
-      <text x="${x + bw / 2}" y="${H - 3}" text-anchor="middle">${esc(s.short)}</text></g>`;
-  }).join('');
-  return `<div class="range"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="처방 후 달별 처방 효과${dn ? '와 더 나간 금액' : ''}">
-    <line x1="2" x2="${W - 2}" y1="${base + 1}" y2="${base + 1}" style="stroke:var(--ruler)"/>${bars}</svg>
-    <p class="note">위로 초록 = 그 달의 처방 효과${dn ? ' · 아래로 붉은색 = ' + (series.some((s) => s.leakWon > 0) ? '이상으로 더 나간 금액' : '더 나온 금액') : ''} · 가장 큰 달 ${won(up)}</p></div>`;
+// 달별 막대: 두 가지를 섞지 않고 줄을 나눠 그린다. 윗줄 = 그 달 처방으로 줄인 금액(초록), 아랫줄 = 이상으로 더 나간 금액(붉은색, 있을 때만).
+// 두 줄은 같은 눈금이고(키가 같으면 금액이 같다), 막대마다 금액을 적는다. heating = 난방 처방이 들어 있는가(여름에 막대가 작은 이유를 적는다)
+function monthBars(series, heating) {
+  const W = 340, n = series.length, step = (W - 4) / n, bw = Math.min(22, step * 0.66), barH = 36;
+  const leaks = series.some((s) => s.leakWon > 0), max = Math.max(1, ...series.map((s) => Math.max(s.effect, s.leakWon))), k = barH / max;
+  const short = (v) => (v >= 9500 ? `${fmt(v / 10000, 1)}만` : v >= 1000 ? `${fmt(v / 1000)}천` : ''); // 막대 위에 적는 금액(작으면 생략)
+  const row = (base, value, fill) => series.map((s, i) => {
+    const v = Math.max(0, value(s)), x = 2 + step * i + (step - bw) / 2, h = Math.max(v > 0 ? 1.5 : 0, v * k);
+    return `<rect x="${x}" y="${base - h}" width="${bw}" height="${h}" rx="2" style="fill:var(${fill})"/><text class="v" x="${x + bw / 2}" y="${base - h - 3}" text-anchor="middle" style="font-size:9px">${short(v)}</text>`;
+  });
+  const top = 62, low = 142, H = leaks ? low + 4 : top + 18, a = row(top, (s) => s.effect, '--success-solid'), b = leaks ? row(low, (s) => s.leakWon, '--error-solid') : [];
+  const cols = series.map((s, i) => `<g><title>${esc(s.label)}: 처방 효과 ${won(s.effect)}${s.leakWon > 0 ? `, 이상으로 ${won(s.leakWon)} 더 나감` : ''}</title>${a[i]}${b[i] ?? ''}
+    <text x="${2 + step * i + step / 2}" y="${top + 13}" text-anchor="middle">${esc(s.short)}</text></g>`).join('');
+  const cap = (y, fill, text) => `<rect x="2" y="${y - 8}" width="8" height="8" rx="2" style="fill:var(${fill})"/><text x="14" y="${y}" style="fill:var(--text);font-weight:600">${text}</text>`;
+  return `<div class="range"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="처방 후 달별로 처방이 줄인 금액${leaks ? '과 이상으로 더 나간 금액' : ''}">
+    ${cap(10, '--success-solid', '처방으로 줄인 금액')}<line x1="2" x2="${W - 2}" y1="${top + 0.5}" y2="${top + 0.5}" style="stroke:var(--ruler)"/>
+    ${leaks ? `${cap(92, '--error-solid', '이상으로 더 나간 금액 (처방과 별개)')}<line x1="2" x2="${W - 2}" y1="${low + 0.5}" y2="${low + 0.5}" style="stroke:var(--ruler)"/>` : ''}${cols}</svg>
+    <p class="note">막대 위 숫자는 그 달 금액이에요(만 = 만 원, 천 = 천 원). ${heating ? '난방 처방은 난방을 많이 하는 겨울에 크게 줄이고, 난방을 안 하는 여름에는 줄일 것이 거의 없어요. ' : ''}${leaks ? '두 줄은 같은 눈금이라 막대 키가 같으면 금액이 같아요.' : ''}</p></div>`;
 }
 
 // prev = 지난달(고지서가 나온 달, prev.verify 있음), acc = accumulateVerify(처방 후 누적), rxItems = 따르는 처방 항목(rewind.items)
@@ -113,7 +116,7 @@ export function resultCardHtml(prev, acc, rxItems = [], series = []) {
     ${leak ? `<div class="sub">여기에 이상 사용으로 <b class="bad">${won(acc.leakWon)}</b>이 더 나가 실제 고지서는 <b>${won(billWon)}</b>이었어요. 이 돈은 처방과 별개로 새는 돈이에요(홈의 알림).</div>` : ''}
     ${bar({ full: Math.max(acc.baselineWon, cleanWon), dark: Math.min(acc.baselineWon, cleanWon), fullLabel: good ? '안 따랐다면' : '실제 고지서', darkLabel: good ? (leak ? '이상이 없었다면' : '실제 고지서') : '안 따랐다면', tone: good ? '--success-solid' : '--error-solid', band: acc.band, bandAt: acc.baselineWon,
       legend: `짙은 막대 = ${good ? (leak ? '이상이 없었다면 나왔을 요금' : '실제 고지서') + ' · 초록 = 줄어든 금액' : '안 따랐다면 나왔을 요금 · 붉은 끝 = 더 나온 금액'} ${won(Math.abs(acc.effect))} · 아래 가는 선 = 계산의 보통 오차 ±${won(acc.band)}` })}
-    ${series.length > 1 ? `<h3>달마다 얼마나 줄었나요</h3>${monthBars(series)}` : ''}
+    ${series.length > 1 ? `<h3>달마다 얼마나 줄었나요</h3>${monthBars(series, rxItems.some((i) => /heat/i.test(i.kind ?? '')))}` : ''}
     <h3>${good ? '어디서 줄었나요' : '어디서 달라졌나요'}</h3>
     <ul class="where">${meters}</ul>
     <div class="banner ${sure ? 'ok' : 'warn'}">${sure
