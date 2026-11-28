@@ -8,9 +8,7 @@ import { evaluate, evaluateRewind } from '../src/evaluate.js';
 import { applyRx, rewind } from '../src/rewind.js';
 import { betaSample, initPosterior, updatePosterior, chooseRx, runPersonalized } from '../src/personalize.js';
 
-const raw = (elec, gas, water) => ({
-  elec: { base: elec, seasonal: 0 }, gas: { base: gas, seasonal: 0 }, water: { base: water, seasonal: 0 },
-});
+const raw = (elec, gas) => ({ elec: { base: elec, seasonal: 0 }, gas: { base: gas, seasonal: 0 } });
 // 학습을 마친 보정 상태 (오차 이력 5% 수준)
 function trained() {
   const c = initCalibration();
@@ -29,7 +27,7 @@ test('전기 누진 요금: 구간별 단가 + 최종 구간 기본요금', () =
   // 200×120 + 50×214.6 + 기본 1600
   assert.equal(cost('elec', 250, params.tariff, 0), 36330);
   assert.equal(cost('elec', 100, params.tariff, 0), 100 * 120 + 910);
-  assert.equal(cost('water', 10, params.tariff), 12000);
+  assert.equal(cost('gas', 10, params.tariff), 11000);
 });
 
 // 회귀: 요금 함수가 달을 몰라 7·8월에도 200kWh 경계로 누진을 매기고 입주민 화면이 잘못 경고했음
@@ -46,30 +44,31 @@ test('전기 누진 요금: 7·8월은 하계 구간(300/450kWh), 9월은 다시
 });
 
 test('대조: 8월 이상 손실액도 하계 누진 구간으로 계산된다', () => {
-  const r = reconcileMonth(raw(250, 10, 10), { elec: 320, gas: 10, water: 10 }, trained(), params, 7);
+  const r = reconcileMonth(raw(250, 10), { elec: 320, gas: 10 }, trained(), params, 7);
   assert.equal(r.meters.elec.status, 'alert');
   // 하계 구간이면 250→300은 1구간 단가, 300→320만 2구간 단가 (+ 기본요금 차이)
   assert.equal(r.meters.elec.lossWon, Math.round(50 * 120 + 20 * 214.6 + 1600 - 910));
 });
 
 test('대조: 범위 안이면 정상이고 보정계수가 실측 쪽으로 움직인다', () => {
-  const { meters, calib } = reconcileMonth(raw(200, 10, 10), { elec: 210, gas: 10, water: 10 }, trained(), params);
+  const { meters, calib } = reconcileMonth(raw(200, 10), { elec: 210, gas: 10 }, trained(), params, 0);
   assert.equal(meters.elec.status, 'normal');
   assert.ok(calib.elec.base.k > 1 && calib.elec.base.k < 1.05);
 });
 
-test('대조: 수도 상한 초과 → 누수 경보, 손실액 계산, 이상 월은 학습하지 않는다', () => {
+test('대조: 전기 상한 초과 → 낭비 경보, 손실액 계산, 이상 월은 학습하지 않는다', () => {
   const before = trained();
-  const { meters, calib } = reconcileMonth(raw(200, 10, 10), { elec: 200, gas: 10, water: 15 }, before, params);
-  assert.equal(meters.water.status, 'alert');
-  assert.equal(meters.water.type, 'leak');
-  assert.equal(meters.water.lossWon, 5 * params.tariff.water.wonPerUnit);
-  assert.equal(calib.water.base.k, before.water.base.k);
+  const { meters, calib } = reconcileMonth(raw(200, 10), { elec: 300, gas: 10 }, before, params, 0);
+  assert.equal(meters.elec.status, 'alert');
+  assert.equal(meters.elec.type, 'waste');
+  assert.equal(meters.elec.lossWon, Math.round(cost('elec', 300, params.tariff, 0) - cost('elec', 200, params.tariff, 0)));
+  assert.equal(calib.elec.base.k, before.elec.base.k);
+  assert.equal(meters.gas.status, 'normal', '다른 계량은 영향받지 않는다');
 });
 
 test('대조: 학습 전 성분은 크게 틀려도 경보 없이 학습만 한다 (초기 고착 회귀)', () => {
   // 수정 전 버그: 보정 전 첫 달이 범위 밖 → 경보 → 학습 제외 → 영원히 경보
-  const { meters, calib } = reconcileMonth(raw(200, 10, 10), { elec: 200, gas: 16, water: 10 }, initCalibration(), params);
+  const { meters, calib } = reconcileMonth(raw(200, 10), { elec: 200, gas: 16 }, initCalibration(), params, 0);
   assert.equal(meters.gas.status, 'learning');
   assert.ok(Math.abs(calib.gas.base.k - 1.6) < 1e-9);
 });
@@ -82,19 +81,26 @@ test('시나리오는 같은 입력이면 같은 출력', () => {
 
 test('이상 주입은 해당 계량·시점 외에는 아무것도 바꾸지 않는다', () => {
   const n = runScenario({ householdId: 'couple2', seed: 3 }).months;
-  const l = runScenario({ householdId: 'couple2', seed: 3, anomaly: { type: 'leak', startMonth: 15, size: 0.12 } }).months;
+  const l = runScenario({ householdId: 'couple2', seed: 3, anomaly: { type: 'waste', startMonth: 15, size: 0.1 } }).months;
   for (let m = 0; m < 24; m++) {
-    assert.equal(l[m].meters.elec.actual, n[m].meters.elec.actual);
     assert.equal(l[m].meters.gas.actual, n[m].meters.gas.actual);
-    if (m < 15) assert.equal(l[m].meters.water.actual, n[m].meters.water.actual);
+    if (m < 15) assert.equal(l[m].meters.elec.actual, n[m].meters.elec.actual);
+    else assert.ok(l[m].meters.elec.actual > n[m].meters.elec.actual);
   }
 });
 
-test('범위 바로 아래 누수도 누적 치우침(CUSUM)으로 잡는다 (보정 흡수 회귀)', () => {
-  // 수정 전 버그: 첫 누수 달이 상한 바로 아래(9 vs 9.3) → 정상으로 학습 → 이후 계속 정상
-  const r = runScenario({ householdId: 'elderly1', seed: 2, anomaly: { type: 'leak', startMonth: 15, size: 0.12 } }).months;
-  const hit = r.slice(15, 18).find((mo) => mo.meters.water.type === 'leak');
-  assert.ok(hit, '시작 후 3개월 안에 누수 판정');
+test('범위 바로 아래로 계속 치우친 사용도 누적 치우침(CUSUM)으로 잡는다 (보정 흡수 회귀)', () => {
+  // 수정 전 버그: 이상이 시작된 달이 상한 바로 아래 → 정상으로 학습 → 이후 계속 정상
+  let calib = trained(), hit = null;
+  for (let m = 0; m < 6 && !hit; m++) {
+    const { high } = reconcileMonth(raw(200, 10), { elec: 200, gas: 10 }, calib, params, m).meters.elec;
+    const r = reconcileMonth(raw(200, 10), { elec: Math.floor(high) - 1, gas: 10 }, calib, params, m);
+    if (r.meters.elec.status === 'alert') hit = r.meters.elec;
+    calib = r.calib;
+  }
+  assert.ok(hit, '상한을 한 번도 넘지 않았지만 6개월 안에 판정');
+  assert.equal(hit.type, 'waste');
+  assert.equal(hit.drift, true);
 });
 
 test('난방철 보일러 효율 저하를 여름 잡음과 분리해 잡는다 (성분별 오차범위 회귀)', () => {
@@ -115,8 +121,8 @@ test('대기전력 증가 → 전기 낭비 경보', () => {
 test('정량 기준: 정상 2년차 오탐 3% 미만, 오차범위 수렴, 이상 탐지율 기준 충족', () => {
   const r = evaluate({ seeds: 5 });
   assert.ok(r.normal.falseAlarmRateY2 < 0.03, `오탐률 ${r.normal.falseAlarmRateY2}`);
-  for (const m of ['elec', 'gas', 'water']) assert.ok(r.normal.bandRelEnd[m] < r.normal.bandRelStart[m]);
-  assert.ok(r.anomalies.leak.detectionRate >= 0.7);
+  for (const m of ['elec', 'gas']) assert.ok(r.normal.bandRelEnd[m] < r.normal.bandRelStart[m]);
+  assert.deepEqual(Object.keys(r.anomalies), ['boiler', 'standby'], '수도(누수)는 범위에서 뺐다');
   assert.ok(r.anomalies.boiler.detectionRate >= 0.8);
   assert.ok(r.anomalies.standby.detectionRate >= 0.9);
 });
@@ -217,17 +223,17 @@ test('처방 개인화: 같은 시드면 같은 결과, 정책끼리 숨은 이�
 test('보정: 난방철 가스는 출력 배율이 아니라 트윈 열손실 계수 θ를 고지서로 역추정한다', () => {
   const c = trained();
   c.gas.seasonal = { k: 1, n: 6, residuals: [0.05, -0.05, 0.04, -0.04, 0.05, -0.05] }; // 난방 성분도 학습을 마친 상태(정상 판정 → alpha 걸음)
-  const raw0 = { ...raw(200, 2, 10), gas: { base: 2, seasonal: 100, dTheta: 80 } };
-  const { calib } = reconcileMonth(raw0, { elec: 200, gas: 110, water: 10 }, c, params, 0);
+  const raw0 = { ...raw(200, 2), gas: { base: 2, seasonal: 100, dTheta: 80 } };
+  const { calib } = reconcileMonth(raw0, { elec: 200, gas: 110 }, c, params, 0);
   // 기록 1개: 목표 = θ + J·e/(J²(1+릿지)) = 1 + 0.1/(1+릿지). 정상 달은 alpha만큼 이동. 배율 k는 1 그대로
   const target = 1 + 0.1 / (1 + params.reconcile.ridge);
   assert.ok(Math.abs(calib.gas.seasonal.theta - (1 + params.reconcile.alpha * (target - 1))) < 1e-12);
   assert.equal(calib.gas.seasonal.k, 1);
   // 학습 중(첫 난방철)에는 한 번에 목표까지
-  const first = reconcileMonth(raw0, { elec: 200, gas: 110, water: 10 }, trained(), params, 0).calib;
+  const first = reconcileMonth(raw0, { elec: 200, gas: 110 }, trained(), params, 0).calib;
   assert.ok(Math.abs(first.gas.seasonal.theta - target) < 1e-12);
   // 같은 오차가 두 달 연속이면 기록 2개를 함께 맞춰 목표가 0.1에 더 다가간다(릿지 비중 감소)
-  const second = reconcileMonth(raw0, { elec: 200, gas: 110 + 80 * (first.gas.seasonal.theta - 1), water: 10 }, first, params, 1).calib;
+  const second = reconcileMonth(raw0, { elec: 200, gas: 110 + 80 * (first.gas.seasonal.theta - 1) }, first, params, 1).calib;
   assert.ok(second.gas.seasonal.hist.length === 2 && second.gas.seasonal.theta > first.gas.seasonal.theta);
 });
 

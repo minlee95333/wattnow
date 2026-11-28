@@ -5,9 +5,9 @@ import { monthVerdict, monthChart, rewindFlow } from './analysis-core.js';
 // 입주민 호실의 건물 모델 제원으로 계산 (입주민 화면·3D와 같은 집)
 const UNIT_PARAMS = deriveUnit(unitFromQuery(location.search)).params;
 
-const METER = { elec: { label: '전기', unit: 'kWh' }, gas: { label: '가스', unit: 'm³' }, water: { label: '수도', unit: 'm³' } };
+const METER = { elec: { label: '전기', unit: 'kWh' }, gas: { label: '가스', unit: 'm³' } };
 const TYPE = {
-  leak: '누수 의심', waste: '대기전력·낭비', boiler: '난방 설비 효율 저하',
+  waste: '대기전력·낭비', boiler: '난방 설비 효율 저하',
   gas_unexplained: '설명 안 되는 가스 사용', data_error: '검침 데이터 확인', below: '사용량 과소(확인 필요)',
 };
 const $ = (id) => document.getElementById(id);

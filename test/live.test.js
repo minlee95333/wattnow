@@ -35,7 +35,7 @@ test('실시간 트윈으로 하루를 돌리면 월간 트윈과 같은 사용�
     const m = sumDays(simulateMonth(hh, [day], [temps], params).days);
     close(live.state.totals.elec, m.elec.base + m.elec.seasonal, `${hid} 전기`);
     close(live.state.totals.gas, m.gas.base + m.gas.seasonal, `${hid} 가스`);
-    close(live.state.totals.water, m.water.base, `${hid} 수도`);
+    assert.deepEqual(Object.keys(live.state.totals), ['elec', 'gas'], '수도는 범위에서 뺐다');
   }
 });
 

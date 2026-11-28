@@ -2,7 +2,7 @@
 // 계량마다 base·seasonal 두 성분을 따로 보정하고 오차 이력도 따로 둔다 (여름 취사 가스 잡음이 겨울 난방 범위를 넓히지 않게).
 import { cost } from './tariff.js';
 
-export const METERS = ['elec', 'gas', 'water'];
+export const METERS = ['elec', 'gas']; // 냉난방 중심: 전기(냉방)·가스(난방). 수도는 2026-11-28에 범위에서 뺌
 // 트윈 원시 성분 {base, seasonal}에 성분별 보정계수를 곱한 사용량
 export const calibrated = (c, r) => c.base.k * r.base + c.seasonal.k * r.seasonal;
 
@@ -18,7 +18,7 @@ export function band(comp, sim, meter, cfg) {
   return { sigma: Math.hypot(sigma, cfg.floor[meter] / Math.max(sim, 1e-9)), low: Math.max(0, sim - half), high: sim + half };
 }
 
-const ABOVE_TYPE = { water: 'leak', elec: 'waste' };
+const ABOVE_TYPE = { elec: 'waste' };
 
 // raw: 트윈 원시 출력 {meter: {base, seasonal}}, actual: 고지서 {meter: 값}, month: 시나리오 월 번호(요금 누진 구간용).
 // calib는 바꾸지 않고 새 값을 돌려준다.

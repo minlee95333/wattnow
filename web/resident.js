@@ -14,9 +14,8 @@ function setUnit(u) { UNIT = u; UNIT_DERIVED = deriveUnit(u); }
 setUnit(unitFromQuery(location.search));
 const DONG = building.building.label.split(' ')[0];
 
-const METER = { elec: { label: '전기', unit: 'kWh' }, gas: { label: '가스', unit: 'm³' }, water: { label: '수도', unit: 'm³' } };
+const METER = { elec: { label: '전기', unit: 'kWh' }, gas: { label: '가스', unit: 'm³' } };
 const ALERT = {
-  leak: ['누수가 의심돼요', '생활 패턴으로 설명되지 않는 물이 쓰였어요. 변기·싱크대 배관을 확인해 보세요.'],
   waste: ['꺼진 기기가 전기를 쓰고 있어요', '대기전력이나 켜 둔 기기로 보이는 사용이 늘었어요.'],
   boiler: ['보일러 효율이 떨어진 것 같아요', '같은 난방에 가스가 더 들었어요. 점검을 받아 보세요.'],
   gas_unexplained: ['설명되지 않는 사용', '난방·조리로 설명되지 않는 가스 사용이 있었어요.'],
@@ -84,7 +83,7 @@ const OB = {
       <div><dt>바닥면적 (설계 모델)</dt><dd>${fmt(UNIT_DERIVED.areaM2)}㎡</dd></div>
       <div><dt>함께 사는 사람</dt><dd>${esc(result.household.label)}</dd></div>
       ${away ? `<div><dt>평일 낮</dt><dd>${esc(away.label)}</dd></div>` : ''}
-      <div><dt>1월 예상 요금 (전기·가스·수도)</dt><dd>약 ${won(bill)}</dd></div></dl>
+      <div><dt>1월 예상 요금 (전기·가스)</dt><dd>약 ${won(bill)}</dd></div></dl>
     <p class="note">이 집에서 이렇게 살 때 한겨울 한 달 요금을 트윈이 계산한 값이에요. 합성 데이터 데모라 고지서는 모의 고지서예요.</p>
     <div class="obnav"><button class="cta ghost" data-go="who">이전</button><button class="cta" data-go="later">다음</button></div></section>`;
   },

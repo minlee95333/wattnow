@@ -7,8 +7,8 @@ export function createLiveTwin(params, hh, { Tin = 20 } = {}) {
   const u = params.unit.design, a = params.appliance, t = params.twinAssume;
   const devices = params.devices.list.map((d) => ({ ...d })); // 기기 추가·삭제가 params를 바꾸지 않게 복사
   const lightKw = a.lightKw / devices.filter((d) => d.kind === 'light').length;
-  // 1회 사이클당 [kWh, 가스 m³, 물 m³] — 월간 트윈과 같은 appliance 값
-  const perCycle = { washer: [a.washerKwh, 0, a.washerWaterM3], dish: [a.dishKwh, 0, a.dishWaterM3], cooktop: [0, a.cookGasM3, 0] };
+  // 1회 사이클당 [kWh, 가스 m³] — 월간 트윈과 같은 appliance 값
+  const perCycle = { washer: [a.washerKwh, 0], dish: [a.dishKwh, 0], cooktop: [0, a.cookGasM3] };
   const byId = Object.fromEntries(devices.map((d) => [d.id, d]));
 
   const state = {
@@ -16,7 +16,7 @@ export function createLiveTwin(params, hh, { Tin = 20 } = {}) {
     on: Object.fromEntries(devices.map((d) => [d.id, false])),
     setC: { heating: hh.heatSetC, ac: hh.coolSetC },
     remaining: {}, // 자동 종료 기기의 남은 시간
-    totals: { elec: 0, gas: 0, water: 0 },
+    totals: { elec: 0, gas: 0 },
     elecByDevice: { base: 0, misc: 0 },
     gasByDevice: {},
     power: {}, // 직전 스텝 평균 kW (가스 기기는 'gas:' 접두어, m³/h)
@@ -81,7 +81,6 @@ export function createLiveTwin(params, hh, { Tin = 20 } = {}) {
   function step(dt, Tout, solarKw = 0) {
     const kw = { base: t.baseKw, misc: state.away ? 0 : t.miscKwOccupied };
     const gas = {};
-    let water = (hh.persons * t.waterM3PerPersonDay * dt) / 24;
     let plugKw = 0;
     for (const d of devices) {
       if (d.kind === 'plug') {
@@ -95,10 +94,9 @@ export function createLiveTwin(params, hh, { Tin = 20 } = {}) {
       if (d.kind === 'vent') kw[d.id] = a.ventKw;
       if (d.kind === 'cycle') {
         const run = runFor(d, dt);
-        const [kwh, m3, w] = perCycle[d.id].map((x) => (x * run) / d.hours);
+        const [kwh, m3] = perCycle[d.id].map((x) => (x * run) / d.hours);
         if (kwh) kw[d.id] = kwh / dt;
         if (m3) gas[d.id] = m3 / dt;
-        water += w;
       }
     }
     // 추가 기기가 쓴 전기는 실내에서 열이 된다 (전기히터를 켜면 보일러 부하가 준다)
@@ -116,7 +114,6 @@ export function createLiveTwin(params, hh, { Tin = 20 } = {}) {
       state.gasByDevice[id] = (state.gasByDevice[id] ?? 0) + r * dt;
       state.totals.gas += r * dt;
     }
-    state.totals.water += water;
     state.power = { ...kw, ...Object.fromEntries(Object.entries(gas).map(([k, v]) => [`gas:${k}`, v])) };
     state.t += dt;
     return state.power;

@@ -1,6 +1,6 @@
 // 에너지 비서의 "근거 숫자 보기": 도구 결과(src/assistant.js)를 사람이 읽는 표로 바꾼다. 원본 JSON을 화면에 그대로 내보내지 않는다.
 // 계산은 하지 않고 보여 주기만 한다(DOM 없이 HTML 문자열을 돌려줘서 node 테스트가 가능).
-const METER = { elec: ['전기', 'kWh'], gas: ['가스', 'm³'], water: ['수도', 'm³'] };
+const METER = { elec: ['전기', 'kWh'], gas: ['가스', 'm³'] };
 const STATUS = { alert: '확인 필요', suspect: '지켜보는 중', learning: '학습 중' };
 const fmt = (x, d = 0) => Number(x).toLocaleString('ko-KR', { maximumFractionDigits: d, minimumFractionDigits: d });
 const won = (x) => `${fmt(Math.round(x))}원`;

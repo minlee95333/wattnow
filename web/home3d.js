@@ -356,8 +356,8 @@ function renderPanel() {
       : gasDev ? `${fmt(v ?? 0, 2)} m³/h${left}` : `${fmt((v ?? 0) * 1000)} W${left}`;
   });
   const T = s.totals, tf = params.tariff, mo = month();
-  const won = cost('elec', T.elec, tf, mo) + cost('gas', T.gas, tf) + cost('water', T.water, tf);
-  $('totals').innerHTML = `<dt>전기</dt><dd>${fmt(T.elec, 2)} kWh</dd><dt>가스</dt><dd>${fmt(T.gas, 2)} m³</dd><dt>수도</dt><dd>${fmt(T.water, 3)} m³</dd><dt>요금 환산</dt><dd>${fmt(won)} 원</dd>`;
+  const won = cost('elec', T.elec, tf, mo) + cost('gas', T.gas, tf);
+  $('totals').innerHTML = `<dt>전기</dt><dd>${fmt(T.elec, 2)} kWh</dd><dt>가스</dt><dd>${fmt(T.gas, 2)} m³</dd><dt>요금 환산</dt><dd>${fmt(won)} 원</dd>`;
   if (s.t >= 0.5) {
     const k = (24 * 30) / s.t, pe = T.elec * k;
     const tier = elecTiers(tf, mo).findIndex((x) => x.upToKwh === null || pe <= x.upToKwh) + 1;

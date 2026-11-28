@@ -20,7 +20,6 @@ export function simulateMonth(hh, monthActions, monthWeather, params, { Tin = 20
     return {
       elec: { base: elec + day.washer * a.washerKwh + day.dish * a.dishKwh, seasonal: cool },
       gas: { base: day.cook * a.cookGasM3, seasonal: heat },
-      water: { base: hh.persons * t.waterM3PerPersonDay + day.washer * a.washerWaterM3 + day.dish * a.dishWaterM3, seasonal: 0 },
     };
   });
   return { days, Tin };
@@ -39,7 +38,7 @@ export function simulateForReconcile(hh, monthActions, monthWeather, params, { T
 
 export function sumDays(days) {
   const out = {};
-  for (const m of ['elec', 'gas', 'water']) {
+  for (const m of ['elec', 'gas']) {
     out[m] = { base: days.reduce((s, d) => s + d[m].base, 0), seasonal: days.reduce((s, d) => s + d[m].seasonal, 0) };
   }
   return out;

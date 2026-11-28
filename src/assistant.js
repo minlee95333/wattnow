@@ -11,10 +11,9 @@ import { METERS } from './reconcile.js';
 import { cost } from './tariff.js';
 import { accumulateVerify } from './scenario.js';
 
-const LABEL = { elec: '전기', gas: '가스', water: '수도' };
-const UNIT = { elec: 'kWh', gas: 'm³', water: 'm³' };
+const LABEL = { elec: '전기', gas: '가스' };
+const UNIT = { elec: 'kWh', gas: 'm³' };
 const REASON = {
-  leak: '누수가 의심돼요. 변기·싱크대 배관을 확인해 보세요',
   waste: '꺼 둔 기기나 대기전력이 늘어난 것 같아요',
   boiler: '같은 난방에 가스가 더 들어서 보일러 효율 저하가 의심돼요',
   gas_unexplained: '난방·조리로 설명되지 않는 가스 사용이에요',
@@ -114,8 +113,6 @@ function sayWhy(r) {
       + `바깥이 ${t1 < t0 ? '추울수록 같은 난방에 가스가 더 들어요' : '따뜻할수록 같은 난방에 가스가 덜 들어요'}.`;
   } else if (top === 'elec' && r.prevSummary && (r.summary.coolHours || r.prevSummary.coolHours)) {
     why = ` 냉방 시간이 ${fmt(r.prevSummary.coolHours)}시간에서 ${fmt(r.summary.coolHours)}시간으로 바뀐 영향이 커요.`;
-  } else if (top === 'water' && r.prevSummary) {
-    why = ` 세탁이 ${fmt(r.prevSummary.washer)}회에서 ${fmt(r.summary.washer)}회로 바뀌었어요.`;
   }
   return `${base} ${r.prevLabel}보다 ${won(Math.abs(delta))} ${delta >= 0 ? '늘었고' : '줄었고'}, 가장 크게 변한 건 ${LABEL[top]}(${c >= 0 ? '+' : '−'}${won(Math.abs(c))})예요.${why}`;
 }

@@ -11,7 +11,7 @@ import { cost } from './tariff.js';
 
 export { params };
 
-// anomaly: null | { type: 'leak'|'boiler'|'waste', startMonth, size }
+// anomaly: null | { type: 'boiler'|'waste', startMonth, size }
 // prescribeMonth: null | 월 번호. 그 달 되감기 처방을 다음 달부터 세대가 따른다 → 다음 달에 고지서로 절감 검증
 // weatherSeed: 같은 동 세대들이 같은 날씨를 겪게 할 때 지정 (기본 = seed)
 export function runScenario({ householdId = 'couple2', seed = 1, months = 24, anomaly = null, prescribeMonth = null, weatherSeed = seed } = {}, p = params) {

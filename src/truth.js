@@ -7,11 +7,12 @@ export function makeTruth(hh, params, rng) {
   const b = params.unit.asBuilt, a = params.appliance;
   let Tin = 20;
   return function meterMonth(monthActions, monthWeather, monthIndex, anomaly) {
-    const f = { water: 1 + 0.06 * rng.normal(), misc: 1 + 0.1 * rng.normal(), cook: 1 + 0.12 * rng.normal() };
+    rng.normal(); // 수도 변동을 뽑던 자리. 난수 순서를 그대로 두어 전기·가스 고지서가 수도를 빼기 전과 같게 한다
+    const f = { misc: 1 + 0.1 * rng.normal(), cook: 1 + 0.12 * rng.normal() };
     const on = (type) => anomaly?.type === type && monthIndex >= anomaly.startMonth;
     const eff = b.boilerEff * (on('boiler') ? 1 - anomaly.size : 1);
     const extraKw = on('waste') ? anomaly.size : 0;
-    let elec = 0, gas = 0, water = 0;
+    let elec = 0, gas = 0;
     monthActions.forEach((day, d) => {
       day.hours.forEach((x, h) => {
         const solar = h > 6 && h < 18 ? b.solarGainPeakKw * Math.sin(((h - 6) * Math.PI) / 12) : 0;
@@ -23,10 +24,8 @@ export function makeTruth(hh, params, rng) {
       });
       elec += day.washer * a.washerKwh + day.dish * a.dishKwh;
       gas += day.cook * a.cookGasM3 * f.cook;
-      water += hh.persons * b.waterM3PerPersonDay * f.water + day.washer * a.washerWaterM3 + day.dish * a.dishWaterM3
-        + (on('leak') ? anomaly.size : 0);
     });
     // 실제 계량기처럼 정수 단위로 고지
-    return { elec: Math.round(elec), gas: Math.round(gas), water: Math.round(water) };
+    return { elec: Math.round(elec), gas: Math.round(gas) };
   };
 }

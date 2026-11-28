@@ -28,18 +28,19 @@ test('비서: 답변 속 금액은 도구가 계산한 값 그대로다 (숫자�
   const items = ctx.result.months[12].rewind.items;
   assert.ok(rx.text.includes(won(items[0].won)) && rx.text.includes(items[0].label));
   const why = answer('지난달 요금 왜 이렇게 나왔어?', ctx);
-  const bill = ['elec', 'gas', 'water'].reduce((s, k) => s + cost(k, ctx.result.months[12].meters[k].actual, params.tariff, 12), 0);
+  const bill = ['elec', 'gas'].reduce((s, k) => s + cost(k, ctx.result.months[12].meters[k].actual, params.tariff, 12), 0);
   assert.equal(why.toolCalls[0].result.billWon, bill);
   assert.ok(why.text.includes(won(bill)));
 });
 
 test('비서: 이상이 있으면 그 계량과 원인을 먼저 말한다', () => {
-  const result = runScenario({ householdId: 'elderly1', seed: 1, anomaly: { type: 'leak', startMonth: 12, size: 0.12 } });
-  const m = result.months.findIndex((mo) => mo.month >= 12 && mo.meters.water.status === 'alert');
-  assert.ok(m > 0, '누수 경보가 난 달이 있다');
+  const result = runScenario({ householdId: 'elderly1', seed: 1, anomaly: { type: 'waste', startMonth: 12, size: 0.1 } });
+  const m = result.months.findIndex((mo) => mo.month >= 12 && mo.meters.elec.status === 'alert');
+  assert.ok(m > 0, '대기전력 경보가 난 달이 있다');
   const a = answer('왜 많이 나왔어?', { result, month: m + 1 });
-  assert.match(a.text, /수도/);
-  assert.match(a.text, /누수/);
+  assert.match(a.text, /전기/);
+  assert.match(a.text, /대기전력/);
+  assert.doesNotMatch(a.text, /수도|누수/);
 });
 
 test('비서: 처방 전에는 효과를 지어내지 않고, 처방 후에는 확인 절감과 오차를 말한다', () => {

@@ -26,13 +26,13 @@
       "uaKwPerK": 0.098, "capacityKwhPerK": 8, "boilerEff": 0.85, "boilerMaxKw": 8,
       "acMaxKw": 3.5, "acCop": 2.7, "internalGainKw": 0.3,
       "solarGainPeakKw": 0.5, "ventExtraUaKwPerK": 0.05,
-      "fridgeKw": 0.045, "standbyKw": 0.035, "miscKwOccupied": 0.15, "waterM3PerPersonDay": 0.18
+      "fridgeKw": 0.045, "standbyKw": 0.035, "miscKwOccupied": 0.15
     }
   },
   "appliance": {
     "lightKw": 0.1, "ventKw": 0.03,
-    "washerKwh": 0.5, "washerWaterM3": 0.1,
-    "dishKwh": 0.9, "dishWaterM3": 0.012,
+    "washerKwh": 0.5,
+    "dishKwh": 0.9,
     "cookGasM3": 0.12
   },
   "devices": {
@@ -63,7 +63,7 @@
   },
   "twinAssume": {
     "_note": "미연동 부하에 대한 트윈의 초기 추정치. 월간 대조로 보정된다",
-    "baseKw": 0.07, "miscKwOccupied": 0.12, "waterM3PerPersonDay": 0.16
+    "baseKw": 0.07, "miscKwOccupied": 0.12
   },
   "households": {
     "elderly1": {
@@ -105,7 +105,7 @@
     "_note": "오차범위 = z * hypot(sigma*시뮬레이션, floor). sigma는 성분별 정상 월 상대잔차로 갱신(n0 = 초기값 가중치). learnMonths = 성분별 첫 N개월은 판정 없이 학습만. cusumK/H = 누적 치우침 감지(표준화 잔차 기준)",
     "sigma0": 0.2, "n0": 1, "window": 12, "z": 2.0, "alpha": 0.3, "learnMonths": 2,
     "cusumK": 0.5, "cusumH": 3,
-    "floor": { "elec": 8, "gas": 2, "water": 0.6 },
+    "floor": { "elec": 8, "gas": 2 },
     "seasonalShareMin": 0.3, "dataErrorRatio": 4,
     "_ua": "난방철 가스는 출력 배율 대신 트윈 열손실 계수 배율 θ를 역추정(uaStep = 민감도 수치미분 간격, θ 범위 uaScaleMin~Max)",
     "uaStep": 0.1, "uaScaleMin": 0.5, "uaScaleMax": 2.5,
@@ -113,8 +113,8 @@
     "fitWindow": 8, "ridge": 0.3
   },
   "verifyError": {
-    "_note": "처방 절감을 고지서로 확인할 때 보여줄 '보통 오차'(기준선 예측의 상대오차 중앙값). elec = AI Hub 259 실데이터 2,119세대 P3(기온 회귀+직전 달 재보정) APE 중앙값(analysis/aihub259_forecast_result.md). gas·water = 실데이터 없음, 합성 트윈 2년차 MAPE",
-    "elec": 0.072, "gas": 0.069, "water": 0.052
+    "_note": "처방 절감을 고지서로 확인할 때 보여줄 '보통 오차'(기준선 예측의 상대오차 중앙값). elec = AI Hub 259 실데이터 2,119세대 P3(기온 회귀+직전 달 재보정) APE 중앙값(analysis/aihub259_forecast_result.md). gas = 실데이터 없음, 합성 트윈 2년차 MAPE",
+    "elec": 0.072, "gas": 0.069
   },
   "rewind": {
     "_note": "되감기 처방 후보. comfort = 처방이 넘지 않는 쾌적 한계(예시값). top = 보여줄 처방 수(종류당 1개). minWon = 이보다 작은 절감은 처방하지 않음",
@@ -135,7 +135,7 @@
     "prior": [1, 1], "startMonth": 0, "complianceRange": [0.1, 0.9]
   },
   "tariff": {
-    "_source": "전기: 한전 주택용 저압 누진 3단계(2023-05-16 시행 요금표), 기타계절 200/400kWh·하계(7·8월) 300/450kWh, 기본 910/1,600/7,300원, 전력량 120.0/214.6/307.3원/kWh — 2026-11-26 정부 보도자료·언론 보도와 대조해 일치 확인(한전 요금표 원문 직접 대조는 미수행). 제외: 기후환경요금·연료비조정요금·부가세·전력기금, 하계 1,000kWh 초과 슈퍼유저 요금. 아파트 종합계약이면 고압 단가가 적용될 수 있음. 가스·상하수도 단가는 근사 예시값(원문 확인 필요)",
+    "_source": "전기: 한전 주택용 저압 누진 3단계(2023-05-16 시행 요금표), 기타계절 200/400kWh·하계(7·8월) 300/450kWh, 기본 910/1,600/7,300원, 전력량 120.0/214.6/307.3원/kWh — 2026-11-26 정부 보도자료·언론 보도와 대조해 일치 확인(한전 요금표 원문 직접 대조는 미수행). 제외: 기후환경요금·연료비조정요금·부가세·전력기금, 하계 1,000kWh 초과 슈퍼유저 요금. 아파트 종합계약이면 고압 단가가 적용될 수 있음. 가스 단가는 근사 예시값(원문 확인 필요)",
     "elec": { "tiers": [
       { "upToKwh": 200, "basicWon": 910, "wonPerKwh": 120.0 },
       { "upToKwh": 400, "basicWon": 1600, "wonPerKwh": 214.6 },
@@ -151,14 +151,12 @@
         ]
       }
     },
-    "gas": { "wonPerUnit": 1100 },
-    "water": { "wonPerUnit": 1200 }
+    "gas": { "wonPerUnit": 1100 }
   },
   "evaluation": {
     "_note": "2년차(12~23월)에 이상 주입. 1년차는 트윈 학습 기간",
     "detectWindowMonths": 2,
     "anomalies": {
-      "leak":    { "label": "누수",          "meter": "water", "type": "leak",   "size": 0.12, "unit": "m³/일", "startMonths": [12, 13, 14, 15, 16, 17, 18, 19, 20, 21] },
       "boiler":  { "label": "보일러 효율 저하", "meter": "gas",   "type": "boiler", "size": 0.2,  "unit": "효율 감소비", "startMonths": [12, 13, 21, 22] },
       "standby": { "label": "대기전력 증가",   "meter": "elec",  "type": "waste",  "size": 0.1,  "unit": "kW",    "startMonths": [12, 13, 14, 15, 16, 17, 18, 19, 20, 21] }
     }

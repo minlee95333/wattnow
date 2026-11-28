@@ -7,7 +7,7 @@ const n = r.normal;
 console.log(`평가: 시드 ${r.seeds}개 × 세대 유형 ${r.households}종 × 24개월\n`);
 console.log('[정상 시나리오]');
 console.log(`  오탐률 1년차(학습기) ${pct(n.falseAlarmRateY1)} / 2년차 ${pct(n.falseAlarmRateY2)} (${n.alarmsY2}/${n.meterMonthsY2} 계량·월), 확인요청 ${n.checksY2}건`);
-for (const m of ['elec', 'gas', 'water']) {
+for (const m of ['elec', 'gas']) {
   console.log(`  ${m.padEnd(5)} 2년차 예측오차(MAPE) ${pct(n.mapeY2[m])}, 오차범위 ±${pct(n.bandRelStart[m])}(1~3월) → ±${pct(n.bandRelEnd[m])}(22~24월)`);
 }
 console.log('\n[이상 주입 시나리오] (탐지 = 시작월~2개월 안에 올바른 유형으로 경보/의심)');
