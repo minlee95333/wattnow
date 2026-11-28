@@ -1,6 +1,7 @@
 /* 분석·3D 화면(index·live·building) 공통: 이동 메뉴 + 기본 컨트롤. 화면별 스타일은 각 html에.
    색·서체는 tokens.css(DESIGN.md)에서 온다. 아래 :root는 이 화면들이 쓰던 옛 변수 이름을 토큰에 잇는 다리다 */
 @import "/web/tokens.css";
+@import "/web/nav.css"; /* 이동 메뉴(입주민 화면과 같은 것을 쓴다) */
 :root {
   --page: var(--background); --soft: var(--paper-2); --line: var(--border-subtle);
   --surface: var(--paper-1); /* 이름 충돌: 이 화면들의 --surface는 "가장 밝은 카드 면"이라 토큰의 --surface-raised 값에 맞춘다 */
@@ -15,17 +16,6 @@
 body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1.5 var(--font); -webkit-font-smoothing: antialiased; word-break: keep-all; }
 .num, td, .kv dd { font-variant-numeric: tabular-nums; }
 
-/* ---- 이동 메뉴(계기 표면, nav.js가 data-surface="gauge"를 붙인다) ---- */
-.appnav { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 8px 14px; border-bottom: 1px solid var(--border-subtle); min-height: 56px; }
-.appnav .brand { font-weight: 800; font-size: 18px; letter-spacing: -0.02em; margin-right: 12px; white-space: nowrap; color: var(--text); text-decoration: none; }
-.appnav a.tab { color: var(--text-secondary); text-decoration: none; padding: 7px 12px; border-radius: var(--radius-md); white-space: nowrap; transition: background-color var(--dur-micro) var(--ease-in-out), color var(--dur-micro) var(--ease-in-out); }
-.appnav a.tab[aria-current="page"] { background: var(--surface-raised); color: var(--text); font-weight: 600; }
-.appnav a.tab .ntag { font-size: 11px; color: var(--text-secondary); margin-left: 4px; font-weight: 400; }
-.appnav .sep { width: 1px; height: 20px; background: var(--border); margin: 0 6px; }
-.appnav .unit { margin-left: auto; display: flex; align-items: center; gap: 8px; color: var(--text-secondary); white-space: nowrap; }
-.appnav .unit b { color: var(--text); }
-.appnav .demo { font-size: 11px; color: var(--text); border: 1px solid var(--border-field); border-radius: var(--radius-sm); padding: 1px 8px; }
-@media (hover: hover) and (pointer: fine) { .appnav a.tab:hover { background: var(--surface); color: var(--text); } .appnav a.tab[aria-current="page"]:hover { background: var(--surface-raised); } }
 
 /* ---- 컨트롤 ---- */
 select, input[type="number"], input[type="text"] { font: inherit; color: var(--ink); padding: 6px 8px; border: 1px solid var(--border-field); border-radius: var(--radius-md); background: var(--surface); min-height: 34px; }

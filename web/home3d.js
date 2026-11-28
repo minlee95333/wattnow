@@ -258,8 +258,9 @@ const pick = (e) => {
   while (o && o.userData.id === undefined) o = o.parent; // 모형의 부품 → 기기 루트
   return o;
 };
-// 기기 위에서 누르면: 움직이지 않고 떼면 켜고 끄기, 끌면 그 기기를 바닥 위에서 옮긴다(빈 곳을 끌면 화면 회전). 월패드는 벽에 붙은 것이라 옮기지 않는다
+// 기기 위에서 누르면: 움직이지 않고 떼면 켜고 끄기. 끌면 화면 회전이고, "기기 옮기기"를 켰을 때만 그 기기를 바닥 위에서 옮긴다. 월패드는 벽에 붙은 것이라 옮기지 않는다
 let down = null, held = null, moved = false, grab = null; // grab = 잡았을 때의 { 포인터 아래 바닥 지점, 기기 자리 }
+let arranging = false; // "기기 옮기기"가 켜져 있는가. 회전과 옮기기가 같은 끌기 동작이라, 옮기기는 켰을 때만 한다(돌리려다 기기를 옮기는 실수를 막는다)
 const floorAt = (e) => { // 포인터가 가리키는 바닥 지점 [x, z]
   const r = renderer.domElement.getBoundingClientRect();
   ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
@@ -270,7 +271,7 @@ const inRoom = ([x, z]) => { const ix = Math.floor((x - GRID.x0) / GRID.cell), i
 renderer.domElement.addEventListener('pointerdown', (e) => {
   down = [e.clientX, e.clientY]; moved = false;
   const hit = pick(e);
-  held = hit && hit.userData.id !== 'away' ? hit : null;
+  held = arranging && hit && hit.userData.id !== 'away' ? hit : null; // "기기 옮기기"를 켰을 때만 잡는다. 꺼져 있으면 기기 위에서 끌어도 화면이 돈다
   grab = held && { p: floorAt(e), at: [held.position.x, held.position.z] };
   if (held) renderer.domElement.setPointerCapture(e.pointerId); // 화면 밖에서 놓아도 pointerup을 받는다(안 그러면 잡은 상태로 남아 회전이 죽는다)
   if (held) controls.enabled = false; // 기기를 잡은 동안에는 화면이 돌지 않게(회전 조작보다 먼저 받도록 capture로 듣는다)
@@ -300,7 +301,7 @@ function setHover(id) {
   hoverId = id;
   document.querySelectorAll('.dev').forEach((el) => el.classList.toggle('hl', el.dataset.id === id));
 }
-renderer.domElement.addEventListener('pointermove', (e) => { const hit = pick(e); renderer.domElement.style.cursor = hit ? 'pointer' : 'grab'; setHover(hit?.userData.id ?? null); });
+renderer.domElement.addEventListener('pointermove', (e) => { const hit = pick(e); renderer.domElement.style.cursor = hit ? (arranging && hit.userData.id !== 'away' ? 'move' : 'pointer') : 'grab'; setHover(hit?.userData.id ?? null); });
 renderer.domElement.addEventListener('pointerleave', () => setHover(null));
 for (const type of ['pointerover', 'focusin']) $('devs').addEventListener(type, (e) => setHover(e.target.closest('.dev')?.dataset.id ?? null));
 for (const type of ['pointerleave', 'focusout']) $('devs').addEventListener(type, () => setHover(null));
@@ -702,6 +703,11 @@ function resize() {
 addEventListener('resize', resize);
 $('play').addEventListener('click', () => { playing = !playing; $('play').textContent = playing ? '일시정지' : '재생'; });
 $('reset').addEventListener('click', () => { resetPlaces(); reset(); });
+$('arrange').addEventListener('click', () => {
+  arranging = !arranging;
+  $('arrange').setAttribute('aria-pressed', String(arranging));
+  stage.classList.toggle('arranging', arranging); // 조작 안내 글이 옮기는 중의 안내로 바뀐다(live.html)
+});
 $('hh').addEventListener('change', reset);
 $('date').addEventListener('change', reset);
 $('layer').addEventListener('click', (e) => { const b = e.target.closest('[data-layer]'); if (b) setLayer(b.dataset.layer); });

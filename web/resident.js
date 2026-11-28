@@ -202,7 +202,9 @@ function render() {
   document.querySelectorAll('[data-end]').forEach((b) => b.addEventListener('click', () => { free = true; render(); showTime(); }));
   $('appHead').hidden = $('tabs').hidden = step !== 'app';
   $('timeBox').hidden = step !== 'app' || !free; // 달·날짜 조작판은 이야기를 다 본 뒤에만
-  $('liveLink').href = `/web/live.html?unit=${UNIT.id}&hh=${result.householdId}`;
+  // 이동 메뉴(nav.js가 먼저 그린다)에 지금 고른 집을 싣는다: 3D 링크에는 호실과 가구 유형, 오른쪽의 호실 표시는 처음 설정에서 고른 호실
+  document.querySelector('.appnav [data-nav=live]').href = `/web/live.html?unit=${UNIT.id}&hh=${result.householdId}`;
+  document.querySelector('.appnav .unit b').textContent = `${DONG} ${UNIT.label}`;
   if (step !== 'app') {
     paint(OB[step]());
     $('obUnit')?.addEventListener('change', (e) => { setUnit(unitById(e.target.value)); prescribeMonth = declineMonth = null; run(); $('obUnit').focus(); });

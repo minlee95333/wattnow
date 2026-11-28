@@ -214,8 +214,14 @@ test('사용성 회귀(경미): 건너뛰기 표시, 동의 거절, 접수한 �
   // 스크롤 막대를 숨긴 휴대폰 화면: 아래에 더 있으면 알리고, 맞춤 처방의 이번 달 처방은 내려도 위에 붙어 있다
   assert.ok(html.includes('.phone main.more') && js.includes("classList.toggle('more'"), '아래 더 있음 표시');
   assert.ok(/\.pick \{[^}]*position: sticky/.test(html), '이번 달 처방은 위에 붙는다');
-  // 두 화면의 이름을 같게 쓴다
-  assert.ok(html.includes('<strong aria-current="page">입주민 앱</strong><a id="liveLink" href="/web/live.html">우리 집 3D</a>'));
+  // 입주민 화면도 우리 집 3D·월간 대조와 같은 이동 메뉴를 쓴다(nav.js + nav.css). 고른 호실과 가구는 메뉴의 3D 링크에 싣는다
+  const nav = read('../web/nav.js'), ui = read('../web/ui.css');
+  assert.ok(html.includes('<nav class="appnav" data-page="resident"></nav>') && html.includes('href="/web/nav.css"') && !html.includes('class="bar"'), '입주민 화면의 메뉴');
+  assert.ok(html.indexOf('src="/web/nav.js"') > 0 && html.indexOf('src="/web/nav.js"') < html.indexOf('src="/web/resident.js"'), '메뉴를 먼저 그린다');
+  for (const f of ['../web/live.html', '../web/index.html']) assert.ok(/<nav class="appnav" data-page="\w+"><\/nav>/.test(read(f)), `${f} 같은 메뉴`);
+  assert.ok(ui.includes('@import "/web/nav.css"') && !ui.includes('.appnav') && read('../web/nav.css').includes('.appnav a.tab'), '메뉴 스타일은 한 곳(nav.css)에만 있다');
+  assert.ok(nav.includes('data-nav="${p.id}"') && js.includes("document.querySelector('.appnav [data-nav=live]').href = `/web/live.html?unit=${UNIT.id}&hh=${result.householdId}`"), '3D 링크에 호실·가구');
+  assert.ok(/\n  details\.demo \{/.test(html) && !/\n  \.demo[ \[]/.test(html), '발표자 설정 스타일이 메뉴의 데모 표기(.appnav .demo)와 겹치지 않는다');
   assert.ok(!js.includes('<th>계량</th>') && !read('../web/evidence.js').includes('<th>계량</th>'), '입주민 화면의 표 머리글은 낯선 말(계량)을 쓰지 않는다');
 });
 
@@ -235,7 +241,15 @@ test('사용성 회귀(외관): 대화 입력 줄이 휴대폰 틀을 넘지 않
   const read = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
   const resident = read('../web/resident.html'), live = read('../web/live.html'), js = read('../web/home3d.js');
   assert.ok(/\.composer \{ display: grid; grid-template-columns: minmax\(0, 1fr\)/.test(resident), '입력 줄은 틀 폭 안에서 줄어든다');
-  assert.ok(/\.bar \.who \{[^}]*order: 4/.test(resident), '좁은 화면의 상단 띠는 두 줄');
   assert.ok(live.includes('.bar span:last-child') && !/\.kv dd, \.bar span,/.test(live), '막대의 이름은 nowrap이 아니다');
   assert.ok(js.includes('declutter(seen.map(') && js.includes("rank: id === hoverId ? 0 : on ? 1 : 2"), '가리킨 기기, 켜진 기기, 나머지 순');
+});
+
+test('사용성 회귀: 우리 집 3D의 기기는 "기기 옮기기"를 켰을 때만 끌어 옮겨진다(평소에는 어디를 끌어도 화면이 돈다)', () => {
+  const read = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
+  const html = read('../web/live.html'), js = read('../web/home3d.js');
+  assert.ok(html.includes('<button id="arrange" type="button" class="btn ghost" aria-pressed="false">기기 옮기기</button>'), '켜고 끄는 단추(처음은 꺼짐)');
+  assert.ok(js.includes('let arranging = false;') && js.includes("held = arranging && hit && hit.userData.id !== 'away' ? hit : null;"), '꺼져 있으면 기기를 잡지 않는다');
+  assert.ok(html.includes('class="arr"') && html.includes('#stage.arranging .hint .arr { display: inline; }'), '옮기는 중에는 안내 글이 바뀐다');
+  assert.ok(!html.includes('기기를 끌면 자리를 옮겨요'), '평소 안내는 끌면 옮겨진다고 말하지 않는다');
 });

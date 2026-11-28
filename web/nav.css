@@ -1,0 +1,13 @@
+/* 데모 화면 공통 이동 메뉴(입주민 앱·우리 집 3D·월간 대조). nav.js가 <nav class="appnav">에 그리고 data-surface="gauge"(계기 표면)를 붙인다.
+   분석·3D 화면은 ui.css가, 입주민 화면은 resident.html이 직접 불러온다(입주민 화면은 랜딩 스타일을 써서 ui.css 전체를 쓸 수 없다).
+   화면마다 본문 글자 크기가 달라도 메뉴는 같게 보이도록 글자 크기를 여기서 정한다. 색·서체는 tokens.css */
+.appnav { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 8px 14px; border-bottom: 1px solid var(--border-subtle); min-height: 56px; font: 14px/1.5 var(--font-sans); }
+.appnav .brand { font-weight: 800; font-size: 18px; letter-spacing: -0.02em; margin-right: 12px; white-space: nowrap; color: var(--text); text-decoration: none; }
+.appnav a.tab { color: var(--text-secondary); text-decoration: none; padding: 7px 12px; border-radius: var(--radius-md); white-space: nowrap; transition: background-color var(--dur-micro) var(--ease-in-out), color var(--dur-micro) var(--ease-in-out); }
+.appnav a.tab[aria-current="page"] { background: var(--surface-raised); color: var(--text); font-weight: 600; }
+.appnav a.tab .ntag { font-size: 11px; color: var(--text-secondary); margin-left: 4px; font-weight: 400; }
+.appnav .sep { width: 1px; height: 20px; background: var(--border); margin: 0 6px; }
+.appnav .unit { margin-left: auto; display: flex; align-items: center; gap: 8px; color: var(--text-secondary); white-space: nowrap; font-size: 13px; font-weight: 500; } /* 크기를 여기서 정한다: 화면의 다른 .unit 규칙(3D의 단위 글자)에 따라 달라지지 않게 */
+.appnav .unit b { color: var(--text); }
+.appnav .demo { font-size: 11px; color: var(--text); border: 1px solid var(--border-field); border-radius: var(--radius-sm); padding: 1px 8px; }
+@media (hover: hover) and (pointer: fine) { .appnav a.tab:hover { background: var(--surface); color: var(--text); } .appnav a.tab[aria-current="page"]:hover { background: var(--surface-raised); } }

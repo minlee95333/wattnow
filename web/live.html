@@ -52,6 +52,10 @@
   .clock { white-space: normal; text-wrap: balance; }
   .meta, .note, .hint { text-wrap: pretty; }
   .legend #probe { min-height: 1.5em; color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+  /* 기기 옮기기를 켜면 단추가 채워지고 안내 글이 옮기는 중의 안내로 바뀐다(home3d.js) */
+  #arrange[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--surface); }
+  .hint .arr, #stage.arranging .hint .use { display: none; }
+  #stage.arranging .hint .arr { display: inline; }
   .hint .touch { display: none; }
   @media (pointer: coarse) { .hint .mouse { display: none; } .hint .touch { display: inline; } }
   .hint { font-size: 12px; color: var(--ink2); background: var(--surface); padding: 4px 10px; border-radius: var(--radius-md); border: 1px solid var(--line); }
@@ -119,6 +123,7 @@
     #toolbar .sep { display: none; }
     .legend p { display: none; }
     #stage.touched .hint { display: none; } /* 집을 한 번 만진 뒤에는 조작 안내를 접는다(home3d.js) */
+    #stage.arranging .hint { display: block; } /* 옮기는 중에는 다시 보인다(끝내는 방법을 알려야 한다) */
   }
 </style>
 </head>
@@ -134,6 +139,8 @@
       <button id="play" type="button" class="btn ghost">일시정지</button>
       <label class="field">속도 <select id="speed"><option value="0.01667">1초 = 1분</option><option value="0.1667" selected>1초 = 10분</option><option value="1">1초 = 1시간</option><option value="24">1초 = 1일</option></select></label>
       <button id="reset" type="button" class="btn ghost" title="시간과 사용량, 옮긴 기기 자리를 처음으로 되돌려요">처음부터</button>
+      <!-- 켰을 때만 기기를 끌어 옮긴다: 평소에는 어디를 끌어도 화면이 돈다(돌리려다 기기를 옮기는 실수를 막는다) -->
+      <button id="arrange" type="button" class="btn ghost" aria-pressed="false">기기 옮기기</button>
       <span class="sep" aria-hidden="true"></span>
       <!-- 겹쳐 보기: 고를 것이 늘 보이게 단추로 둔다. 냉난방·환기를 켜면 해당 층으로 저절로 바뀐다(home3d.js toggle) -->
       <div class="seg" id="layer" role="group" aria-label="바닥에 겹쳐 보기">
@@ -155,7 +162,7 @@
       <p id="lgNote"></p>
       <p id="probe"></p>
     </div>
-    <div class="hint">기기를 누르면 켜고 꺼요 · 기기를 끌면 자리를 옮겨요 · 빈 곳을 끌면 회전 · <span class="mouse">휠로 확대</span><span class="touch">두 손가락으로 확대</span></div>
+    <div class="hint"><span class="use">기기를 누르면 켜고 꺼요 · 끌면 회전 · <span class="mouse">휠로 확대</span><span class="touch">두 손가락으로 확대</span> · 기기 자리는 위의 "기기 옮기기"로</span><span class="arr">기기 옮기는 중 · 기기를 끌어 자리를 옮겨요 · 다 옮겼으면 "기기 옮기기"를 다시 눌러요</span></div>
   </div>
 </div>
 

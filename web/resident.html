@@ -7,10 +7,11 @@
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/web/tokens.css">
 <link rel="stylesheet" href="/web/landing.css">
+<link rel="stylesheet" href="/web/nav.css">
 <style>
   /* 입주민 앱 데모. 값은 tokens.css(DESIGN.md) 의미 별칭만 쓴다. 색은 데이터에만: 버튼은 잉크, 전기 값만 앰버, 기능색은 글자와 함께 */
   /* 좁은 화면: 폰 → 설명 → 발표자 설정 순으로 쌓는다. 넓은 화면: 폰은 왼쪽, 화면 설명은 오른쪽 */
-  .bar .links strong { display: inline-flex; align-items: center; min-height: var(--target-min); } /* 지금 화면(링크 아님) */
+  @media (min-width: 60em) { .appnav { position: sticky; top: 0; z-index: 10; } } /* 넓은 화면에서는 메뉴가 위에 붙는다(옆의 설명 열이 그 아래에 붙는다) */
   .stage { display: grid; grid-template-columns: minmax(0, 410px); justify-content: center; gap: var(--space-5); padding: var(--space-5) var(--gutter) var(--space-8); }
   @media (min-width: 60em) {
     .stage { grid-template-columns: 410px minmax(0, 26rem); column-gap: var(--space-8); align-items: start; }
@@ -27,11 +28,7 @@
     /* 이 장면에서 휴대폰으로 눌러 볼 것: 설명은 휴대폰 아래로 내려가 있으므로 늘 보이는 막대에 둔다. 두 줄까지만(전체 글은 "설명 보기") */
     .nextbar .act { grid-column: 1 / -1; margin: 0; font-size: var(--text-xs); line-height: 1.5; color: var(--text); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
     .stage { padding-bottom: calc(var(--space-8) + 116px); } /* 고정 막대에 가려지지 않게 */
-    .phone, .guide li[aria-current] { scroll-margin-top: var(--space-3); }
-    /* 상단 띠를 두 줄로: 로고 + 돌아가기 / 화면 이름 + 데모 표기. 표기가 로고 옆에 있으면 돌아가기 단추가 밀려 세 줄이 된다 */
-    .bar .links { width: auto; }
-    .bar .who { order: 4; flex: 1 1 12em; padding: 0; border-left: 0; text-align: right; }
-  }
+    .phone, .guide li[aria-current] { scroll-margin-top: var(--space-3); }  }
   /* 휴대폰 틀(기기 그림이라 모서리·테두리는 토큰 밖 값): 높이를 고정하고 가운데(main)만 스크롤, 하단에 탭 바 */
   .phone { width: 410px; max-width: 100%; height: min(800px, calc(100svh - 130px)); min-height: 540px; display: flex; flex-direction: column; background: var(--surface); border: 10px solid var(--text); border-radius: 44px; overflow: hidden; box-shadow: 0 18px 40px rgba(48, 45, 43, 0.18); }
   .phone [hidden] { display: none; }
@@ -214,13 +211,11 @@
   @media (prefers-reduced-motion: reduce) { .chat .typing b { animation: none; opacity: .6; } }
   @media (hover: hover) { .chip:hover, .cta.ghost:hover, .monthnav button:hover:not(:disabled) { background: var(--surface-hover); } }
   /* 발표자 설정: 방문자에게는 접힌 한 줄 */
-  .demo { width: 390px; max-width: 100%; padding: 0 var(--space-4); border: 1px dashed var(--border-strong); border-radius: var(--radius-md); font-size: var(--text-sm); }
-  .demo summary { min-height: var(--target-min); display: flex; align-items: center; font-weight: 600; cursor: pointer; }
-  .demo[open] { padding-bottom: var(--space-4); }
-  .demo label { display: grid; gap: 2px; margin-bottom: var(--space-3); color: var(--text-secondary); }
-  .demo select, .demo input { min-height: 40px; padding: 0 var(--space-2); border: 1px solid var(--border-field); border-radius: var(--radius-md); background: var(--surface-raised); color: var(--text); }
-  .demo .go { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); }
-  .demo .go a { display: inline-flex; align-items: center; min-height: var(--target-min); }
+  details.demo { width: 390px; max-width: 100%; padding: 0 var(--space-4); border: 1px dashed var(--border-strong); border-radius: var(--radius-md); font-size: var(--text-sm); }
+  details.demo summary { min-height: var(--target-min); display: flex; align-items: center; font-weight: 600; cursor: pointer; }
+  details.demo[open] { padding-bottom: var(--space-4); }
+  details.demo label { display: grid; gap: 2px; margin-bottom: var(--space-3); color: var(--text-secondary); }
+  details.demo select, details.demo input { min-height: 40px; padding: 0 var(--space-2); border: 1px solid var(--border-field); border-radius: var(--radius-md); background: var(--surface-raised); color: var(--text); }
   /* 글줄 정리(휴대폰 화면과 장면 설명 전체). 금액은 줄 중간에서 끊기지 않게, 제목처럼 짧은 글은 줄 길이를 고르게,
      문장은 마지막 줄에 한 단어만 남지 않게, 표시(✓ !)가 붙은 띠는 둘째 줄이 표시 아래로 들어가지 않게 내어 쓴다 */
   .nb, .sub b, .where strong, .rx li b, .rank strong, .months em, .months span, .ev dd { white-space: nowrap; }
@@ -237,15 +232,8 @@
 </style>
 </head>
 <body>
-<header class="bar" data-surface="gauge">
-  <div class="wrap">
-    <a class="logo" href="/web/entry.html" aria-label="와트나우 처음 화면으로">와트나우</a>
-    <span class="who">입주민 데모 · 합성 데이터와 모의 고지서</span>
-    <!-- 화면 이름은 "우리 집 3D"의 이동 메뉴(nav.js)와 같게 쓴다: 두 화면을 오가도 같은 이름이 보인다 -->
-    <div class="links"><strong aria-current="page">입주민 앱</strong><a id="liveLink" href="/web/live.html">우리 집 3D</a></div>
-    <a class="btn sm" href="/web/b2c.html">소개로 돌아가기</a>
-  </div>
-</header>
+<!-- 이동 메뉴는 우리 집 3D·월간 대조와 같은 것(nav.js가 그린다): 화면을 오가도 메뉴의 자리와 이름이 같다 -->
+<nav class="appnav" data-page="resident"></nav>
 <div class="stage">
   <div class="phone" aria-label="입주민 앱 화면">
     <div class="status" aria-hidden="true"><span>9:41</span><i></i><span>와트나우</span></div>
@@ -284,10 +272,10 @@
     <label>이상 시작 달 <select id="start"></select></label>
     <label>시드 <input id="seed" type="number" min="1" value="1"></label>
     <p class="note">합성 데이터 프로토타입(날씨만 기상청 서울 2024~2025년 관측값). 요금 단가·쾌적 한계는 예시값. 전기 오차 범위는 AI Hub 전남 2,119세대 실데이터 기준, 가스는 합성 트윈 기준.</p>
-    <p class="go"><a href="/web/index.html">월간 대조 (분석)</a></p>
   </details>
 </div>
 <nav class="nextbar" id="nextbar" aria-label="장면 넘기기"></nav>
+<script type="module" src="/web/nav.js"></script>
 <script type="module" src="/web/resident.js"></script>
 </body>
 </html>
