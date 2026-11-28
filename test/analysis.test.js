@@ -1,0 +1,68 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { monthVerdict, monthChart, rewindFlow } from '../web/analysis-core.js';
+import { runScenario, params } from '../src/scenario.js';
+
+test('한 달 판정 한 줄: 이상 신호가 있으면 그것, 전부 학습 중이면 학습, 일부만 학습이면 정상(부분)', () => {
+  const n = { status: 'normal', type: null }, l = { status: 'learning', type: null };
+  assert.deepEqual(monthVerdict({ elec: n, gas: n, water: n }), { kind: 'ok', partial: false });
+  assert.deepEqual(monthVerdict({ elec: n, gas: l, water: n }), { kind: 'ok', partial: true });
+  assert.deepEqual(monthVerdict({ elec: l, gas: l, water: l }), { kind: 'learning' });
+  assert.deepEqual(monthVerdict({ elec: n, gas: l, water: { status: 'alert', type: 'leak' } }), { kind: 'flag', items: [['water', 'leak']] });
+});
+
+test('한 달 판정이 실제 시나리오 결과와 맞는다: 정상 세대의 첫 달은 학습, 누수를 넣으면 수도 이상 신호가 나온다', () => {
+  assert.equal(monthVerdict(runScenario({ householdId: 'couple2', seed: 1 }, params).months[0].meters).kind, 'learning');
+  const [, a] = Object.entries(params.evaluation.anomalies).find(([, x]) => x.type === 'leak');
+  const months = runScenario({ householdId: 'couple2', seed: 1, anomaly: { type: a.type, startMonth: 12, size: a.size } }, params).months;
+  const flags = months.map((mo) => monthVerdict(mo.meters)).filter((v) => v.kind === 'flag');
+  assert.ok(flags.some((v) => v.items.some(([m]) => m === 'water')), '수도 이상 신호');
+});
+
+test('한 달 차트: 선의 점 개수가 그 달 날수와 같고, 고지서 표식은 월말에 하나이며 경보 달은 세모로 그린다', () => {
+  const [, a] = Object.entries(params.evaluation.anomalies).find(([, x]) => x.type === 'leak');
+  const months = runScenario({ householdId: 'couple2', seed: 1, anomaly: { type: a.type, startMonth: 12, size: a.size } }, params).months;
+  const opt = { label: '수도', unit: 'm³' };
+  const pts = (svg) => svg.match(/data-role="twin" points="([^"]+)"/)[1].split(' ');
+  const normal = monthChart(months[6], 'water', opt);
+  assert.equal(pts(normal).length, months[6].daily.water.length);
+  // 하루 사용량 막대: 날마다 하나, 툴팁 값의 합이 월 누적과 맞는다(소수 1자리 반올림 오차 안)
+  const bars = [...normal.matchAll(/data-role="day"[^>]*><title>\d+일 ([\d.]+) /g)].map((m) => Number(m[1]));
+  assert.equal(bars.length, months[6].daily.water.length);
+  assert.ok(Math.abs(bars.reduce((a, b) => a + b, 0) - months[6].daily.water.at(-1)) < 0.05 * bars.length);
+  assert.match(normal, /<circle data-role="bill"/);
+  assert.equal(normal.match(/data-role="bill"/g).length, 1);
+  const alertMo = months.find((mo) => mo.meters.water.status === 'alert');
+  const alert = monthChart(alertMo, 'water', opt);
+  assert.match(alert, /<path data-role="bill"/);
+  // 누수 달은 고지서가 트윈 끝점보다 위(y가 작다)에 찍힌다
+  const endY = Number(pts(alert).at(-1).split(',')[1]), billY = Number(alert.match(/data-role="bill" d="M[\d.]+ ([\d.]+)/)[1]) + 7;
+  assert.ok(billY < endY);
+  assert.equal(monthChart(months[6], 'water', opt), normal, '같은 입력이면 같은 그림');
+  // 31일 달: 30일과 31일 날짜 글자가 겹치지 않게 30일은 뺀다
+  const jan = monthChart(months[12], 'water', opt);
+  assert.equal(months[12].daily.water.length, 31);
+  assert.ok(jan.includes('>31일</text>') && !jan.includes('>30일</text>') && jan.includes('>25일</text>'));
+});
+
+test('되감기 흐름 숫자: 고지서 요금에서 처방대로였다면의 요금을 빼면 코어가 계산한 함께 절감액과 같고, 후보·한계는 데이터에서 온다', () => {
+  const months = runScenario({ householdId: 'couple2', seed: 1 }, params).months;
+  for (const mo of [months[12], months[19]]) { // 난방철, 냉방철
+    const f = rewindFlow(mo, params);
+    assert.ok(mo.rewind, `${mo.label} 처방 있음`);
+    assert.ok(Math.abs(f.billWon - f.afterWon - mo.rewind.combined.won) <= 1, `${mo.label}: ${f.billWon} - ${f.afterWon} vs ${mo.rewind.combined.won}`);
+  }
+  const f = rewindFlow(months[12], params);
+  assert.equal(f.candidates, params.rewind.candidates.length);
+  assert.deepEqual([f.comfort, f.minWon, f.top], [params.rewind.comfort, params.rewind.minWon, params.rewind.top]);
+  // 한 달 차트: 줄어드는 계량에만 속이 빈 점이 고지서 아래(y가 크다)에 찍히고, 값을 안 주면 없다
+  const opt = { label: '가스', unit: 'm³' };
+  const svg = monthChart(months[12], 'gas', opt, f.after.gas);
+  const afterY = Number(svg.match(/data-role="after" cx="[\d.]+" cy="([\d.]+)"/)[1]), billY = Number(svg.match(/data-role="bill" cx="[\d.]+" cy="([\d.]+)"/)[1]);
+  assert.ok(afterY > billY);
+  assert.ok(!monthChart(months[12], 'gas', opt).includes('data-role="after"'));
+  assert.ok(!monthChart(months[12], 'water', { label: '수도', unit: 'm³' }, f.after.water).includes('data-role="after"'), '수도는 처방으로 안 줄어든다');
+  // 처방이 없는 달은 after가 없다
+  const none = months.find((mo) => !mo.rewind);
+  if (none) assert.equal(rewindFlow(none, params).after, null);
+});

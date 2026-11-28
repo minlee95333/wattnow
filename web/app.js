@@ -1,5 +1,6 @@
 import { runScenario, params } from '../src/scenario.js';
 import { unitFromQuery, deriveUnit } from '../src/building.js';
+import { monthVerdict, monthChart, rewindFlow } from './analysis-core.js';
 
 // 입주민 호실의 건물 모델 제원으로 계산 (입주민 화면·3D와 같은 집)
 const UNIT_PARAMS = deriveUnit(unitFromQuery(location.search)).params;
@@ -15,12 +16,12 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 
 // 컨트롤 채우기
 for (const [id, h] of Object.entries(params.households)) $('hh').add(new Option(`${h.label} (${h.persons}인)`, id));
-$('scen').add(new Option('정상', ''));
+$('scen').add(new Option('없음 (정상)', ''));
 for (const [k, a] of Object.entries(params.evaluation.anomalies)) $('scen').add(new Option(a.label, k));
 for (let m = 0; m < 12; m++) $('start').add(new Option(`${m + 1}월`, 12 + m));
 $('hh').value = 'couple2';
 
-let result, selected = 0, prescribeMonth = null;
+let result, selected = 0, prescribeMonth = null, view = 'year'; // view: 왼쪽 차트 범위(year = 24개월, month = 고른 달의 일별)
 
 function run() {
   const key = $('scen').value;
@@ -36,7 +37,13 @@ function run() {
 const flagged = (r) => r.status === 'alert' || r.status === 'suspect';
 
 function render() {
-  $('charts').innerHTML = Object.keys(METER).map((m) => `<div class="card"><h2>${METER[m].label} (${METER[m].unit})</h2>${chart(m)}</div>`).join('');
+  const mo = result.months[selected], after = rewindFlow(mo, UNIT_PARAMS).after;
+  $('charts').innerHTML = Object.keys(METER).map((m) => `<div class="card"><h2>${METER[m].label} (${METER[m].unit})</h2>${view === 'year' ? chart(m) : monthChart(mo, m, METER[m], after?.[m])}</div>`).join('');
+  $('allTitle').textContent = view === 'year' ? '24개월 한눈에 보기' : `${mo.label} 한 달 보기`;
+  $('allHint').textContent = view === 'year'
+    ? '점(고지서)이 파란 띠 안에 있으면 트윈 계산과 맞는 달이에요. 달을 누르면 오른쪽에 자세히 나와요.'
+    : '선은 트윈 계산이 날마다 쌓이는 모습, 아래 막대는 하루 사용량이에요. 고지서는 월말에 한 번 나오고, 오른쪽 끝 파란 띠 안에 있으면 맞는 달이에요. 속이 빈 점은 되감기 처방대로 살았다면 나왔을 고지서예요.';
+  document.querySelectorAll('[data-view]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === view)));
   document.querySelectorAll('.hit').forEach((el) => el.addEventListener('click', () => { selected = Number(el.dataset.m); render(); }));
   renderAlerts();
   renderDetail();
@@ -49,6 +56,7 @@ function render() {
 }
 
 const step = (d) => { selected = Math.min(result.months.length - 1, Math.max(0, selected + d)); render(); };
+document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => { view = b.dataset.view; render(); }));
 $('prevM').addEventListener('click', () => step(-1));
 $('nextM').addEventListener('click', () => step(1));
 addEventListener('keydown', (e) => {
@@ -94,18 +102,22 @@ function renderAlerts() {
     <li class="${r.status}" data-m="${mo.month}">
       <strong>${r.status === 'alert' ? '▲' : r.status === 'suspect' ? '◆' : '•'} ${esc(mo.label)} · ${METER[m].label}: ${TYPE[r.type]}</strong><br>
       <small>실제 ${fmt(r.actual)} vs 트윈 ${fmt(r.sim, 1)} ${METER[m].unit}${r.lossWon ? ` · 설명 안 되는 비용 약 ${fmt(r.lossWon)}원` : ''}${r.drift ? ' · 범위 안이지만 수개월 누적 치우침' : ''}</small>
-    </li>`).join('') : '<li class="check">경보 없음</li>';
+    </li>`).join('') : '<li class="check">24개월 동안 이상 신호가 없어요.</li>';
   document.querySelectorAll('#alerts li[data-m]').forEach((el) => el.addEventListener('click', () => { selected = Number(el.dataset.m); render(); }));
 }
 
 function renderDetail() {
-  const mo = result.months[selected], s = mo.summary;
+  const mo = result.months[selected], s = mo.summary, v = monthVerdict(mo.meters);
+  const verdict = v.kind === 'flag' ? `이상 신호: ${v.items.map(([m, t]) => `${METER[m].label} ${TYPE[t]}`).join(' · ')}`
+    : v.kind === 'learning' ? '학습 중인 달이라 아직 판정하지 않아요.'
+    : `고지서가 트윈 계산 범위 안이에요.${v.partial ? ' (일부 계량은 학습 중)' : ''}`;
   const rows = Object.entries(mo.meters).map(([m, r]) => {
     const st = r.status === 'learning' ? '학습 중' : r.type ? TYPE[r.type] : '정상';
     return `<tr><td>${METER[m].label}</td><td>${fmt(r.sim, 1)}</td><td>${fmt(r.low, 1)}~${fmt(r.high, 1)}</td><td>${fmt(r.actual)}</td><td style="text-align:left">${st}</td></tr>`;
   }).join('');
   $('detail').innerHTML = `
-    <h2>${esc(mo.label)} 상세</h2>
+    <p class="verdict ${v.kind}">${esc(verdict)}</p>
+    <h3>이 달의 생활 <small>트윈에 넣는 값</small></h3>
     <dl class="kv">
       <dt>평균 외기온도</dt><dd>${fmt(s.meanTempC, 1)}℃</dd>
       <dt>난방 가동</dt><dd>${fmt(s.heatHours)}시간${s.avgHeatSetC ? ` (평균 설정 ${fmt(s.avgHeatSetC, 1)}℃)` : ''}</dd>
@@ -113,36 +125,40 @@ function renderDetail() {
       <dt>조명 / 외출</dt><dd>${fmt(s.lightHours)}시간 / ${fmt(s.awayHours)}시간</dd>
       <dt>세탁 / 식기세척 / 조리</dt><dd>${s.washer}회 / ${s.dish}회 / ${s.cook}회</dd>
     </dl>
-    <p class="note">위 동작이 트윈 입력이다 (실서비스에서는 월패드·홈IoT 로그).</p>
-    <table><tr><th>계량</th><th>트윈</th><th>범위</th><th>고지서</th><th style="text-align:left">판정</th></tr>${rows}</table>
-    ${verifyCard(mo)}
-    ${rewindCard(mo)}
-    <h2 style="margin-top:10px">이번 달 트윈 누적 사용량 (일별)</h2>
-    ${Object.keys(METER).map((m) => spark(mo, m)).join('')}`;
+    <p class="note">실제 서비스에서는 월패드와 홈IoT 기록이 이 자리에 들어와요.</p>
+    <h3>트윈 계산과 고지서 <small>범위를 벗어나면 이상 신호</small></h3>
+    <table><tr><th>계량</th><th>트윈 계산</th><th>오차 범위</th><th>고지서</th><th style="text-align:left">판정</th></tr>${rows}</table>    ${verifyCard(mo)}
+    ${rewindCard(mo)}`;
 }
 
 // 되감기 처방: 이번 달 동작을 처방대로 바꿔 다시 돌렸다면 고지서가 얼마나 줄었을지
 function rewindCard(mo) {
-  const rw = mo.rewind;
-  if (!rw) return '<p class="note">이번 달은 쾌적 범위 안에서 줄일 만한 처방이 없다.</p>';
+  const rw = mo.rewind, f = rewindFlow(mo, UNIT_PARAMS), c = f.comfort;
+  const head = `<h3>되감기 처방 <small>${esc(mo.label)}을 처방대로 다시 산다면</small></h3>`;
+  // 계산 순서를 그대로 보여준다 (src/rewind.js): 같은 달 다시 계산 → 후보를 하나씩 적용 → 절감 큰 순 → 다음 달 검증
+  const first = `<li><b>이 달을 그대로 다시 돌려요</b><span>같은 날씨와 같은 생활 기록으로 트윈을 다시 계산해요. 이 달 고지서 요금은 ${fmt(f.billWon)}원이에요.</span></li>
+    <li><b>한 가지씩 바꿔 봐요</b><span>처방 후보 ${f.candidates}가지를 하나씩 넣어 다시 계산해요. 쾌적 한계(난방 ${c.heatMinC}℃, 잘 때 ${c.nightHeatMinC}℃, 냉방 ${c.coolMaxC}℃)는 넘지 않아요.</span></li>`;
+  if (!rw) return `<div class="rx">${head}<ol class="flow">${first}<li><b>이 달은 처방이 없어요</b><span>요금이 ${fmt(f.minWon)}원 이상 줄어드는 후보가 없었어요.</span></li></ol></div>`;
+  const less = (by) => Object.entries(by).filter(([, d]) => Math.abs(d) >= 0.05).map(([m, d]) => `${METER[m].label} ${fmt(-d, 1)}${METER[m].unit}`).join(', ');
   const canFollow = mo.month < result.months.length - 1;
-  return `<div class="rx">
-    <h2>되감기 처방 · ${esc(mo.label)}을 다시 산다면</h2>
-    <ol>${rw.items.map((i) => `<li>${esc(i.label)} <strong>${fmt(i.won)}원</strong></li>`).join('')}</ol>
-    <p>함께 하면 약 <strong>${fmt(rw.combined.won)}원</strong> 절감 <span class="note">(처방끼리 겹치는 효과를 빼고 다시 계산)</span></p>
-    ${prescribeMonth !== null
-      ? `<button id="rxCancel">처방 취소 (${esc(result.months[prescribeMonth].label)} 처방)</button>`
-      : `<button id="rxFollow" ${canFollow ? '' : 'disabled'}>이 처방 따르기 → 다음 달 고지서로 검증</button>`}
-  </div>`;
+  return `<div class="rx">${head}<ol class="flow">${first}
+    <li><b>요금이 많이 줄어드는 순서로 골라요</b><span>${fmt(f.minWon)}원 이상 줄어드는 것만, 종류마다 하나씩 최대 ${f.top}개예요.</span>
+      <ul class="rxlist">${rw.items.map((i) => `<li><span>${esc(i.label)}</span><strong>${fmt(i.won)}원</strong><small>${less(i.byMeter)}</small></li>`).join('')}</ul>
+      <span>함께 하면 ${fmt(f.billWon)}원 → ${fmt(f.afterWon)}원, 약 <strong>${fmt(rw.combined.won)}원</strong> 절감이에요. 겹치는 효과가 있어 합계가 아니라 함께 넣어 다시 계산해요.</span></li>
+    <li><b>다음 달 고지서로 확인해요</b><span>따르기를 누르면 다음 달부터 이 처방대로 생활한 것으로 돌리고, 다음 달 고지서에서 정말 줄었는지 봐요.</span>
+      ${prescribeMonth !== null
+        ? `<button id="rxCancel">처방 취소 (${esc(result.months[prescribeMonth].label)} 처방)</button>`
+        : `<button id="rxFollow" ${canFollow ? '' : 'disabled'}>이 처방 따르기</button>`}</li>
+  </ol></div>`;
 }
 
 function verifyCard(mo) {
   const v = mo.verify;
-  if (!v) return mo.prescribed ? '<p class="note">지난 처방을 실천하는 중인 달이다.</p>' : '';
+  if (!v) return mo.prescribed ? '<p class="note">지난 처방을 실천하는 중인 달이에요.</p>' : '';
   const rows = Object.entries(v.meters).map(([m, r]) =>
     `<tr><td>${METER[m].label}</td><td>${fmt(r.baseline, 1)}</td><td>${fmt(r.actual)}</td><td>${fmt(r.shadow)}</td></tr>`).join('');
   return `<div class="rx verify">
-    <h2>처방 검증 · 지난달 처방을 따른 ${esc(mo.label)}</h2>
+    <h3>처방 검증 <small>지난달 처방을 따른 ${esc(mo.label)}</small></h3>
     <p class="big">AI가 말한 <strong>${fmt(v.predicted)}원</strong> 중 고지서로 <strong>${fmt(v.measured)}원</strong> 절감 확인</p>
     <dl class="kv">
       <dt>처방할 때 예상</dt><dd>${fmt(v.promised)}원 (지난달 날씨 기준)</dd>
@@ -152,22 +168,6 @@ function verifyCard(mo) {
     </dl>
     <table><tr><th>계량</th><th>기준선(트윈)</th><th>실제</th><th>안 했다면(참)</th></tr>${rows}</table>
   </div>`;
-}
-
-// 한 달 동안 동작마다 쌓이는 트윈 사용량과 월말 고지서 지점
-function spark(mo, meter) {
-  const W = 300, H = 56, L = 4, R = 40, T = 6, B = 6;
-  const d = mo.daily[meter], r = mo.meters[meter];
-  const max = Math.max(d.at(-1), r.actual, r.high) * 1.05 || 1;
-  const x = (i) => L + (i * (W - L - R)) / (d.length - 1);
-  const y = (v) => T + (1 - v / max) * (H - T - B);
-  return `<div style="font-size:12px;color:var(--ink2)">${METER[meter].label}</div>
-  <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${METER[meter].label} 일별 누적">
-    <line x1="${x(d.length - 1)}" x2="${x(d.length - 1)}" y1="${y(r.high)}" y2="${y(r.low)}" stroke="var(--band)" stroke-width="8"/>
-    <polyline points="${d.map((v, i) => `${x(i)},${y(v)}`).join(' ')}" fill="none" stroke="var(--twin)" stroke-width="2"/>
-    <circle cx="${x(d.length - 1)}" cy="${y(r.actual)}" r="4" fill="${flagged(r) ? 'var(--critical)' : 'var(--ink)'}" stroke="var(--surface)" stroke-width="2"/>
-    <text x="${W - R + 8}" y="${y(r.actual) + 4}">${fmt(r.actual)}</text>
-  </svg>`;
 }
 
 function renderTable() {
