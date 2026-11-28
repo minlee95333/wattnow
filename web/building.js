@@ -1,8 +1,9 @@
-// 동 시뮬레이터 화면(분석용): 건물 모델의 세대 상자를 3D로 쌓고, 고른 기준(대조 상태·열손실·처방)으로 색칠한다.
+// 동 시뮬레이터 화면(분석용): IFC에서 추출한 동 외형(data/building-shell.glb)의 벽을 호별 구역으로 나눠, 고른 기준(대조 상태·열손실·처방)으로 색칠한다.
 // 계산은 전부 코어(complex·building)에 있고 여기서는 보여주기만 한다.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { building } from '../src/building.js';
+import { building, listUnits } from '../src/building.js';
+import { parseShell } from './shell.js';
 import { runBuilding } from '../src/complex.js';
 import { params } from '../src/scenario.js';
 
@@ -16,8 +17,9 @@ const TYPE = { leak: '누수', boiler: '보일러 효율 저하', waste: '대기
 const ANOMALY = { leak: '누수', boiler: '보일러 효율 저하', waste: '대기전력 증가' };
 // 상태 색: 정상은 거의 흰 회색으로 물러나고, 신호만 눈에 띈다
 const COLOR = { normal: 0xffffff, learning: 0xcfccc4, suspect: 0xf0b030, alert: 0xd23a33, rx: 0x2f6fd0, none: 0xffffff };
-const B = building.building, TPL = building.templates[B.template];
-const [DX, DZ] = TPL.footprintM ?? [8, 7.2], H = TPL.storyHeightM, GAP = B.unitGapM; // 세대 상자 = 열 계산 세대의 실제 외곽 크기
+const B = building.building, SHELL = parseShell(await (await fetch(B.shell.file)).arrayBuffer());
+const [SX, HEIGHT, SZ] = SHELL.sizeM, ZONES = B.shell.unitZones; // 동 외곽 x 0→SX, z 0→SZ. ZONES = 호별 평면 구역(근사)
+const UNIT_IDS = new Set(listUnits().map((u) => u.id));
 
 let result = null, selected = building.demoUnit, mode = 'status';
 
@@ -28,62 +30,57 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 stage.prepend(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xf1f3f5);
-const camera = new THREE.PerspectiveCamera(36, 1, 0.5, 500);
-const width = B.unitsPerFloor * (DZ + GAP) - GAP, base = B.groundFloor === 'pilotis' ? H : 0, height = base + B.floors * H;
-camera.position.set(-58, height * 0.62, width * 1.35);
+const camera = new THREE.PerspectiveCamera(36, 1, 0.5, 600);
+camera.position.set(-95, HEIGHT * 1.05, SZ + 60); // ㄴ자의 안쪽 모서리가 보이는 쪽
 const controls = new OrbitControls(camera, renderer.domElement);
-controls.target.set(DX / 2, height * 0.48, width / 2);
+controls.target.set(SX / 2, HEIGHT * 0.45, SZ / 2);
 controls.enableDamping = true;
 controls.update();
 scene.add(new THREE.HemisphereLight(0xffffff, 0xc9c5bb, 1.7));
 const sun = new THREE.DirectionalLight(0xffffff, 1.1);
 sun.position.set(-30, 50, 25);
 scene.add(sun);
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(240, 240), new THREE.MeshStandardMaterial({ color: 0xe3e6e1 }));
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(300, 300), new THREE.MeshStandardMaterial({ color: 0xe3e6e1 }));
 ground.rotation.x = -Math.PI / 2;
+ground.position.set(SX / 2, 0, SZ / 2);
 scene.add(ground);
 
-const boxes = new Map();
-const geo = new THREE.BoxGeometry(DX - 0.15, H - 0.18, DZ - 0.15);
-const glassMat = new THREE.MeshStandardMaterial({ color: 0x8aa2bb, roughness: 0.25, transparent: true, opacity: 0.55 });
-for (let f = 1; f <= B.floors; f++) {
-  for (let k = 1; k <= B.unitsPerFloor; k++) {
-    const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: COLOR.none, roughness: 0.85 }));
-    m.position.set(DX / 2, base + (f - 1) * H + H / 2, (k - 1) * (DZ + GAP) + DZ / 2);
-    m.userData.id = `${f}-${k}`;
-    // 남측 창: 얇은 띠로만 표시해 세대 색(상태)이 가려지지 않게
-    const glass = new THREE.Mesh(new THREE.PlaneGeometry(DZ * 0.8, H * 0.22), glassMat);
-    glass.position.set(-DX / 2 + 0.06 - 0.15, 0.25, 0);
-    glass.rotation.y = -Math.PI / 2;
-    m.add(glass);
-    scene.add(m);
-    boxes.set(m.userData.id, m);
+// 층별 벽을 삼각형 중심이 속한 구역(호)으로 나눈다. 세대마다 재질 하나(상태 색). 슬래브·공용부·없는 세대 자리는 회색, 창은 유리색
+const units = new Map(), pick = []; // id → { mat, box }
+const glassMat = new THREE.MeshStandardMaterial({ color: 0x8aa2bb, roughness: 0.25, flatShading: true });
+const commonMat = new THREE.MeshStandardMaterial({ color: 0xc4c1b8, roughness: 0.9, flatShading: true });
+const zoneOf = (x, z) => ZONES.findIndex(([x0, z0, x1, z1]) => x >= x0 && x < x1 && z >= z0 && z < z1) + 1;
+const pt = new THREE.Vector3();
+for (const p of SHELL.parts) {
+  const P = p.positions, pos = new THREE.BufferAttribute(P, 3), buckets = new Map();
+  for (let i = 0; i < p.indices.length; i += 3) {
+    const [a, b, c] = [p.indices[i], p.indices[i + 1], p.indices[i + 2]];
+    const id = p.kind === 'wall' ? `${p.floor}-${zoneOf((P[a * 3] + P[b * 3] + P[c * 3]) / 3, (P[a * 3 + 2] + P[b * 3 + 2] + P[c * 3 + 2]) / 3)}` : '';
+    const key = UNIT_IDS.has(id) ? id : p.kind.startsWith('glass') ? 'glass' : '';
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key).push(a, b, c);
   }
-}
-if (base) { // 필로티 기둥
-  const col = new THREE.MeshStandardMaterial({ color: 0xb9b6ae });
-  for (let k = 0; k < B.unitsPerFloor; k++) for (const x of [0.5, DX - 0.5]) for (const z of [0.5, DZ - 0.5]) {
-    const c = new THREE.Mesh(new THREE.BoxGeometry(0.45, H, 0.45), col);
-    c.position.set(x, H / 2, k * (DZ + GAP) + z);
-    scene.add(c);
+  for (const [key, idx] of buckets) {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', pos);
+    geo.setIndex(idx);
+    if (key === 'glass' || key === '') { scene.add(new THREE.Mesh(geo, key ? glassMat : commonMat)); continue; }
+    if (!units.has(key)) units.set(key, { mat: new THREE.MeshStandardMaterial({ color: COLOR.none, roughness: 0.85, flatShading: true }), box: new THREE.Box3() });
+    const u = units.get(key), m = new THREE.Mesh(geo, u.mat);
+    for (const i of idx) u.box.expandByPoint(pt.fromArray(P, i * 3)); // 세대 위치(라벨용). 위치 버퍼는 층 전체가 공유하므로 이 세대의 삼각형만 본다
+    m.userData.id = key;
+    scene.add(m);
+    pick.push(m);
   }
 }
 
 // 층·호 라벨과 선택 표시 (화면 좌표로 투영한 HTML)
 const labels = $('labels');
-const floorLabels = Array.from({ length: B.floors }, (_, i) => {
-  const el = document.createElement('div');
-  el.className = 'flabel';
-  el.textContent = `${i + 1}층`;
-  labels.append(el);
-  return { el, at: new THREE.Vector3(0, base + i * H + H / 2, -0.4) };
-});
-const colLabels = Array.from({ length: B.unitsPerFloor }, (_, k) => {
-  const el = document.createElement('div');
-  el.className = 'clabel';
-  el.textContent = `${k + 1}호`;
-  labels.append(el);
-  return { el, at: new THREE.Vector3(0, height + 0.3, k * (DZ + GAP) + DZ / 2) };
+const mk = (cls, text, at) => { const el = document.createElement('div'); el.className = cls; el.textContent = text; labels.append(el); return { el, at }; };
+const floorLabels = SHELL.floorY.map((y, i) => mk('flabel', `${i + 1}층`, new THREE.Vector3(0, y + 1.4, SZ + 0.6)));
+const colLabels = ZONES.map((z, k) => { // 그 호의 맨 위층 세대 위에
+  const top = [...units].filter(([id]) => id.endsWith(`-${k + 1}`)).reduce((y, [, u]) => Math.max(y, u.box.max.y), 0);
+  return mk('clabel', `${k + 1}호`, new THREE.Vector3((z[0] + Math.min(z[2], SX)) / 2, top + 1.5, (z[1] + Math.min(z[3], SZ)) / 2));
 });
 const selLabel = document.createElement('div');
 selLabel.className = 'sellabel';
@@ -96,10 +93,11 @@ function place(el, at) {
   el.style.left = `${x}px`;
   el.style.top = `${y}px`;
 }
+const selAt = new THREE.Vector3();
 function placeLabels() {
   for (const l of [...floorLabels, ...colLabels]) place(l.el, l.at);
-  const m = boxes.get(selected);
-  place(selLabel, new THREE.Vector3(0, m.position.y + H / 2, m.position.z));
+  const b = units.get(selected).box;
+  place(selLabel, selAt.set((b.min.x + b.max.x) / 2, b.max.y, (b.min.z + b.max.z) / 2));
 }
 
 function resize() {
@@ -120,7 +118,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   const r = renderer.domElement.getBoundingClientRect();
   ptr.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
   ray.setFromCamera(ptr, camera);
-  const hit = ray.intersectObjects([...boxes.values()], false)[0];
+  const hit = ray.intersectObjects(pick, false)[0];
   if (hit) select(hit.object.userData.id);
 });
 renderer.domElement.style.cursor = 'pointer';
@@ -133,6 +131,7 @@ function select(id) {
 // ---- 계산·표시 ----
 const month = () => Number($('month').value);
 function run() {
+  $('busy').textContent = `${UNIT_IDS.size}세대 시뮬레이션 중…`;
   $('busy').hidden = false;
   setTimeout(() => { // 진행 표시가 먼저 그려지도록
     result = runBuilding({ seed: Math.max(1, Number($('seed').value) || 1) });
@@ -153,7 +152,7 @@ function render() {
   $('monthLabel').textContent = mo0.label;
   const uas = result.units.map((u) => u.thermal.uaKwPerK), lo = Math.min(...uas), hi = Math.max(...uas);
   for (const u of result.units) {
-    const mat = boxes.get(u.id).material;
+    const mat = units.get(u.id).mat;
     if (mode === 'ua') mat.color.copy(uaColor((u.thermal.uaKwPerK - lo) / (hi - lo || 1)));
     else if (mode === 'rx') mat.color.setHex(u.prescribed ? COLOR.rx : COLOR.none);
     else mat.color.setHex(COLOR[statusOf(u.months[m])]);
@@ -163,7 +162,7 @@ function render() {
   document.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
   const sw = (c, t) => `<span><i style="background:${c}"></i>${t}</span>`;
   $('legend').innerHTML = mode === 'ua'
-    ? `${sw('#dde8f7', `${fmt(lo * 1000)} W/K`)}${sw('#1c4a94', `${fmt(hi * 1000)} W/K`)}<span>최상층·끝·필로티 위 세대가 큼</span>`
+    ? `${sw('#dde8f7', `${fmt(lo * 1000)} W/K`)}${sw('#1c4a94', `${fmt(hi * 1000)} W/K`)}<span>지붕 아래·끝 세대가 큼</span>`
     : mode === 'rx'
       ? `${sw('#2f6fd0', `처방 세대 ${result.aggregate.prescribedUnits}곳`)}${sw('#ffffff', '처방 없음')}`
       : `${sw('#ffffff', '정상')}${sw('#cfccc4', '학습 중')}${sw('#f0b030', '의심')}${sw('#d23a33', '경보')}`;

@@ -43,15 +43,20 @@
   },
   "building": {
     "id": "101",
-    "label": "101동 (예시 배치: 10층 × 4호 판상형, 남향, 1층 필로티 · 세대는 IFC 모델)",
+    "complex": "와트나우 시범단지 (예시)",
+    "label": "101동 (현대건설 IFC 모델: 지상 20층 ㄴ자 평면, 기준층 4호 · 18~20층 2호, 74세대)",
     "_template": "열 계산 템플릿. IFC = analysis/ifc_to_building.py 가 현대건설 Revit 모델(IFC)에서 추출한 세대(data/unit-ifc.json). viewTemplate = 3D 화면 평면(IFC 벽·창은 unit-ifc.json view, 방 경계·기기·가구는 web/layouts.js에 임의 배치)",
     "template": "IFC",
     "viewTemplate": "IFC",
-    "floors": 10,
+    "_layout": "IFC 모델(analysis/ifc_to_shell.py)의 층수와 세대 현관문 위치에서 정한 배치. 기준층 현관문 4개, 18~20층은 2개(1·2호 자리 없음). IFC에 실(IfcSpace)이 없어 세대 경계는 확정값이 아님. 방위는 진북 미설정이라 세대 템플릿의 가정(앞면 = 남)을 그대로 쓴다",
+    "floors": 20,
     "unitsPerFloor": 4,
-    "_ends": "1호 = 서쪽 끝 세대, unitsPerFloor호 = 동쪽 끝 세대. 가운데 세대의 측벽은 세대 간 벽",
-    "groundFloor": "pilotis",
-    "unitGapM": 0.3
+    "absentUnits": ["18-1", "18-2", "19-1", "19-2", "20-1", "20-2"],
+    "_ends": "1→2→3→4호가 ㄴ자를 따라 한 줄로 이어진다고 본다. 옆 호가 없는 쪽 측벽은 외기, 위층 같은 호가 없으면 지붕",
+    "groundFloor": "ground",
+    "unitGapM": 0.3,
+    "_shell": "화면용 동 외형. analysis/ifc_to_shell.py 가 현대건설 Revit 모델(IFC)에서 추출한 구조벽·슬래브·창 자리. 층수·높이·현관문 위치는 GLB 안(asset.extras). unitZones = 호별 평면 구역 [x0, z0, x1, z1](m, 1호부터, 앞에서부터 먼저 맞는 구역). 현관문 위치를 보고 눈으로 나눈 근사이며 실제 세대 경계가 아니다(IFC에 실 정보 없음). 어느 구역에도 안 드는 곳과 absentUnits 자리는 공용부로 그린다. demoUnitAt = 입구 화면에서 시연 세대 평면을 놓는 자리 [x, z]",
+    "shell": { "file": "/data/building-shell.glb", "demoUnitAt": [14.2, 11.5], "unitZones": [[0, 0, 25.7, 11.5], [0, 11.5, 25.7, 24], [13, 24, 25.7, 50.3], [0, 38.5, 13, 50.3]] }
   },
   "demoUnit": "5-2",
   "demoScenario": {

@@ -192,12 +192,13 @@ async function initScene() {
   let mods;
   try {
     if (Q.get('breakmod') === '1') await import('/web/__missing__.js');
-    mods = await Promise.all([import('three'), import('three/addons/controls/OrbitControls.js'), import('/src/building.js'), import('/web/models.js'), import('/web/layouts.js')]);
+    mods = await Promise.all([import('three'), import('three/addons/controls/OrbitControls.js'), import('/src/building.js'), import('/web/models.js'), import('/web/layouts.js'), import('/web/shell.js')]);
+    mods[5] = mods[5].parseShell(await (await fetch(mods[2].building.building.shell.file)).arrayBuffer()); // 동 외형(IFC 추출). 못 받으면 정지 화면으로
   } catch { return useStill('module-load-failed'); }
   try { build3d(...mods); } catch (e) { console.error(e); useStill('scene-error'); }
 }
 
-function build3d(THREE, { OrbitControls }, { building }, { buildShell, buildDevice, buildCustom, furniture, place, WALL_H }, { layoutFor, planFor }) {
+function build3d(THREE, { OrbitControls }, { building }, { buildShell, buildDevice, buildCustom, furniture, place, WALL_H }, { layoutFor, planFor }, SHELL) {
   let stepReady = false; // 흐름 단계 구도(FOCUS·POSE)가 준비되기 전에는 setStep을 부르지 않는다
   let renderer;
   try { renderer = new THREE.WebGLRenderer({ canvas: $('cv'), antialias: true }); if (!renderer.getContext()) throw 0; }
@@ -207,12 +208,11 @@ function build3d(THREE, { OrbitControls }, { building }, { buildShell, buildDevi
   renderer.shadowMap.enabled = !lowSpec; renderer.shadowMap.type = THREE.PCFShadowMap; // 이 three 버전은 PCFSoft를 없앴다. 부드러움은 shadow.radius로
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
 
-  // --- 동(아파트): src/building.js 제원 (세대 수·필로티·세대 외곽 크기). 층수만 화면용으로 높인다
+  // --- 동(아파트): 현대건설 IFC에서 추출한 외형(data/building-shell.glb, analysis/ifc_to_shell.py). 동 외곽은 x 0→DX, z 0→WIDTH
   const B = building.building, VIEW_ID = B.viewTemplate ?? B.template, TPL = building.templates[VIEW_ID];
-  const [DX, DZ] = TPL.footprintM ?? [8, 7.2], H = TPL.storyHeightM, GAP = B.unitGapM;
-  const BASEY = B.groundFloor === 'pilotis' ? H : 0, WIDTH = B.unitsPerFloor * (DZ + GAP) - GAP, VIS_FLOORS = Math.max(B.floors, 25), HEIGHT = BASEY + VIS_FLOORS * H; // 화면용 층수(트윈 데이터는 B.floors층). 시연 세대 층은 데이터 그대로
-  const [UF, UK] = String(building.demoUnit ?? '5-2').split('-').map(Number); // 확대해 들어갈 세대(층-호)
-  const UNIT_ORIGIN = new THREE.Vector3(0, BASEY + (UF - 1) * H, (UK - 1) * (DZ + GAP));
+  const H = TPL.storyHeightM, [DX, HEIGHT, WIDTH] = SHELL.sizeM, NF = SHELL.floors + 1; // NF = 맨 위 묶음(옥상·옥탑)
+  const UF = Number(String(building.demoUnit ?? '5-2').split('-')[0]); // 확대해 들어갈 세대의 층
+  const UNIT_ORIGIN = new THREE.Vector3(B.shell.demoUnitAt[0], SHELL.floorY[UF - 1], B.shell.demoUnitAt[1]);
 
   const sc = new THREE.Scene();
   sc.background = new THREE.Color(0x1f2633);
@@ -227,25 +227,17 @@ function build3d(THREE, { OrbitControls }, { building }, { buildShell, buildDevi
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), new THREE.MeshStandardMaterial({ color: 0x2a3344, roughness: 1 }));
   ground.rotation.x = -Math.PI / 2; ground.position.set(DX / 2, 0, WIDTH / 2); ground.receiveShadow = true; sc.add(ground);
 
-  // 동 상자: 세대마다 상자 하나 + 남·북 창 띠(밤에는 집집마다 불이 켜진다). 확대가 끝나면 주변 도시와 함께 걷어낸다
-  const unitBoxes = [], windowMats = [], city = new THREE.Group(), cityMats = new Set(); sc.add(city);
-  const boxGeo = new THREE.BoxGeometry(DX - 0.15, H - 0.18, DZ - 0.15), winGeo = new THREE.PlaneGeometry(DZ * 0.8, H * 0.42);
+  // 동 외형: 층마다 묶음 하나(구조벽·슬래브·창). glass0 창은 밤에 불이 켜진다. 확대가 끝나면 주변 도시와 함께 걷어낸다
+  const floorGroups = [], windowMats = [], city = new THREE.Group(), cityMats = new Set(); sc.add(city);
   const fadeMat = (o) => { const m = new THREE.MeshStandardMaterial({ roughness: 0.85, transparent: true, ...o }); cityMats.add(m); return m; };
-  for (let f = 1; f <= VIS_FLOORS; f++) for (let k = 1; k <= B.unitsPerFloor; k++) {
-    const m = new THREE.Mesh(boxGeo, fadeMat({ color: 0xd7d6d2 }));
-    m.position.set(DX / 2, BASEY + (f - 1) * H + H / 2, (k - 1) * (DZ + GAP) + DZ / 2);
-    const wm = fadeMat({ color: 0x4a5869, emissive: 0xffd59a, emissiveIntensity: 0, roughness: 0.3 });
-    wm.userData.lit = rnd() < 0.6; windowMats.push(wm);
-    const glass = new THREE.Mesh(winGeo, wm); glass.position.set(-DX / 2 - 0.02, 0.1, 0); glass.rotation.y = -Math.PI / 2; m.add(glass);
-    const back = new THREE.Mesh(winGeo, wm); back.position.set(DX / 2 + 0.02, 0.1, 0); back.rotation.y = Math.PI / 2; m.add(back);
-    m.castShadow = m.receiveShadow = !lowSpec; city.add(m);
-    unitBoxes.push({ m, f, k, mats: [m.material, wm] });
+  for (const p of SHELL.parts) {
+    const fg = floorGroups[p.floor] ??= { m: new THREE.Group(), f: p.floor, mats: [] }; city.add(fg.m);
+    const geo = new THREE.BufferGeometry(), glass = p.kind.startsWith('glass'); // 법선 없이 flatShading으로 면을 세운다
+    geo.setAttribute('position', new THREE.BufferAttribute(p.positions, 3)); geo.setIndex(new THREE.BufferAttribute(p.indices, 1));
+    const mt = fadeMat(glass ? { color: 0x4a5869, emissive: 0xffd59a, emissiveIntensity: 0, roughness: 0.3, flatShading: true } : { color: p.kind === 'slab' ? 0xb9b6ae : 0xd7d6d2, flatShading: true });
+    if (glass) { mt.userData.lit = p.kind === 'glass0'; windowMats.push(mt); }
+    const mesh = new THREE.Mesh(geo, mt); mesh.castShadow = mesh.receiveShadow = !lowSpec; fg.m.add(mesh); fg.mats.push(mt);
   }
-  // 옥상 정원 + 필로티 기둥
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(DX - 0.6, 0.3, WIDTH - 0.6), fadeMat({ color: 0x7c9a5e }));
-  roof.position.set(DX / 2, BASEY + VIS_FLOORS * H + 0.15, WIDTH / 2); city.add(roof);
-  if (BASEY) { const colMat = fadeMat({ color: 0x9a9893 }), colGeo = new THREE.BoxGeometry(0.45, H, 0.45);
-    for (let k = 0; k < B.unitsPerFloor; k++) for (const x of [0.5, DX - 0.5]) for (const z of [0.5, DZ - 0.5]) { const c = new THREE.Mesh(colGeo, colMat); c.position.set(x, H / 2, k * (DZ + GAP) + z); city.add(c); } }
 
   // 주변 도시(맥락용 매스): 단지 둘레 블록에 낮은 회색 건물, 길, 단지 안 녹지·나무. 인스턴스로 한 번에 그린다
   const SITE = { x0: -28, x1: DX + 28, z0: -24, z1: WIDTH + 24 };
@@ -425,9 +417,9 @@ function build3d(THREE, { OrbitControls }, { building }, { buildShell, buildDevi
   const INTRO_MS = 7000, FREEZE = Q.get('introAt');
   const clamp01 = (x) => Math.min(1, Math.max(0, x)), seg = (t, a, b) => clamp01((t - a) / (b - a));
   const inOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2), inOutSine = (t) => -(Math.cos(Math.PI * t) - 1) / 2;
-  const upper = unitBoxes.filter((b) => b.f > UF || (b.f === UF && b.k === UK)).map((b) => {
-    const order = b.f === UF ? 1 : (VIS_FLOORS - b.f) / Math.max(1, VIS_FLOORS - UF - 1); // 0 = 맨 위층 … 1 = 시연 세대 지붕
-    return { ...b, y0: b.m.position.y, a: 0.34 + order * 0.28 };
+  const upper = floorGroups.filter((b) => b.f >= UF).map((b) => { // 시연 세대 층부터 위로(그 층의 벽·바닥도 세대 평면에 자리를 내준다)
+    const order = (NF - b.f) / Math.max(1, NF - UF); // 0 = 옥상 … 1 = 시연 세대 층
+    return { ...b, y0: 0, a: 0.34 + order * 0.28 };
   });
   const upperMats = new Set(upper.flatMap((b) => b.mats)), restMats = [...cityMats].filter((m) => !upperMats.has(m));
   const sphA = new THREE.Spherical().setFromVector3(START_P.clone().sub(START_T)), sphB = new THREE.Spherical().setFromVector3(END_P.clone().sub(END_T));

@@ -1,4 +1,4 @@
-// 동 시뮬레이션 평가 (합성 데이터): 시드마다 세대 유형·처방 세대·이상 세대를 새로 뽑아 40세대 동 전체를 돌린다.
+// 동 시뮬레이션 평가 (합성 데이터): 시드마다 세대 유형·처방 세대·이상 세대를 새로 뽑아 동 전체(건물 모델의 모든 세대)를 돌린다.
 //  ① 세대별 2년차 예측오차·오탐  ② 이상 탐지(시작월~2개월)  ③ 처방 절감 동 합산 확인: 범위가 참 절감을 담는 비율
 // 사용: node eval-building.js [시드 수=10]
 import params from './data/params.json' with { type: 'json' };
@@ -39,7 +39,7 @@ for (let seed = 1; seed <= seeds; seed++) {
   for (const a of r.aggregate.byMonth) if (a.truth > 0) agg.push({ inBand: Math.abs(a.measured - a.truth) <= a.band, rel: a.band / a.truth, err: (a.measured - a.truth) / a.truth });
 }
 
-console.log(`[동 시뮬레이션] ${building.building.label} × 시드 ${seeds}개 (합성 데이터, 예시 건물 모델)`);
+console.log(`[동 시뮬레이션] ${building.building.label} × 시드 ${seeds}개 (합성 데이터)`);
 console.log(`  세대별 2년차 예측오차(MAPE): 전기 ${pct(mean(ape.elec))}, 가스 ${pct(mean(ape.gas))}, 수도 ${pct(mean(ape.water))} / 오탐 ${pct(fa / faN)} (${fa}/${faN} 계량·월)`);
 console.log(`  이상 탐지(시작월~${win}개월): ${TYPES.map((t) => `${LABEL[t]} ${det[t].hit}/${det[t].runs}`).join(', ')}`);
 console.log(`  처방 확인 — 세대 1곳: 범위가 참 절감을 담은 비율 ${pct(mean(unit.map((x) => x.inBand)))}, 범위/참 절감 중앙 ${pct(median(unit.map((x) => x.rel)))} (n=${unit.length})`);

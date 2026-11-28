@@ -10,11 +10,14 @@ import unitIfc from '../data/unit-ifc.json' with { type: 'json' };
 // IFC에서 추출한 세대 템플릿(analysis/ifc_to_building.py)을 'IFC' 이름으로 등록
 export const building = { ...raw, templates: { ...raw.templates, IFC: unitIfc } };
 
+// 그 자리에 세대가 있는가: 층·호 범위 안이고 absentUnits(위층이 좁아지는 건물에서 없는 세대)가 아니다
+const hasUnit = (b, f, k) => f >= 1 && f <= b.building.floors && k >= 1 && k <= b.building.unitsPerFloor && !(b.building.absentUnits ?? []).includes(`${f}-${k}`);
+
 export function listUnits(b = building) {
   const { floors, unitsPerFloor } = b.building;
   const out = [];
   for (let f = 1; f <= floors; f++) {
-    for (let k = 1; k <= unitsPerFloor; k++) out.push({ id: `${f}-${k}`, floor: f, pos: k, label: `${f}${String(k).padStart(2, '0')}호` });
+    for (let k = 1; k <= unitsPerFloor; k++) if (hasUnit(b, f, k)) out.push({ id: `${f}-${k}`, floor: f, pos: k, label: `${f}${String(k).padStart(2, '0')}호` });
   }
   return out;
 }
@@ -50,8 +53,8 @@ export function planGeometry(t) {
 // 세대 외피 면 목록: { kind: wall|window|roof|floor, side(S·N·E·W|null), areaM2, uW, factor(노출계수 1 = 외기, 0 = 세대 간) }
 export function envelope(unit, b = building) {
   const t = b.templates[b.building.template], env = b.envelope, g = planGeometry(t);
-  const last = b.building.unitsPerFloor;
-  const exposed = { S: 1, N: 1, W: unit.pos === 1 ? 1 : env.partyFactor, E: unit.pos === last ? 1 : env.partyFactor };
+  // 옆 호(pos ± 1)가 없으면 측벽이 외기에, 위층 같은 호가 없으면 천장이 지붕이 된다
+  const exposed = { S: 1, N: 1, W: hasUnit(b, unit.floor, unit.pos - 1) ? env.partyFactor : 1, E: hasUnit(b, unit.floor, unit.pos + 1) ? env.partyFactor : 1 };
   const out = [];
   for (const key of Object.keys(t.sides)) {
     const side = t.sides[key];
@@ -60,7 +63,7 @@ export function envelope(unit, b = building) {
     const gross = g.length[key] * t.storyHeightM;
     out.push({ kind: 'wall', side, areaM2: gross - wins.reduce((s, w) => s + w.areaM2, 0), uW: env.uW.wall, factor: exposed[side] }, ...wins);
   }
-  if (unit.floor === b.building.floors) out.push({ kind: 'roof', side: null, areaM2: g.area, uW: env.uW.roof, factor: 1 });
+  if (!hasUnit(b, unit.floor + 1, unit.pos)) out.push({ kind: 'roof', side: null, areaM2: g.area, uW: env.uW.roof, factor: 1 });
   if (unit.floor === 1 && b.building.groundFloor === 'pilotis') out.push({ kind: 'floor', side: null, areaM2: g.area, uW: env.uW.floorExposed, factor: 1 });
   return out;
 }
