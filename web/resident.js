@@ -1,12 +1,17 @@
-// 입주민 화면: 이번 달 요금 현황 → 지난달 이상 알림 → 처방 효과(오차 범위와 함께) → 되감기 처방.
+// 입주민 화면: 이번 달 요금 현황 → 지난달 고지서 대조·이상 알림 → 처방 효과(오차 범위와 함께) → 되감기 처방.
+// 화면 옆 이야기(resident-steps.js)를 따라 "다음"을 누르면 같은 세대의 시간이 흐른다.
 // 계산은 전부 코어(scenario·tariff)에 있고 여기서는 보여주기만 한다.
 import { runScenario, params, accumulateVerify } from '../src/scenario.js';
 import { METERS } from '../src/reconcile.js';
 import { cost, elecTiers } from '../src/tariff.js';
 import { answer, SUGGESTIONS } from '../src/assistant.js';
 import { evidenceHtml } from './evidence.js';
+import { resultCardHtml, missedCardHtml, learnCardHtml } from './result-card.js';
+import { runPersonalized } from '../src/personalize.js';
 import { building, unitFromQuery, unitById, listUnits, deriveUnit } from '../src/building.js';
-import { STEPS, ONBOARDING, chatQuestions, applyOnboarding } from './resident-steps.js';
+import { STEPS, ONBOARDING, STORY, chatQuestions, applyOnboarding } from './resident-steps.js';
+import { monthVerdict, rewindFlow } from './analysis-core.js';
+import { monthLabel } from '../src/weather.js';
 
 // 입주민의 호실: 건물 모델에서 이 집의 열 제원을 계산해 모든 시뮬레이션에 쓴다. 처음 설정에서 호실을 바꾸면 다시 계산한다
 let UNIT, UNIT_DERIVED;
@@ -28,53 +33,79 @@ const won = (x) => `${fmt(Math.round(x))}원`;
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const flagged = (r) => r.status === 'alert' || r.status === 'suspect';
 
-const FIRST = 1, LAST = 23;
+const FIRST = 0, LAST = 23;
 let result, month = 13, day = 15, prescribeMonth = null, tab = 'home';
-let step = ONBOARDING[0]; // 처음 설정 단계(where → who → ready → later), 끝나면 'app'
+let P; // 지금 세대의 계산 파라미터(호실 제원 + 처음 설정 답). run()이 정한다
+let learn = null, flips = new Set(); // 맞춤 처방 장면의 달별 처방 기록(필요할 때 계산)과, 화면에서 따름 여부를 뒤집은 달
+let declineMonth = null; // "처방 그만두기"를 누른 처방의 달. 그 뒤 달에는 절감 확인 대신 "따랐다면 줄었을 금액"을 보여 준다
+let step = ONBOARDING[0]; // 처음 설정 단계(where → who → ready), 끝나면 'app'
+let scene = null; // 앱에 들어온 뒤 지금 보고 있는 이야기 장면(STEPS의 id)
+let free = false; // 이야기를 끝까지 본 뒤 자유롭게 둘러보는 중(시간 넘기기 조작판이 보인다)
 const CHAT = chatQuestions(params.onboarding);
 let answers = []; // 처음 설정 대화에서 고른 답(선택지 번호). 인원을 답한 뒤부터 트윈 입력에 반영
-const TABS = [['home', '홈'], ['rx', '처방'], ['ask', '비서']];
+const TABS = [['home', '홈'], ['rx', '처방'], ['fx', '효과'], ['ask', '비서']];
 const asRequested = new Set();
-let qa = null; // 비서 마지막 문답 (달이 바뀌면 지움)
+let chat = []; // 비서 탭 대화 기록 [{ q, a }] (a가 아직 없으면 답을 쓰는 중). 달이 바뀌면 지움
+let typing = false; // 비서가 답을 쓰는 중(입력 중 점 세 개)
+let pop = 0; // 방금 대화에 붙은 말풍선 수(그것만 들어오는 움직임을 준다)
+let shown = '', entering = false; // 화면(장면·탭·달)이 바뀐 렌더에서만 들어오는 움직임. 날짜 슬라이더 같은 값 갱신은 움직이지 않는다
+// 움직임 길이는 tokens.css에서 읽는다: 줄인 모션 설정이면 0.01ms라 숫자는 바로 최종값, 입력 중 대기도 없다
+const durCount = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dur-count'));
+const TYPING_MS = 450;
+const later = (fn) => setTimeout(fn, durCount() < 1 ? 0 : TYPING_MS);
+const me = (html) => `<p class="me">${html}</p>`;
+const bot = (html, extra = '') => `<div class="bot"><i aria-hidden="true">W</i><div><small>와트나우 비서</small><p>${html}</p>${extra}</div></div>`;
+const TYPING = '<div class="bot typing"><i aria-hidden="true">W</i><div><small>와트나우 비서</small><p aria-label="답을 쓰는 중"><b></b><b></b><b></b></p></div></div>';
 
 for (const [id, h] of Object.entries(params.households)) $('hh').add(new Option(`${h.label} (${h.persons}인)`, id));
 $('scen').add(new Option('정상', ''));
 for (const [k, a] of Object.entries(params.evaluation.anomalies)) $('scen').add(new Option(a.label, k));
-for (let m = 0; m < 12; m++) $('start').add(new Option(`${m + 1}월`, 12 + m));
+for (let m = 12; m < 24; m++) $('start').add(new Option(monthLabel(m), m)); // 이상은 둘째 해에 넣는다(첫 해는 학습 기간)
 $('hh').value = 'couple2';
+// 이야기 속 이상(몇 달 뒤 대기전력 증가)을 처음부터 걸어 둔다. 시작 달 전에는 정상 세대와 같다
+$('scen').value = STORY.anomaly;
+$('start').value = STORY.anomalyStart;
 
 function run() {
   const a = params.evaluation.anomalies[$('scen').value];
   $('start').disabled = !a;
   const ob = answers.length ? applyOnboarding(UNIT_DERIVED.params.households, params.onboarding, answers) : null;
   if (ob) $('hh').value = ob.householdId;
+  P = ob ? { ...UNIT_DERIVED.params, households: ob.households } : UNIT_DERIVED.params;
+  learn = null;
   result = runScenario({
     householdId: $('hh').value,
     seed: Math.max(1, Number($('seed').value) || 1),
     anomaly: a ? { type: a.type, startMonth: Number($('start').value), size: a.size } : null,
     prescribeMonth,
-  }, ob ? { ...UNIT_DERIVED.params, households: ob.households } : UNIT_DERIVED.params);
+  }, P);
   render();
+}
+
+// 맞춤 처방 장면: 이야기의 첫 처방 달부터 매달 한 가지씩 처방을 받는 같은 세대의 기록(src/personalize.js).
+// 따름 여부는 정해 둔 성향(STORY.follows)이고, 화면에서 누른 달(flips)은 뒤집는다.
+// 화면은 탐색 없는 정책(greedy)을 쓴다: 같은 기록이면 같은 처방이 나와 고른 이유를 그대로 보여 줄 수 있다(평가 eval-personalize.js는 Thompson)
+function learnLog() {
+  learn ??= runPersonalized({ householdId: result.householdId, seed: result.seed, policy: 'greedy', follow: (rx, m) => STORY.follows.includes(rx.id) !== flips.has(m) },
+    { ...P, personalize: { ...P.personalize, startMonth: STORY.prescribeMonth } }).log;
+  return learn;
 }
 
 // 처음 설정: 고른 값이 그대로 시뮬레이션 입력(호실 → 열 제원, 대화의 답 → 생활 시간표)이 된다
 const obHead = (n, title, sub) => `<p class="obstep">처음 설정 ${n} / 3</p><h2>${title}</h2>${sub ? `<p class="sub">${sub}</p>` : ''}`;
-const flaggedMonths = () => result.months.slice(0, month).filter((m) => Object.values(m.meters ?? {}).some(flagged)).length;
 const OB = {
   where: () => `<section class="ob">${obHead(1, '어느 집에 사시나요?', '단지와 호실만 고르면 돼요. 집 크기와 창은 설계 모델에서 읽어 와요.')}
-    <label class="field">아파트 단지<select><option>${esc(building.building.complex)}</option></select></label>
-    <label class="field">동<select><option>${esc(DONG)}</option></select></label>
+    <label class="field">아파트 단지<select name="complex"><option>${esc(building.building.complex)}</option></select></label>
+    <label class="field">동<select name="dong"><option>${esc(DONG)}</option></select></label>
     <label class="field">호실<select id="obUnit">${listUnits().map((u) => `<option value="${u.id}"${u.id === UNIT.id ? ' selected' : ''}>${esc(u.label)}</option>`).join('')}</select></label>
     <button class="cta" data-go="who">다음</button></section>`,
   // 비서가 하나씩 묻고 답 버튼으로 답한다(데모: 준비된 질문). 답한 데까지와 다음 질문 하나만 보인다
   who: () => {
-    const done = answers.length === CHAT.length;
-    const turns = CHAT.slice(0, answers.length + 1).map((c, i) => `<p class="bot">${esc(c.q)}</p>${i < answers.length ? `<p class="me">${esc(c.options[answers[i]])}</p>` : ''}`).join('');
-    return `<section class="ob">${obHead(2, '비서와 첫 대화')}
-      <div class="qa">${turns}${done ? '<p class="bot">고마워요. 이제 우리 집 트윈을 만들게요.</p>' : ''}</div>
-      ${done ? '<div class="obnav"><button class="cta ghost" id="chatReset">다시 답하기</button><button class="cta" data-go="ready">다음</button></div>'
-        : `<div class="chips">${CHAT[answers.length].options.map((o, i) => `<button type="button" class="chip" data-ans="${i}">${esc(o)}</button>`).join('')}</div>`}
-      <p class="note">데모 모드: 준비된 질문과 답 버튼으로 진행해요.</p></section>`;
+    // 답을 쓰는 중에는 다음 질문 대신 입력 중 표시. 답 버튼은 화면 아래 입력 칸(composerHtml)에 있다
+    const turns = CHAT.slice(0, answers.length + (typing ? 0 : 1)).map((c, i) => bot(esc(c.q)) + (i < answers.length ? me(esc(c.options[answers[i]])) : '')).join('');
+    return `<div class="chat" role="log"><div class="ob">${obHead(2, '비서와 첫 대화')}</div>
+      <p class="sys">데모 모드: 준비된 질문에 아래 답변 버튼으로 답해요.</p>
+      ${turns}${typing ? TYPING : answers.length === CHAT.length ? bot('고마워요. 이제 우리 집 트윈을 만들게요.') : ''}</div>`;
   },
   ready: () => {
     const jan = result.months[0], bill = METERS.reduce((t, m) => t + cost(m, jan.daily[m].at(-1), params.tariff, jan.month), 0), away = params.onboarding.weekdayAway[answers[1]];
@@ -85,33 +116,69 @@ const OB = {
       ${away ? `<div><dt>평일 낮</dt><dd>${esc(away.label)}</dd></div>` : ''}
       <div><dt>1월 예상 요금 (전기·가스)</dt><dd>약 ${won(bill)}</dd></div></dl>
     <p class="note">이 집에서 이렇게 살 때 한겨울 한 달 요금을 트윈이 계산한 값이에요. 합성 데이터 데모라 고지서는 모의 고지서예요.</p>
-    <div class="obnav"><button class="cta ghost" data-go="who">이전</button><button class="cta" data-go="later">다음</button></div></section>`;
+    <div class="obnav"><button class="cta ghost" data-go="who">이전</button><button class="cta" data-go="live">이 집에서 살아 보기</button></div></section>`;
   },
-  // 가입 직후와 앱 화면(고지서가 쌓인 뒤) 사이의 시간을 건너뛴다는 것을 알린다
-  later: () => `<section class="ob"><p class="obstep">${month}개월 뒤</p><h2>고지서 ${month}장이 쌓였어요</h2>
-    <p class="sub">그동안 매달 고지서와 트윈 계산값을 대조했어요.</p>
-    <dl class="ev"><div><dt>대조한 고지서</dt><dd>${month}장</dd></div>
-      <div><dt>설명되지 않는 사용이 있던 달</dt><dd>${flaggedMonths()}개월</dd></div>
-      <div><dt>지금</dt><dd>${esc(result.months[month].label)}</dd></div></dl>
-    <div class="obnav"><button class="cta ghost" data-go="ready">이전</button><button class="cta" data-go="home">지금 우리 집 보기</button></div></section>`,
 };
+
+// 이상 알림 장면의 달: 이상이 시작된 뒤 처음 경보가 난 고지서의 다음 달(세대 유형에 따라 한 달쯤 달라질 수 있다)
+const alertMonth = (fallback) => {
+  const i = result.months.findIndex((mo, k) => k >= STORY.anomalyStart && Object.values(mo.meters).some((r) => r.status === 'alert'));
+  return i >= 0 && i + 1 <= LAST ? i + 1 : fallback;
+};
+
+// 장면으로 이동: 처음 설정이면 그 단계로, 이야기 장면이면 그 시점의 앱 상태(달·날짜·탭·처방 여부)로 맞춘다
 function go(id) {
-  if (ONBOARDING.includes(id)) step = id; else { step = 'app'; tab = id; }
+  const s = STEPS.find((x) => x.id === id);
+  if (ONBOARDING.includes(id)) step = id;
+  else {
+    step = 'app';
+    scene = id;
+    // 처방 받기 장면까지는 아직 따르기 전, 그 뒤 장면은 따르는 중. 단 "처방 그만두기"를 눌렀다면 그 뒤 장면도 따르지 않은 채로 간다
+    const want = s.at.rx && declineMonth === null ? STORY.prescribeMonth : null;
+    if (want !== prescribeMonth) { prescribeMonth = want; run(); }
+    ({ month, day, tab } = s.at);
+    if (id === 'alert' || id === 'ask') month = alertMonth(s.at.month);
+    chat = [];
+  }
   render();
   $('screen').scrollTop = 0;
+  showPhone();
+}
+
+// 좁은 화면에서는 설명이 휴대폰 아래에 쌓인다. 장면을 넘기면 바뀐 휴대폰 화면이 보이도록 올려 준다(넓은 화면은 나란히 있어 그대로)
+const NARROW = matchMedia('(max-width: 59.99em)');
+function showPhone() {
+  if (NARROW.matches) document.querySelector('.phone').scrollIntoView({ block: 'start' });
 }
 
 function render() {
-  const cur = step === 'app' ? tab : step;
-  $('guide').innerHTML = STEPS.map((s, i) => `<li${s.id === cur ? ' aria-current="step"' : ''}><button type="button" data-go="${s.id}"><span>${i + 1}</span>${s.label}</button><div><h3>${s.title}</h3><p>${s.body}</p></div></li>`).join('');
-  $('appHead').hidden = $('tabs').hidden = $('timeBox').hidden = step !== 'app';
+  const cur = step === 'app' ? scene : step, at = STEPS.findIndex((s) => s.id === cur), next = STEPS[at + 1];
+  // 지금 장면만 펼친다: 지나간 시간, 설명, 직접 눌러 볼 것, 그리고 다음 장면으로 가는 버튼
+  $('guide').innerHTML = STEPS.map((s) => (s.declined && declineMonth !== null ? { ...s, ...s.declined } : s)).map((s, i) => `<li${i === at ? ' aria-current="step"' : ''}><button type="button" data-go="${s.id}"><span>${i + 1}</span>${s.label}</button><div>
+    <p class="when">${s.when}${i === at && step === 'app' ? ` · ${esc(result.months[month].label)} ${day}일` : ''}</p><h3>${s.title}</h3><p>${s.body}</p>${s.act ? `<p class="act">${s.act}</p>` : ''}
+    ${i !== at ? '' : next ? `<button type="button" class="story" data-go="${next.id}">다음 · ${next.label}</button>`
+      : `<button type="button" class="story" id="storyEnd" data-end>${free ? '처음부터 다시 보기' : '자유롭게 둘러보기'}</button>${free ? '<p class="act">아래 조작판에서 달과 날짜를 직접 넘겨 볼 수 있어요.</p>' : ''}`}</div></li>`).join('');
+  // 좁은 화면용 아래 고정 막대(넓은 화면에서는 CSS가 숨긴다): 설명이 휴대폰 아래로 내려가도 다음 장면으로 갈 수 있게, 지금 장면과 다음 단추를 늘 보이는 곳에 둔다
+  $('nextbar').innerHTML = `<button type="button" class="where" data-guide><small>${at + 1} / ${STEPS.length} · 설명 보기</small><b>${STEPS[at].label}</b></button>${next
+    ? `<button type="button" class="story" data-go="${next.id}">다음 · ${next.label}</button>`
+    : `<button type="button" class="story" data-end>${free ? '처음부터 다시 보기' : '자유롭게 둘러보기'}</button>`}`;
+  $('nextbar').querySelector('[data-guide]').addEventListener('click', () => $('guide').querySelector('[aria-current]').scrollIntoView({ block: 'start' }));
+  document.querySelectorAll('[data-end]').forEach((b) => b.addEventListener('click', () => {
+    if (!free) { free = true; render(); return; }
+    free = false; answers = []; prescribeMonth = declineMonth = null; flips.clear(); asRequested.clear(); step = ONBOARDING[0]; scene = null; run(); showPhone();
+  }));
+  $('appHead').hidden = $('tabs').hidden = step !== 'app';
+  $('timeBox').hidden = step !== 'app' || !free; // 달·날짜 조작판은 이야기를 다 본 뒤에만
   $('liveLink').href = `/web/live.html?unit=${UNIT.id}&hh=${result.householdId}`;
   if (step !== 'app') {
-    $('screen').innerHTML = OB[step]();
-    $('obUnit')?.addEventListener('change', (e) => { setUnit(unitById(e.target.value)); prescribeMonth = null; run(); $('obUnit').focus(); });
-    // 답하면 바로 트윈에 반영하고, 새 질문이 보이게 맨 아래로 내린다
-    document.querySelectorAll('[data-ans]').forEach((b) => b.addEventListener('click', () => { answers.push(Number(b.dataset.ans)); prescribeMonth = null; run(); $('screen').scrollTop = $('screen').scrollHeight; $('screen').querySelector('[data-ans], [data-go=ready]')?.focus(); }));
-    $('chatReset')?.addEventListener('click', () => { answers = []; run(); $('screen').querySelector('[data-ans]').focus(); });
+    paint(OB[step]());
+    $('obUnit')?.addEventListener('change', (e) => { setUnit(unitById(e.target.value)); prescribeMonth = declineMonth = null; run(); $('obUnit').focus(); });
+    // 답하면 바로 트윈에 반영하고, 비서가 잠깐 답을 쓰는 것처럼 보인 뒤 다음 질문을 붙인다
+    document.querySelectorAll('[data-ans]').forEach((b) => b.addEventListener('click', () => {
+      answers.push(Number(b.dataset.ans)); prescribeMonth = declineMonth = null; typing = true; pop = 2; run();
+      later(() => { typing = false; pop = 1; render(); $('composer').querySelector('[data-ans], [data-go=ready]')?.focus(); });
+    }));
+    $('chatReset')?.addEventListener('click', () => { answers = []; run(); $('composer').querySelector('[data-ans]').focus(); });
     return;
   }
   const mo = result.months[month], prev = result.months[month - 1];
@@ -126,15 +193,71 @@ function render() {
   $('prev').disabled = month <= FIRST;
   $('next').disabled = month >= LAST;
   // 하단 탭: 한 화면에 한 가지 일. 이상 알림은 급한 일이라 홈에 두고, 다른 탭에 있어도 홈 탭에 건수를 보인다
-  const view = { home: () => nowCard(mo, days) + alertCards(prev), rx: () => resultCard(prev) + rxCard(prev), ask: askCard };
-  $('screen').innerHTML = view[tab]();
+  // 월초(7일까지)에는 막 도착한 지난달 고지서가 먼저, 그 뒤에는 이번 달 현황이 먼저
+  const home = () => (day <= 7 ? billCard(prev) + alertCards(prev) + nowCard(mo, days) : nowCard(mo, days) + alertCards(prev) + billCard(prev));
+  // 처방 탭 = 앞으로 할 일을 정하는 곳(권하는 처방, 실천 중인 처방, 맞춤 처방), 효과 탭 = 지나간 결과를 확인하는 곳. 한 탭에 섞지 않는다
+  const rx = () => (scene === 'learn' && learnLog().some((e) => e.month === month) ? learnCardHtml(learnLog(), month, P.personalize.prior) : rxCard(prev));
+  const view = { home, rx, fx: () => fxCard(prev), ask: () => askView(mo) };
+  paint(view[tab]());
   const nAlert = Object.values(prev?.meters ?? {}).filter(flagged).length;
   $('tabs').innerHTML = TABS.map(([id, label]) => `<button type="button" data-tab="${id}"${id === tab ? ' aria-current="page"' : ''}>${label}${id === 'home' && nAlert ? `<small>알림 ${nAlert}</small>` : ''}</button>`).join('');
   document.querySelectorAll('[data-q]').forEach((b) => b.addEventListener('click', () => ask(b.dataset.q)));
   $('askForm')?.addEventListener('submit', (e) => { e.preventDefault(); ask($('askInput').value); });
-  $('rxStart')?.addEventListener('click', () => { prescribeMonth = month - 1; run(); });
-  $('rxStop')?.addEventListener('click', () => { prescribeMonth = null; run(); });
+  $('rxStart')?.addEventListener('click', () => { prescribeMonth = month - 1; declineMonth = null; run(); });
+  $('rxStop')?.addEventListener('click', () => { declineMonth = prescribeMonth; prescribeMonth = null; run(); });
+  // 달별 기록의 한 달을 누르면 그 달의 따름 여부가 뒤집히고, 그 뒤 처방을 다시 계산한다
+  document.querySelectorAll('[data-flip]').forEach((b) => b.addEventListener('click', () => {
+    const m = Number(b.dataset.flip);
+    if (!flips.delete(m)) flips.add(m);
+    learn = null; render(); document.querySelector(`[data-flip="${m}"]`)?.focus();
+  }));
   document.querySelectorAll('[data-as]').forEach((b) => b.addEventListener('click', () => { asRequested.add(b.dataset.as); render(); }));
+}
+
+// 휴대폰 화면을 그린다: 내용, 아래 입력 칸(대화 화면만), 들어오는 움직임(DESIGN.md Motion: transform·opacity만, 길이는 토큰)
+function paint(html) {
+  const key = [step, scene, tab, month, prescribeMonth, declineMonth].join();
+  // 한 번의 조작에서 두 번 그려도(run → render) 한 번의 화면 바뀜으로 본다
+  if (key !== shown) { shown = key; entering = true; queueMicrotask(() => { entering = false; }); }
+  const screen = $('screen'), c = composerHtml();
+  screen.classList.toggle('enter', entering);
+  screen.innerHTML = html;
+  $('composer').hidden = !c;
+  $('composer').innerHTML = c;
+  if (entering) rollNumbers();
+  if (pop) {
+    [...(screen.querySelector('.chat')?.children ?? [])].slice(-pop).forEach((el) => el.classList.add('pop'));
+    screen.scrollTop = screen.scrollHeight;
+    pop = 0;
+  }
+}
+
+// 숫자 롤링: 화면에 들어올 때 큰 숫자(.big의 첫 글자 노드)를 0에서 최종값까지 올린다. 값 자체는 바꾸지 않는다
+function rollNumbers() {
+  const dur = durCount();
+  for (const el of $('screen').querySelectorAll('.big')) {
+    const node = el.firstChild, m = node?.nodeValue?.match(/^([\d,]+)(.*)$/s);
+    if (!m) continue;
+    const to = Number(m[1].replaceAll(',', '')), t0 = performance.now();
+    const tick = (now) => {
+      if (!node.isConnected) return;
+      const p = Math.min(1, (now - t0) / dur);
+      node.nodeValue = fmt(Math.round(to * (1 - (1 - p) ** 3))) + m[2];
+      if (p < 1) requestAnimationFrame(tick);
+    };
+    tick(t0);
+  }
+}
+
+// 대화 화면의 아래 입력 칸: 준비된 답변(비서 탭은 추천 질문)을 입력 칸 바로 위에 두고, 누르면 바로 보낸다
+// 처음 설정은 준비된 답만 받으므로 글 입력은 잠가 둔다(데모)
+function composerHtml() {
+  const quick = (list, attr) => `<div class="quick">${list.map((o, i) => `<button type="button" class="chip" data-${attr}="${attr === 'ans' ? i : esc(o)}">${esc(o)}</button>`).join('')}</div>`;
+  const row = (on) => `<form id="askForm" class="askrow"><input id="askInput" type="text" placeholder="${on ? '궁금한 걸 물어보세요' : '위 답변 중에서 골라 주세요'}" aria-label="${on ? '비서에게 질문' : '답변 입력 (데모에서는 잠겨 있어요)'}"${on ? '' : ' disabled'}><button type="submit" class="send"${on ? '' : ' disabled'}>보내기</button></form>`;
+  if (step === 'who') return answers.length === CHAT.length && !typing
+    ? '<div class="obnav"><button class="cta ghost" id="chatReset">다시 답하기</button><button class="cta" data-go="ready">다음</button></div>'
+    : quick(typing ? [] : CHAT[answers.length].options, 'ans') + row(false);
+  return step === 'app' && tab === 'ask' ? quick(SUGGESTIONS, 'q') + row(true) : '';
 }
 
 // 이번 달 지금까지 (월패드 동작으로 트윈이 계산한 누적) + 이 페이스면 월말 요금·누진 진입일
@@ -157,7 +280,7 @@ function nowCard(mo, days) {
     banner = `<div class="banner warn"><b>${crossDay}일쯤 전기 누진 ${i + 2}구간(${top}kWh 초과)에 들어가요.</b><br>${tip}</div>`;
   }
   return `<section class="card" aria-labelledby="now-h">
-    <h2 id="now-h">이번 달 지금까지</h2>
+    <h2 id="now-h">이번 달 지금까지 · ${esc(mo.label)} ${day}일</h2>
     <div class="big">${won(billSoFar)}</div>
     <div class="sub">이 페이스면 이번 달 약 <b>${won(billProj)}</b></div>
     <div class="meters">${METERS.map((m) => `<div><small>${METER[m].label}</small><b>${fmt(sofar[m], 1)}</b><small>${METER[m].unit}</small></div>`).join('')}</div>
@@ -166,24 +289,36 @@ function nowCard(mo, days) {
   </section>`;
 }
 
-// 에너지 비서 (데모 모드): 숫자는 트윈 도구가 계산하고, 문장은 준비된 응답. 근거 숫자를 펼쳐 볼 수 있다
-function ask(q) {
-  if (!String(q).trim()) return;
-  qa = { q: String(q).trim(), a: answer(q, { result, month }) };
-  render();
-  $('askInput')?.focus();
-}
-function askCard() {
-  const chips = SUGGESTIONS.map((q) => `<button type="button" class="chip" data-q="${esc(q)}">${esc(q)}</button>`).join('');
-  const reply = qa ? `<div class="qa"><p class="me">${esc(qa.q)}</p><p class="bot">${esc(qa.a.text)}</p>
-      ${qa.a.toolCalls.length ? `<details><summary>근거 숫자 보기 (트윈 계산)</summary>${qa.a.toolCalls.map(evidenceHtml).join('')}</details>` : ''}</div>` : '';
-  return `<section class="card" aria-labelledby="ask-h">
-    <h2 id="ask-h">에너지 비서에게 물어보기</h2>
-    <div class="chips">${chips}</div>
-    ${reply}
-    <form id="askForm" class="askrow"><input id="askInput" type="text" placeholder="궁금한 걸 물어보세요" aria-label="비서에게 질문"><button type="submit" class="send">보내기</button></form>
-    <p class="note">데모 모드: 실제 AI 대신 준비된 응답이에요. 응답 속 숫자는 트윈이 계산한 값이에요.</p>
+// 지난달 고지서 대조: 계량별 고지서와 트윈 계산값, 그리고 한 줄 판정(학습 중 / 범위 안 / 확인 필요)
+function billCard(prev) {
+  if (!prev) return '';
+  const v = monthVerdict(prev.meters);
+  const line = v.kind === 'learning' ? '아직 우리 집에 맞추는 중이에요. 처음 몇 달은 차이를 지켜보기만 해요.'
+    : v.kind === 'flag' ? '생활 기록으로 설명되지 않는 사용이 있어요. 알림을 확인해 주세요.'
+    : '고지서가 계산한 범위 안이에요. 설명되지 않는 사용은 없었어요.';
+  const rows = METERS.map((m) => { const r = prev.meters[m]; return `<tr><th>${METER[m].label}</th><td>${fmt(r.actual)} ${METER[m].unit}</td><td>${fmt(r.sim, 1)} ${METER[m].unit}</td></tr>`; }).join('');
+  return `<section class="card" aria-labelledby="bill-h">
+    <h2 id="bill-h">지난달 고지서 대조 · ${esc(prev.label)}</h2>
+    <table class="evt"><thead><tr><th>계량</th><th>고지서</th><th>트윈 계산</th></tr></thead><tbody>${rows}</tbody></table>
+    <div class="banner ${v.kind === 'flag' ? 'warn' : 'ok'}">${line}</div>
   </section>`;
+}
+
+// 에너지 비서 (데모 모드): 숫자는 트윈 도구가 계산하고, 문장은 준비된 응답. 근거 숫자를 펼쳐 볼 수 있다
+// 보낸 말을 먼저 붙이고, 비서가 잠깐 답을 쓰는 것처럼 보인 뒤 답을 붙인다(쓰는 중에는 새 질문을 받지 않는다)
+function ask(q) {
+  q = String(q).trim();
+  if (!q || typing) return;
+  const turn = { q, a: null };
+  chat.push(turn); typing = true; pop = 2; render();
+  later(() => { turn.a = answer(q, { result, month }); typing = false; pop = 1; render(); $('askInput')?.focus(); });
+}
+// 비서 탭: 채팅 화면(날짜 줄, 비서 인사, 주고받은 말). 추천 질문과 입력 칸은 화면 아래(composerHtml)
+function askView(mo) {
+  const turns = chat.map((t) => me(esc(t.q)) + (t.a ? bot(esc(t.a.text), t.a.toolCalls.length ? `<details><summary>근거 숫자 보기 (트윈 계산)</summary>${t.a.toolCalls.map(evidenceHtml).join('')}</details>` : '') : TYPING)).join('');
+  return `<div class="chat" role="log"><p class="day">${esc(mo.label)} ${day}일</p>
+    <p class="sys">데모 모드: 실제 AI 대신 준비된 응답이에요. 응답 속 숫자는 트윈이 계산한 값이에요.</p>
+    ${bot('안녕하세요, 와트나우 비서예요. 요금이 왜 그렇게 나왔는지, 무엇부터 하면 아낄 수 있는지 물어보세요.')}${turns}</div>`;
 }
 
 // 지난달 고지서 대조에서 나온 이상
@@ -204,54 +339,27 @@ function alertCards(prev) {
   }).join('');
 }
 
-// 처방 효과: 지난달 고지서 기준 + 처방 후 누적. 오차 범위와 함께 보여주고, 범위가 0을 넘을 때만 "확실히"라고 말한다
-function resultCard(prev) {
-  if (!prev?.verify) return '';
-  const v = prev.verify, acc = accumulateVerify(result.months, prev.month);
-  const sure = acc.measured - acc.band > 0;
-  const rows = [[`${prev.label}`, v.measured, v.band]];
-  if (acc.months > 1) rows.push([`처방 후 ${acc.months}개월 합계`, acc.measured, acc.band]);
-  const last = v.measured >= 0
-    ? `${esc(prev.label)} ${won(v.measured)} 절감`
-    : `${esc(prev.label)}은 ${won(-v.measured)} 더 나왔어요${-v.measured <= v.band ? ' (오차 범위 안)' : ''}`;
-  return `<section class="card result ${sure ? '' : 'unsure'}" aria-labelledby="res-h">
-    <h2 id="res-h">처방 효과 · ${acc.months > 1 ? `처방 후 ${acc.months}개월` : `${esc(prev.label)} 고지서`}</h2>
-    <div class="big">${acc.measured >= 0 ? won(acc.measured) : '0원'} <span style="font-size:16px;font-weight:600">절감</span></div>
-    <div class="sub">보통 오차 ±${won(acc.band)}${acc.months > 1 ? ` · ${last} (±${won(v.band)})` : ` · 처방할 때 예상 ${won(v.predicted)}`}</div>
-    ${rangeChart(rows)}
-    <div class="banner ${sure ? 'ok' : 'warn'}">${sure
-      ? '오차를 감안해도 확실히 줄었어요.'
-      : '아직 오차 범위 안이라 확정하기 어려워요. 몇 달 더 모으면 분명해져요.'}</div>
-    <p class="note">처방 전 생활을 이번 달 날씨에서 했다면 나왔을 사용량(트윈 계산)과 실제 고지서의 차이예요.</p>
-  </section>`;
+// 효과 탭(지나간 결과를 확인하는 곳, 정하는 버튼 없음): 지난달 고지서가 말해 주는 것 하나만 보인다(web/result-card.js)
+//   처방을 따랐으면 고지서로 확인한 절감(지난달 + 처방 후 누적), 그만뒀으면 따랐다면 줄었을 금액, 아직이면 언제 볼 수 있는지
+function fxCard(prev) {
+  if (prev?.verify) return resultCardHtml(prev, accumulateVerify(result.months, prev.month), result.months[prescribeMonth].rewind.items);
+  if (prev?.rewind && declineMonth !== null && prev.month > declineMonth) return missedCardHtml(prev, rewindFlow(prev, UNIT_DERIVED.params));
+  return `<section class="card"><h2>처방 효과</h2><p class="empty">${prescribeMonth !== null
+    ? '처방을 따르기 시작한 달이에요. 이번 달 고지서가 나오면 여기에서 효과를 확인할 수 있어요.'
+    : '아직 확인할 효과가 없어요. 처방 탭에서 처방을 따르기로 하면, 다음 고지서로 효과를 확인해 드려요.'}</p></section>`;
 }
 
-// 절감액 ± 보통 오차를 0 기준 막대로
-function rangeChart(rows) {
-  const W = 340, rowH = 34, L = 6, R = 6, H = rows.length * rowH + 16;
-  const lo = Math.min(0, ...rows.map(([, m, b]) => m - b)), hi = Math.max(...rows.map(([, m, b]) => m + b)) * 1.05;
-  const x = (v) => L + ((v - lo) / (hi - lo)) * (W - L - R);
-  let s = `<div class="range"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="절감액과 오차 범위">`;
-  s += `<line x1="${x(0)}" x2="${x(0)}" y1="0" y2="${H - 14}" style="stroke:var(--ruler)" stroke-dasharray="3 3"/><text x="${x(0) + 3}" y="${H - 2}">0원</text>`;
-  rows.forEach(([label, m, b], i) => {
-    const y = 14 + i * rowH;
-    s += `<text x="${L}" y="${y}">${esc(label)}</text>`;
-    s += `<rect x="${x(m - b)}" y="${y + 6}" width="${x(m + b) - x(m - b)}" height="10" rx="2" style="fill:var(--border)"/>`; // 색은 tokens.css에서(화면 코드에 색 값을 적지 않는다)
-    s += `<circle cx="${x(m)}" cy="${y + 11}" r="6" style="fill:var(--success-solid);stroke:var(--surface-raised)" stroke-width="2"/>`;
-  });
-  return s + '</svg></div>';
-}
-
-// 되감기 처방: 지난달 실제 생활을 처방대로 다시 계산한 결과. 실천 중이면 그 처방을 보여준다
+// 처방 탭(앞으로 할 일을 정하는 곳): 지난달 실제 생활을 처방대로 다시 계산해 권한다. 실천 중이면 그 처방을 보여준다
 function rxCard(prev) {
-  if (!prev) return '';
+  // 첫 달: 되감을 지난달이 아직 없다(빈 화면 대신 언제 생기는지 알린다)
+  if (!prev) return '<section class="card"><h2>지난달을 다시 산다면</h2><p class="empty">첫 고지서가 나오면, 그 달 생활을 다시 계산해 줄일 수 있었던 습관을 권해 드려요.</p></section>';
   if (prescribeMonth !== null) {
     const rw = result.months[prescribeMonth].rewind, start = result.months[prescribeMonth + 1]?.label ?? '';
     const waiting = month === prescribeMonth + 1;
     return `<section class="card" aria-labelledby="rx-h">
       <h2 id="rx-h">${month <= prescribeMonth ? `${esc(start)}부터 실천 예정` : `실천 중인 처방 (${esc(start)}부터)`}</h2>
       <ul class="rx">${rw.items.map((i) => `<li><span>${esc(i.label)}</span><b>약 ${won(i.won)}</b></li>`).join('')}</ul>
-      ${waiting ? '<p class="note">이번 달 고지서가 나오면 다음 달(›)에 효과를 확인할 수 있어요.</p>' : ''}
+      <p class="note">${waiting ? '이번 달 고지서가 나오면 효과 탭에서 확인할 수 있어요.' : '고지서로 확인한 절감은 효과 탭에 있어요.'}</p>
       <button class="cta ghost" id="rxStop">처방 그만두기</button>
     </section>`;
   }
@@ -261,15 +369,19 @@ function rxCard(prev) {
     <h2 id="rx-h">지난달을 다시 산다면</h2>
     <div class="sub">${esc(prev.label)} 실제 생활을 그대로 다시 계산했어요. 쾌적 범위(난방 ${params.rewind.comfort.heatMinC}℃·냉방 ${params.rewind.comfort.coolMaxC}℃) 안에서만 골랐어요.</div>
     <ul class="rx">${rw.items.map((i) => `<li><span>${esc(i.label)}</span><b>약 ${won(i.won)}</b></li>`).join('')}</ul>
+    ${rw.humid.limitedDays ? `<p class="note">${esc(prev.label)}은 습한 날이 많아, 냉방한 ${rw.humid.coolDays}일 중 ${rw.humid.limitedDays}일은 냉방 설정을 덜 올리게 했어요.</p>` : ''}
     <p class="sub" style="margin:10px 0 0">${rw.items.length > 1 ? '모두 하면' : '하면'} 약 <b>${won(rw.combined.won)}</b> 아낄 수 있었어요${rw.items.length > 1 ? ' (겹치는 효과 제외)' : ''}.</p>
+    ${declineMonth === prev.month ? '<p class="note">이번에는 따르지 않기로 했어요. 다음 고지서가 나오면, 따랐다면 얼마나 줄었을지 효과 탭에서 보여 드릴게요.</p>' : ''}
     <button class="cta" id="rxStart">이번 달부터 해볼게요</button>
   </section>`;
 }
 
-$('prev').addEventListener('click', () => { month = Math.max(FIRST, month - 1); qa = null; render(); });
-$('next').addEventListener('click', () => { month = Math.min(LAST, month + 1); qa = null; render(); });
+$('prev').addEventListener('click', () => { month = Math.max(FIRST, month - 1); chat = []; render(); });
+$('next').addEventListener('click', () => { month = Math.min(LAST, month + 1); chat = []; render(); });
 $('day').addEventListener('input', (e) => { day = Number(e.target.value); render(); });
 $('tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) { tab = b.dataset.tab; render(); $('screen').scrollTop = 0; $('tabs').querySelector('[aria-current]').focus(); } });
-document.addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (b) { const inGuide = b.closest('#guide'); go(b.dataset.go); if (inGuide) $('guide').querySelector('[aria-current] button').focus(); } });
-for (const id of ['hh', 'scen', 'start', 'seed']) $(id).addEventListener('change', () => { if (id === 'hh') answers = []; prescribeMonth = null; asRequested.clear(); qa = null; run(); });
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (b) { const inGuide = b.closest('#guide'); go(b.dataset.go); // 좁은 화면에서는 초점을 옮겨도 화면을 설명 쪽으로 다시 끌어내리지 않는다
+  if (inGuide) ($('guide').querySelector('[aria-current] .story') ?? $('guide').querySelector('[aria-current] button')).focus({ preventScroll: NARROW.matches });
+  else if (b.closest('#nextbar')) $('nextbar').querySelector('.story').focus({ preventScroll: true }); } });
+for (const id of ['hh', 'scen', 'start', 'seed']) $(id).addEventListener('change', () => { if (id === 'hh') answers = []; prescribeMonth = declineMonth = null; asRequested.clear(); chat = []; run(); });
 run();

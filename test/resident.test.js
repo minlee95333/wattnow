@@ -1,14 +1,117 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { STEPS, ONBOARDING, chatQuestions, applyOnboarding } from '../web/resident-steps.js';
+import { STEPS, ONBOARDING, STORY, chatQuestions, applyOnboarding } from '../web/resident-steps.js';
+import { monthVerdict, rewindFlow } from '../web/analysis-core.js';
 import { building, listUnits, deriveUnit } from '../src/building.js';
-import { runScenario, params } from '../src/scenario.js';
+import { runScenario, params, accumulateVerify } from '../src/scenario.js';
+import { resultCardHtml, missedCardHtml, learnCardHtml } from '../web/result-card.js';
+import { runPersonalized } from '../src/personalize.js';
 
-test('입주민 데모 순서: 처음 설정(집 → 대화 → 준비 → 시간 건너뛰기) 다음에 앱 탭 3개, 화면마다 설명이 있다', () => {
-  assert.deepEqual(STEPS.map((s) => s.id), ['where', 'who', 'ready', 'later', 'home', 'rx', 'ask']);
-  assert.deepEqual(STEPS.slice(0, 4).map((s) => s.id), ONBOARDING);
-  for (const s of STEPS) assert.ok(s.label && s.title && s.body.length > 40, `${s.id} 설명`);
+test('맞춤 처방 장면: 따라 한 기록을 배워, 금액이 커도 안 따르는 처방 대신 따르는 처방을 먼저 권한다(세 가구 유형 모두)', () => {
+  const at = STEPS.find((s) => s.id === 'learn').at;
+  const ids = params.rewind.candidates.map((c) => c.id);
+  for (const id of STORY.follows) assert.ok(ids.includes(id), `성향의 처방 ${id}가 후보에 있다`);
+  const p = { ...params, personalize: { ...params.personalize, startMonth: STORY.prescribeMonth } };
+  const run = (householdId, flips = []) => runPersonalized({ householdId, seed: 1, policy: 'greedy', follow: (rx, m) => STORY.follows.includes(rx.id) !== flips.includes(m) }, p).log;
+  for (const householdId of Object.keys(params.households)) {
+    const log = run(householdId), cur = log.find((e) => e.month === at.month);
+    assert.equal(log[0].month, STORY.prescribeMonth + 1, '첫 처방은 이야기의 처방 달 다음 달부터');
+    for (const e of log) assert.equal(e.followed, STORY.follows.includes(e.id), `${householdId} ${e.month}월 따름 여부는 정해 둔 성향`);
+    // 처음에는 금액이 큰 2℃를 권하고(안 따름), 12월에는 금액이 더 큰 2℃ 후보가 있는데도 1℃를 권한다
+    assert.equal(log[0].id, 'heat-2');
+    assert.equal(cur.id, 'heat-1', householdId);
+    assert.ok(cur.options.find((o) => o.id === 'heat-2').won > cur.promised, `${householdId} 2℃ 쪽 금액이 더 크다`);
+    const html = learnCardHtml(log, at.month, params.personalize.prior);
+    const tried = log.filter((e) => e.month < at.month && e.id === 'heat-1');
+    for (const part of [`이번 달은 <b>${cur.label}</b>부터 권해요`, `${tried.length}번 권해 ${tried.length}번 따라 함`, '먼저 권함', '맞춤 처방의 절감 효과는 실제 가구 데이터로 아직 확인하지 않았어요']) assert.ok(html.includes(part), `${householdId} ${part}`);
+    assert.equal(html.match(/data-flip=/g).length, log.filter((e) => e.month < at.month).length, '지난 달마다 누를 수 있는 기록 한 줄');
+    assert.ok(!html.includes('NaN') && !html.includes('undefined'));
+  }
+  // 기록을 바꾸면 처방이 달라진다: 2℃를 권한 달들을 "따라 함"으로 뒤집으면 12월에도 2℃를 권한다
+  const base = run('couple2'), flipped = run('couple2', base.filter((e) => e.id === 'heat-2').map((e) => e.month));
+  assert.equal(flipped.find((e) => e.month === at.month).id, 'heat-2');});
+
+test('따르지 않은 달의 카드: 확인한 절감이 아니라, 따랐다면 줄었을 금액을 예상값이라고 밝혀 보인다', () => {
+  const months = runScenario({ householdId: 'couple2', seed: 1 }, params).months; // 처방을 따르지 않은 세대
+  const prev = months[STORY.prescribeMonth + 1], flow = rewindFlow(prev, params), missed = flow.billWon - flow.afterWon;
+  const won = (x) => `${Math.round(x).toLocaleString('ko-KR')}원`;
+  assert.equal(prev.verify, null, '따르지 않았으니 고지서로 확인한 절감은 없다');
+  assert.ok(missed > 0 && Math.abs(missed - prev.rewind.combined.won) <= 1, '되감기 처방의 함께 했을 때 금액과 같다');
+  const html = missedCardHtml(prev, flow);
+  for (const part of [`${won(missed)} <span>더 줄일 수 있었어요`, `실제 <b>${won(flow.billWon)}</b> → 처방대로였다면 약 <b>${won(flow.afterWon)}</b>`, '예상값']) assert.ok(html.includes(part), part);
+  // 다시 따르기로 정하는 버튼은 요청할 때만(처방 받기 장면·자유 둘러보기). 결과를 보는 장면에는 없다
+  assert.ok(!html.includes('<button'), '효과 탭의 카드에는 정하는 버튼이 없다(정하는 곳은 처방 탭)');
+  for (const i of prev.rewind.items) assert.ok(html.includes(i.label) && html.includes(`약 ${won(i.won)}`), i.label);
+  assert.ok(!html.includes('절감 확인') && !html.includes('--success-solid'), '줄었다고 말하지 않는다');
+  assert.ok(!html.includes('NaN') && !html.includes('undefined'));
+  // 따르지 않았을 때의 장면 안내가 따로 있다
+  const verify = STEPS.find((s) => s.id === 'verify');
+  assert.ok(verify.declined.title && verify.declined.body.length > 40);
+});
+
+test('처방 효과 카드: 절감액만이 아니라 기준(안 따랐다면 → 실제, 몇 %)과 계량별 내역, 실천한 처방을 보인다', () => {
+  const a = params.evaluation.anomalies[STORY.anomaly];
+  const months = runScenario({ householdId: 'couple2', seed: 1, prescribeMonth: STORY.prescribeMonth, anomaly: { type: a.type, startMonth: STORY.anomalyStart, size: a.size } }, params).months;
+  const won = (x) => `${Math.round(x).toLocaleString('ko-KR')}원`;
+  const items = months[STORY.prescribeMonth].rewind.items;
+  // 한 달 뒤: 한 달치
+  const prev = months[STORY.prescribeMonth + 1], v = prev.verify, one = resultCardHtml(prev, accumulateVerify(months, prev.month), items);
+  for (const part of [`${won(v.measured)} <span>절감`, `안 따랐다면 <b>${won(v.baselineWon)}</b> → 실제 <b>${won(v.baselineWon - v.measured)}</b>`,
+    `${(v.measured / v.baselineWon * 100).toFixed(1)}% 적게`, `${won(v.meters.gas.savedWon)} 절감`, `${won(v.meters.elec.savedWon)} 절감`, `±${won(v.band)}`]) assert.ok(one.includes(part), part);
+  for (const i of items) assert.ok(one.includes(i.label), `실천한 처방 ${i.label}`);
+  assert.ok(!one.includes('NaN') && !one.includes('undefined'));
+  // 막대는 하나: 짙은 부분(실제 고지서) + 끝의 초록(줄어든 금액). 둘의 길이 비가 금액 비와 같다(0원에서 시작)
+  const rects = [...one.matchAll(/<rect class="(\w+)"[^>]* width="([\d.]+)"[^>]*fill:var\((--[\w-]+)\)/g)].map((m) => [m[1], Number(m[2]), m[3]]);
+  assert.deepEqual(rects.map((r) => [r[0], r[2]]), [['grow', '--text'], ['late', '--success-solid']]);
+  assert.ok(Math.abs(rects[1][1] / rects[0][1] - v.measured / (v.baselineWon - v.measured)) < 1e-6, '막대 길이 비 = 금액 비');
+  // 이상(대기전력 증가)이 시작된 뒤 누적: 전기는 더 나오고 가스는 줄어든 것이 따로 보인다
+  const late = months[STORY.anomalyStart + 1], acc = accumulateVerify(months, late.month), many = resultCardHtml(late, acc, items);
+  assert.ok(acc.meters.elec.savedWon < 0 && acc.meters.gas.savedWon > 0);
+  assert.ok(many.includes(`처방 후 ${acc.months}개월`) && many.includes(`${won(-acc.meters.elec.savedWon)} 더 나옴`) && many.includes(`${won(acc.meters.gas.savedWon)} 절감`));
+  assert.ok(!many.includes('NaN') && !many.includes('undefined'));
+});
+
+test('입주민 데모 순서: 처음 설정(집 → 대화 → 준비) 다음에 시간 순 장면 8개, 장면마다 설명과 시점이 있다', () => {
+  assert.deepEqual(STEPS.map((s) => s.id), ['where', 'who', 'ready', 'live', 'bill', 'year', 'rx', 'verify', 'alert', 'ask', 'learn']);
+  assert.deepEqual(STEPS.slice(0, 3).map((s) => s.id), ONBOARDING);
+  for (const s of STEPS) assert.ok(s.label && s.title && s.when && s.body.length > 40, `${s.id} 설명`);
+  const scenes = STEPS.slice(3);
+  for (const s of scenes) assert.ok(Number.isInteger(s.at.month) && s.at.day >= 1 && ['home', 'rx', 'fx', 'ask'].includes(s.at.tab), `${s.id} 앱 상태`);
+  // 장면이 여는 탭: 처방을 정하고 권하는 장면은 처방 탭, 고지서로 결과를 보는 장면은 효과 탭
+  assert.deepEqual(['rx', 'verify', 'learn'].map((id) => STEPS.find((s) => s.id === id).at.tab), ['rx', 'fx', 'rx']);
+  // 시간은 뒤로 가지 않고, 처방은 한 번 따르기 시작하면 계속 따른다
+  for (let i = 1; i < scenes.length; i++) {
+    const a = scenes[i - 1].at, b = scenes[i].at;
+    assert.ok(b.month > a.month || (b.month === a.month && b.day >= a.day), `${scenes[i].id} 시간 순서`);
+    assert.ok(!a.rx || b.rx, `${scenes[i].id} 처방 유지`);
+  }
+});
+
+test('이야기의 한 줄기 시나리오: 장면마다 보여야 할 것이 실제로 계산된다(세 가구 유형 모두)', () => {
+  const a = params.evaluation.anomalies[STORY.anomaly];
+  const at = Object.fromEntries(STEPS.filter((s) => s.at).map((s) => [s.id, s.at]));
+  for (const householdId of Object.keys(params.households)) {
+    const run = (prescribeMonth) => runScenario({ householdId, seed: 1, prescribeMonth, anomaly: { type: a.type, startMonth: STORY.anomalyStart, size: a.size } }, params).months;
+    const before = run(null), after = run(STORY.prescribeMonth);
+    // 한 달 살아 보기: 입주 첫 달, 보름치 요금이 쌓여 있다
+    assert.ok(before[at.live.month].daily.elec[at.live.day - 1] > 0);
+    // 첫 고지서: 지난달은 학습 중이라 알림이 없다
+    assert.equal(monthVerdict(before[at.bill.month - 1].meters).kind, 'learning', `${householdId} 첫 고지서`);
+    // 1년 뒤: 지난달 고지서가 계산 범위 안
+    assert.equal(monthVerdict(before[at.year.month - 1].meters).kind, 'ok', `${householdId} 1년 뒤`);
+    // 처방 받기: 지난달(= 처방 달) 되감기 처방이 있다
+    assert.equal(at.rx.month - 1, STORY.prescribeMonth);
+    assert.ok(before[STORY.prescribeMonth].rewind.items.length >= 1, `${householdId} 처방`);
+    // 한 달 뒤 확인: 처방을 따른 달의 고지서 검증 결과가 있고, 절감이 0원을 넘는다
+    const v = after[at.verify.month - 1].verify;
+    assert.ok(v && v.measured > 0, `${householdId} 검증 ${v?.measured}`);
+    // 이상 알림: 이상이 시작된 뒤 경보가 나고, 그 달 화면(다음 달)이 24개월 안에 있다. 이상 전 달들은 경보가 없다
+    const i = after.findIndex((mo, k) => k >= STORY.anomalyStart && Object.values(mo.meters).some((r) => r.status === 'alert'));
+    assert.ok(i >= STORY.anomalyStart && i + 1 <= 23, `${householdId} 경보 달 ${i}`);
+    assert.equal(after[i].meters.elec.type, 'waste');
+    assert.ok(after.slice(0, STORY.anomalyStart).every((mo) => Object.values(mo.meters).every((r) => r.status !== 'alert')), `${householdId} 이상 전 경보 없음`);
+  }
 });
 
 test('처음 설정 대화: 인원 → 평일 낮 → 동의 순으로 묻고, 답은 고른 유형의 평일 낮 부재 확률만 덮어쓴다', () => {
