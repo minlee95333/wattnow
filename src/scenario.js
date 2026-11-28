@@ -1,7 +1,7 @@
 // 시나리오 실행: 동작 로그 → 트윈 시뮬레이션 → (월말) 고지서 대조 → 보정·진단, 이를 N개월 반복.
 import params from '../data/params.json' with { type: 'json' };
 import { makeRng } from './rng.js';
-import { makeWeather } from './weather.js';
+import { makeWeather, monthLabel } from './weather.js';
 import { makeActions } from './actions.js';
 import { simulateMonth, simulateForReconcile, sumDays } from './twin.js';
 import { makeTruth } from './truth.js';
@@ -28,7 +28,7 @@ export function runScenario({ householdId = 'couple2', seed = 1, months = 24, an
   const out = [];
   for (let m = 0; m < months; m++) {
     const startTin = Tin;
-    const acts = rx ? applyRx(actions[m], rx.items, p.rewind.comfort) : actions[m];
+    const acts = rx ? applyRx(actions[m], rx.items, p.rewind.comfort, weather[m], p.humidity) : actions[m];
     const thermal = thermalOf(calib); // 지난달까지 고지서로 역추정한 열손실 계수로 이번 달을 계산
     const sim = simulateForReconcile(hh, acts, weather[m], p, { Tin, ...thermal });
     Tin = sim.Tin;
@@ -42,12 +42,13 @@ export function runScenario({ householdId = 'couple2', seed = 1, months = 24, an
     const rw = rewind(hh, acts, weather[m], p, res.calib, startTin, actual, m);
     out.push({
       month: m,
-      label: `${Math.floor(m / 12) + 1}년차 ${(m % 12) + 1}월`,
+      label: monthLabel(m),
       uaScale: thermal.uaScale,
       meters: res.meters,
       daily: cumulative(sim.days, calib),
       summary: summarize(acts, weather[m]),
       dailyTempC: weather[m].map((day) => day.reduce((s, t) => s + t, 0) / day.length), // 하루 평균 바깥 기온(화면의 한 달 기온 차트용)
+      dailyRhPct: weather[m].map((day) => day.rh), // 하루 평균 바깥 상대습도(%)
       rewind: rw,
       prescribed: !!rx,
       verify,
@@ -64,19 +65,22 @@ export function runScenario({ householdId = 'couple2', seed = 1, months = 24, an
 //   band = measured의 '보통 오차'(원): 기준선을 p.verifyError만큼 틀렸을 때의 요금 차이, 계량끼리 독립 가정해 제곱합
 function verifyMonth(baseRaw, rxRaw, actual, shadow, calib, rx, p, month) {
   const won = (m, v) => cost(m, Math.max(0, v), p.tariff, month);
-  const r = { promised: rx.combined.won, predicted: 0, measured: 0, truth: 0, band: 0, meters: {} };
+  // baselineWon = 처방을 안 따랐다면 나왔을 요금(기준선). 실제 고지 요금 = baselineWon − measured. 계량별 savedWon은 어디서 줄었는지 보여 주는 값
+  const r = { promised: rx.combined.won, predicted: 0, measured: 0, truth: 0, band: 0, baselineWon: 0, meters: {} };
   let band2 = 0;
   for (const m of METERS) {
     const baseline = calibrated(calib[m], baseRaw[m]);
     const after = calibrated(calib[m], rxRaw[m]);
+    const saved = won(m, baseline) - won(m, actual[m]);
     r.predicted += won(m, baseline) - won(m, after);
-    r.measured += won(m, baseline) - won(m, actual[m]);
+    r.measured += saved;
+    r.baselineWon += won(m, baseline);
     r.truth += won(m, shadow[m]) - won(m, actual[m]);
     band2 += (won(m, baseline * (1 + p.verifyError[m])) - won(m, baseline)) ** 2;
-    r.meters[m] = { baseline, actual: actual[m], shadow: shadow[m] };
+    r.meters[m] = { baseline, actual: actual[m], shadow: shadow[m], savedWon: Math.round(saved) };
   }
   r.band = Math.sqrt(band2);
-  for (const k of ['predicted', 'measured', 'truth', 'band']) r[k] = Math.round(r[k]);
+  for (const k of ['predicted', 'measured', 'truth', 'band', 'baselineWon']) r[k] = Math.round(r[k]);
   return r;
 }
 
@@ -86,7 +90,8 @@ export function accumulateVerify(months, upTo) {
   const vs = months.slice(0, upTo + 1).map((mo) => mo.verify).filter(Boolean);
   if (!vs.length) return null;
   const sum = (k) => vs.reduce((s, v) => s + v[k], 0);
-  return { months: vs.length, measured: sum('measured'), predicted: sum('predicted'), truth: sum('truth'),
+  const meters = Object.fromEntries(METERS.map((m) => [m, Object.fromEntries(['baseline', 'actual', 'savedWon'].map((k) => [k, vs.reduce((s, v) => s + v.meters[m][k], 0)]))]));
+  return { months: vs.length, measured: sum('measured'), predicted: sum('predicted'), truth: sum('truth'), baselineWon: sum('baselineWon'), meters,
     band: Math.round(Math.sqrt(vs.reduce((s, v) => s + v.band ** 2, 0))) };
 }
 

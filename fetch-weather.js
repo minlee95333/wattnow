@@ -25,8 +25,32 @@ for (let i = 0; i < n; i++) {
   await new Promise((r) => setTimeout(r, 300)); // 서버에 연달아 요청하지 않는다
 }
 
+// 상대습도(일 평균 %)는 일별자료 화면에 없어 요소별자료(한 해 한 장, 날짜 × 12개월 표)에서 받는다
+const ELEMENT = 'https://www.weather.go.kr/w/weather/land/past-obs/obs-by-element.do';
+for (const yy of new Set(months.map((m) => Number(m.ym.slice(0, 4))))) {
+  const res = await fetch(`${ELEMENT}?stn=${STN}&yy=${yy}&obs=12`, { headers: { 'User-Agent': 'Mozilla/5.0' } });
+  if (!res.ok) throw new Error(`${yy} 습도: HTTP ${res.status}`);
+  const html = await res.text();
+  if (!/<option[^>]*value="12"[^>]*selected[^>]*>\s*상대습도/.test(html) && !/selected[^>]*value="12"/.test(html)) throw new Error(`${yy} 습도: 응답이 상대습도 표가 아님`);
+  // 표의 행: "1일 | 1월 값 | 2월 값 | ... | 12월 값" (없는 날은 빈칸)
+  const byMonth = Array.from({ length: 12 }, () => []);
+  for (const row of html.match(/<tr[^>]*>[\s\S]*?<\/tr>/g) ?? []) {
+    const cells = [...row.matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/g)].map((c) => c[1].replace(/<[^>]+>/g, '').replace(/&nbsp;/g, '').trim());
+    if (cells.length !== 13 || !/^\d+일$/.test(cells[0])) continue;
+    cells.slice(1).forEach((v, i) => { if (v !== '') byMonth[i].push(Number(v)); });
+  }
+  for (const m of months.filter((x) => x.ym.startsWith(`${yy}-`))) {
+    const rh = byMonth[Number(m.ym.slice(5)) - 1];
+    if (rh.length !== m.mean.length) throw new Error(`${m.ym} 습도: ${rh.length}일치만 읽힘(기대 ${m.mean.length}일)`);
+    if (rh.some((v) => !(v > 0 && v <= 100))) throw new Error(`${m.ym} 습도: 0~100% 밖의 값`);
+    m.rh = rh;
+  }
+  console.log(`${yy} 상대습도 ${months.filter((x) => x.ym.startsWith(`${yy}-`)).length}개월`);
+  await new Promise((r) => setTimeout(r, 300));
+}
+
 const out = {
-  _source: `기상청 날씨누리 과거관측 일별자료(${PAGE}), ${NAME}(지점 ${STN}). 일 평균·최고·최저 기온(℃). fetch-weather.js로 받음`,
+  _source: `기상청 날씨누리 과거관측 일별자료(${PAGE})와 요소별자료(${ELEMENT}, 상대습도), ${NAME}(지점 ${STN}). 일 평균·최고·최저 기온(℃), 일 평균 상대습도 rh(%). fetch-weather.js로 받음`,
   station: STN, stationName: NAME, fetched: new Date().toISOString().slice(0, 10),
   months,
 };

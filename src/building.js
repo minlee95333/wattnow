@@ -81,9 +81,13 @@ export function deriveUnit(unit, b = building, p = params) {
     .reduce((s, w) => s + w.areaM2 * w.factor * env.shgc * env.frameFactor * (env.balconyFactor[w.side] ?? 1) * env.solarPeakKwPerM2[w.side], 0);
   const capacityKwhPerK = g.area * env.capacityKwhPerKM2;
 
+  // 제습 부하 계수(kW per g/kg): 공기 밀도 1.2 kg/m³ × 환기량(m³/s) × 증발잠열 2,501 kJ/kg ÷ 1,000. 환기 열손실과 같은 환기횟수·체적
+  const latentKwPerGkg = (1.2 * ((env.ach * g.area * t.clearHeightM) / 3600) * 2501) / 1000;
+
   const d0 = p.unit.design, a0 = p.unit.asBuilt;
-  const design = { ...d0, areaM2: g.area, uaKwPerK, capacityKwhPerK };
+  const design = { ...d0, areaM2: g.area, uaKwPerK, capacityKwhPerK, latentKwPerGkg };
   const asBuilt = { ...a0,
+    latentKwPerGkg: latentKwPerGkg * (a0.latentKwPerGkg / d0.latentKwPerGkg),
     uaKwPerK: uaKwPerK * (a0.uaKwPerK / d0.uaKwPerK),
     capacityKwhPerK: capacityKwhPerK * (a0.capacityKwhPerK / d0.capacityKwhPerK),
     solarGainPeakKw: solarGainPeakKw * (a0.solarGainPeakKw / p.weather.solarGainPeakKw) };

@@ -1,6 +1,6 @@
 // 디지털 트윈: 입주민 동작 → 계량별 사용량. 설계도서 제원만 알고 있다.
 // 계량마다 base(동작·생활 기반)와 seasonal(난방·냉방) 성분을 따로 내서 월간 대조 때 각각 보정한다.
-import { rcStep } from './thermal.js';
+import { rcStep, latentKw } from './thermal.js';
 import { solarGainKw } from './live.js';
 
 // 반환: { days: [{meter: {base, seasonal}}], Tin: 월말 실내온도(다음 달 시작값) }
@@ -10,11 +10,13 @@ export function simulateMonth(hh, monthActions, monthWeather, params, { Tin = 20
   const u = uaScale === 1 ? d0 : { ...d0, uaKwPerK: d0.uaKwPerK * uaScale };
   const days = monthActions.map((day, d) => {
     let heat = 0, cool = 0, elec = 0;
+    const wOut = monthWeather[d].w; // 그날 바깥 습도비(g/kg). 날씨에 습도가 없으면 undefined → 제습 부하 0
     day.hours.forEach((x, h) => {
       const s = rcStep(Tin, monthWeather[d][h], x.heat === null ? null : x.heat + setDelta, x.cool, u, u.internalGainKw + solarGainKw(params, h, solar));
       Tin = s.Tin;
       heat += s.Q / (params.gasKwhPerM3 * u.boilerEff);
-      cool += s.Qc / u.acCop;
+      // 냉방이 도는 시간에는 습기를 빼는 열량(제습 부하)도 에어컨이 처리한다
+      cool += (s.Qc + (s.Qc > 0 && wOut !== undefined ? latentKw(u, x.cool, wOut, params.humidity) : 0)) / u.acCop;
       elec += t.baseKw + (x.light ? a.lightKw : 0) + (x.vent ? a.ventKw : 0) + (x.occ ? t.miscKwOccupied : 0);
     });
     return {

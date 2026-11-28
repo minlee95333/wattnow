@@ -31,7 +31,7 @@ const VIEW = {
     if (!r.items.length) return `<h3>${esc(r.label)} 되감기 처방</h3><p class="note">쾌적함을 해치지 않고 더 줄일 만한 습관이 없었어요.</p>`;
     return `<h3>${esc(r.label)} 생활을 처방대로 다시 계산</h3>
       ${rows([...r.items.map((i) => [esc(i.label), `약 ${won(i.won)}`]), ...(r.items.length > 1 ? [['함께 하면 (겹치는 효과 제외)', `약 ${won(r.combinedWon)}`]] : [])])}
-      <p class="note">쾌적 범위: 난방 ${r.comfort.heatMinC}℃ 아래, 냉방 ${r.comfort.coolMaxC}℃ 위로는 권하지 않아요.</p>`;
+      <p class="note">쾌적 범위: 난방 ${r.comfort.heatMinC}℃ 아래, 냉방 ${r.comfort.coolMaxC}℃ 위로는 권하지 않아요. 습한 날은 냉방 한계가 더 낮아요.</p>`;
   },
   // 처방 효과: 고지서로 확인한 절감액과 보통 오차
   get_rx_effect(r) {

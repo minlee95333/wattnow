@@ -11,13 +11,15 @@ const close = (a, b, msg) => assert.ok(Math.abs(a - b) < 1e-9, `${msg}: ${a} vs 
 const lights = params.devices.list.filter((d) => d.kind === 'light').map((d) => d.id);
 
 test('실시간 트윈으로 하루를 돌리면 월간 트윈과 같은 사용량이 나온다 (두 트윈 일관성)', () => {
-  for (const hid of ['couple2', 'family4']) {
+  // 겨울(1월, 세탁하는 날)과 습한 여름(8월, 냉방하는 날: 제습 부하 포함)을 모두 검증
+  for (const [hid, mo] of [['couple2', 0], ['family4', 0], ['couple2', 7], ['family4', 7]]) {
     const hh = params.households[hid];
-    const weather = makeWeather(params, 1);
-    const days = makeActions(hh, weather, makeRng(12))[0];
-    const i = Math.max(0, days.findIndex((d) => d.washer)); // 세탁하는 날로 검증
-    const day = days[i], temps = weather[0][i];
-    const live = createLiveTwin(params, hh);
+    const weather = makeWeather(params, 8);
+    const days = makeActions(hh, weather, makeRng(12))[mo];
+    const i = Math.max(0, days.findIndex((d) => (mo === 0 ? d.washer : d.hours.some((x) => x.cool !== null))));
+    const day = days[i], temps = weather[mo][i];
+    const Tin = mo === 7 ? 27 : 20; // 여름 날은 더운 집에서 시작해야 냉방이 돈다
+    const live = createLiveTwin(params, hh, { Tin });
     day.hours.forEach((x, h) => {
       lights.forEach((id) => live.set(id, x.light));
       live.set('vent', x.vent);
@@ -30,9 +32,10 @@ test('실시간 트윈으로 하루를 돌리면 월간 트윈과 같은 사용�
       if (h === 20 && day.dish) live.set('dish', true);
       // 조리 이벤트는 0.5시간 사이클이라 한 시간에 하나씩 배치
       if (h >= 12 && h < 12 + day.cook) live.set('cooktop', true);
-      live.step(1, temps[h], solarGainKw(params, h, 1)); // 월간 트윈도 같은 설계 일사를 쓴다
+      live.step(1, temps[h], solarGainKw(params, h, 1), temps.w); // 월간 트윈도 같은 설계 일사·그날 습도비를 쓴다
     });
-    const m = sumDays(simulateMonth(hh, [day], [temps], params).days);
+    const m = sumDays(simulateMonth(hh, [day], [temps], params, { Tin }).days);
+    if (mo === 7) assert.ok(m.elec.seasonal > 0 && temps.w > 15, `${hid} 8월은 습하고 냉방한 날: 냉방 ${m.elec.seasonal} kWh, 습도비 ${temps.w}`);
     close(live.state.totals.elec, m.elec.base + m.elec.seasonal, `${hid} 전기`);
     close(live.state.totals.gas, m.gas.base + m.gas.seasonal, `${hid} 가스`);
     assert.deepEqual(Object.keys(live.state.totals), ['elec', 'gas'], '수도는 범위에서 뺐다');

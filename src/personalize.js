@@ -49,7 +49,9 @@ export function chooseRx(items, policy, { post, rng, trueP } = {}) {
 // 평가용 합성 세대: 처방 후보별 숨은 이행률을 시드로 뽑고, 매달 고른 처방을 그 확률로 한 달 동안 따른다.
 // 따른 달의 참 절감 = 그림자 세대(같은 난수, 처방 안 따름) 고지 요금 − 실제 고지 요금.
 // 이행 판정 난수는 정책과 무관하게 매달 하나씩 뽑아 정책끼리 같은 운을 공유한다(공통 난수).
-export function runPersonalized({ householdId = 'couple2', seed = 1, policy = 'bandit', months = 24 } = {}, p = params) {
+// follow(선택): (처방, 달) => 그 달에 따랐는가. 주면 숨은 이행률 난수 대신 이 답을 쓴다(입주민 데모: 정해 둔 세대 성향과 화면에서 바꾼 달)
+// log 항목의 options·post = 그 처방을 고를 당시의 후보(절감액 큰 순)와 학습 상태. 화면이 "왜 이것을 먼저 권했는지"를 보여 줄 때 쓴다
+export function runPersonalized({ householdId = 'couple2', seed = 1, policy = 'bandit', months = 24, follow = null } = {}, p = params) {
   const cfg = p.personalize;
   const hh = p.households[householdId];
   const weather = makeWeather(p, months);
@@ -65,8 +67,8 @@ export function runPersonalized({ householdId = 'couple2', seed = 1, policy = 'b
   let post = initPosterior(arms, cfg.prior), calib = initCalibration(), Tin = 20, pending = null;
   const log = [];
   for (let m = 0; m < months; m++) {
-    const followed = pending ? luck[m] < trueP[pending.id] : false;
-    const acts = followed ? applyRx(actions[m], [pending], p.rewind.comfort) : actions[m];
+    const followed = pending ? (follow ? !!follow(pending, m) : luck[m] < trueP[pending.id]) : false;
+    const acts = followed ? applyRx(actions[m], [pending], p.rewind.comfort, weather[m], p.humidity) : actions[m];
     const startTin = Tin;
     const sim = simulateForReconcile(hh, acts, weather[m], p, { Tin, ...thermalOf(calib) });
     Tin = sim.Tin;
@@ -74,13 +76,14 @@ export function runPersonalized({ householdId = 'couple2', seed = 1, policy = 'b
     const shadow = shadowMonth(actions[m], weather[m], m, null);
     if (pending) {
       const saved = METERS.reduce((s, k) => s + cost(k, shadow[k], p.tariff, m) - cost(k, actual[k], p.tariff, m), 0);
-      log.push({ month: m, kind: pending.kind, id: pending.id, promised: pending.won, followed, saved: Math.round(saved) });
+      log.push({ month: m, kind: pending.kind, id: pending.id, label: pending.label, promised: pending.won, followed, saved: Math.round(saved), options: pending.options, post: pending.post });
       post = updatePosterior(post, pending.id, followed);
     }
     calib = reconcileMonth(sim.raw, actual, calib, p, m).calib;
     // 되감기는 처방 적용 전 습관 기준(actions[m]) — 따른 달에도 같은 처방이 후보에서 빠지지 않게
     const rw = m >= cfg.startMonth && m < months - 1 ? rewind(hh, actions[m], weather[m], p, calib, startTin, actual, m) : null;
-    pending = rw ? chooseRx(rw.options, policy, { post, rng: pRng, trueP }) : null;
+    // post는 갱신할 때마다 새 객체라(updatePosterior) 참조만 남겨도 고를 당시 상태가 보존된다
+    pending = rw ? { ...chooseRx(rw.options, policy, { post, rng: pRng, trueP }), options: rw.options.map(({ id, label, won }) => ({ id, label, won })), post } : null;
   }
   return { householdId, seed, policy, trueP, posterior: post, log };
 }

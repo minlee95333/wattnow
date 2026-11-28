@@ -14,16 +14,20 @@
       { "id": "heatwave", "label": "폭염",  "offsetC": 6,  "solar": 1.0,  "precip": false }
     ]
   },
+  "humidity": {
+    "_note": "냉방 중 습도 모델(예시값). indoorRhPct = 에어컨이 맞추려는 실내 상대습도(%). carryover = 바깥이 더 습할 때 그 차이 중 실내에 남는 비율(0 = 다 뺌, 1 = 못 뺌). 제습 부하 = unit.*.latentKwPerGkg × (바깥 − 실내 습도비 g/kg). latentKwPerGkg는 59㎡·환기 0.5회/h 기준 예시이고 세대별 값은 building.js가 체적에서 계산한다. 처방의 냉방 상한은 '습도 indoorRhPct의 rewind.comfort.coolMaxC'와 같은 불쾌지수까지",
+    "indoorRhPct": 50, "carryover": 0.5
+  },
   "gasKwhPerM3": 10.5,
   "unit": {
     "_note": "design = 설계도서 값(트윈이 아는 값), asBuilt = 시공 후 실제 값(트윈은 모름, 월간 대조로 보정해야 함)",
     "design": {
       "areaM2": 59, "uaKwPerK": 0.085, "capacityKwhPerK": 6, "boilerEff": 0.87, "boilerMaxKw": 8,
-      "acMaxKw": 3.5, "acCop": 3.0, "internalGainKw": 0.25
+      "acMaxKw": 3.5, "acCop": 3.0, "internalGainKw": 0.25, "latentKwPerGkg": 0.057
     },
     "asBuilt": {
       "uaKwPerK": 0.098, "capacityKwhPerK": 8, "boilerEff": 0.85, "boilerMaxKw": 8,
-      "acMaxKw": 3.5, "acCop": 2.7, "internalGainKw": 0.3,
+      "acMaxKw": 3.5, "acCop": 2.7, "internalGainKw": 0.3, "latentKwPerGkg": 0.068,
       "solarGainPeakKw": 0.5, "ventExtraUaKwPerK": 0.05,
       "fridgeKw": 0.045, "standbyKw": 0.035, "miscKwOccupied": 0.15
     }
@@ -112,7 +116,7 @@
     "fitWindow": 8, "ridge": 0.3
   },
   "verifyError": {
-    "_note": "처방 절감을 고지서로 확인할 때 보여줄 '보통 오차'(기준선 예측의 상대오차 중앙값). elec = AI Hub 259 실데이터 2,119세대 P3(기온 회귀+직전 달 재보정) APE 중앙값(analysis/aihub259_forecast_result.md). gas = 실데이터 없음, 합성 트윈 2년차 MAPE",
+    "_note": "처방 절감을 고지서로 확인할 때 보여줄 '보통 오차'(기준선 예측의 상대오차 중앙값). elec = AI Hub 259 실데이터 2,119세대 P3(기온 회귀+직전 달 재보정) APE 중앙값(analysis/aihub259_forecast_result.md). gas = 실데이터 없음, 합성 트윈 2025년 MAPE",
     "elec": 0.072, "gas": 0.069
   },
   "rewind": {
@@ -130,8 +134,15 @@
     ]
   },
   "personalize": {
-    "_note": "처방 개인화(Thompson sampling). prior = 처방 후보별 이행률 Beta 사전 모수. startMonth = 이 달부터 매달 처방(0 = 1년차 1월). complianceRange = 평가용 합성 세대의 숨은 이행률 범위(후보별 균등 추출, 실데이터 아님)",
+    "_note": "처방 개인화(Thompson sampling). prior = 처방 후보별 이행률 Beta 사전 모수. startMonth = 이 달부터 매달 처방(0 = 2024년 1월). complianceRange = 평가용 합성 세대의 숨은 이행률 범위(후보별 균등 추출, 실데이터 아님)",
     "prior": [1, 1], "startMonth": 0, "complianceRange": [0.1, 0.9]
+  },
+  "field": {
+    "_note": "우리 집 3D의 바닥 분포 겹쳐 보기(src/field.js). 전부 예시값이며 요금 계산에는 쓰지 않는다. cellM = 격자 한 칸(m). daylight: 맑은 날 해가 수직일 때 바깥 직달 조도(directNormalLux), 맑은 날 바깥 수평면 천공 조도(diffuseHorizLux), 유리 한 장 투과율(glassT), 이 조도 이상이면 조명 없이 지낼 만하다고 보는 기준(needLux). temp: 색 눈금의 가운데 온도(neutralC)와 폭(spanC), 창가가 바깥 온도 차의 몇 배만큼 차거나 더운지(envelopeK)와 그 영향이 1/e로 줄어드는 거리(envelopeLenM), 에어컨 바로 앞이 평균보다 몇 ℃ 낮은지(acDropC, 최대 출력일 때)와 줄어드는 거리(acLenM), 햇볕 자리의 온도 상승(sunRiseC, 유리 없이 직달일 때), 난방 구역 밖(발코니)이 바깥 온도 차의 몇 배만큼 바깥 쪽에 가까운지(unheatedK), 바닥 난방 때 바닥 면이 공기보다 따뜻해지는 정도를 정하는 바닥 표면 열전달계수(floorHWm2K, W/㎡K: 바닥 면 온도 상승 = 난방 열 ÷ (이 값 × 난방 면적)). vent.lenM = 환기구에서 신선 공기 도달 정도가 1/e로 줄어드는 거리",
+    "cellM": 0.2,
+    "daylight": { "directNormalLux": 80000, "diffuseHorizLux": 15000, "glassT": 0.7, "needLux": 150 },
+    "temp": { "neutralC": 22, "spanC": 7, "floorHWm2K": 10, "envelopeK": 0.12, "envelopeLenM": 1.5, "acDropC": 4, "acLenM": 3, "sunRiseC": 2, "unheatedK": 0.4 },
+    "vent": { "lenM": 4 }
   },
   "tariff": {
     "_source": "전기: 한전 주택용 저압 누진 3단계(2023-05-16 시행 요금표), 기타계절 200/400kWh·하계(7·8월) 300/450kWh, 기본 910/1,600/7,300원, 전력량 120.0/214.6/307.3원/kWh — 2026-11-26 정부 보도자료·언론 보도와 대조해 일치 확인(한전 요금표 원문 직접 대조는 미수행). 제외: 기후환경요금·연료비조정요금·부가세·전력기금, 하계 1,000kWh 초과 슈퍼유저 요금. 아파트 종합계약이면 고압 단가가 적용될 수 있음. 가스 단가는 근사 예시값(원문 확인 필요)",
@@ -153,7 +164,7 @@
     "gas": { "wonPerUnit": 1100 }
   },
   "evaluation": {
-    "_note": "2년차(12~23월)에 이상 주입. 1년차는 트윈 학습 기간",
+    "_note": "2025년(12~23월)에 이상 주입. 2024년는 트윈 학습 기간",
     "detectWindowMonths": 2,
     "anomalies": {
       "boiler":  { "label": "보일러 효율 저하", "meter": "gas",   "type": "boiler", "size": 0.2,  "unit": "효율 감소비", "startMonths": [12, 13, 21, 22] },

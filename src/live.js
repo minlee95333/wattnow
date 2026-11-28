@@ -1,7 +1,7 @@
 // 실시간 트윈: 월패드·홈IoT 동작 이벤트를 받아 분 단위로 사용량을 적분한다. 화면은 모른다.
 // 월간 트윈(twin.js)과 같은 제원·같은 열 모델 → 같은 하루를 돌리면 결과가 같다(테스트로 보장).
 // 월간 트윈은 맑은 날 설계 일사(solar=1)를 쓴다. 실시간에만 있는 입력: 날씨별 일사 비율, 입주민이 추가한 기기.
-import { rcStep } from './thermal.js';
+import { rcStep, latentKw } from './thermal.js';
 
 export function createLiveTwin(params, hh, { Tin = 20 } = {}) {
   const u = params.unit.design, a = params.appliance, t = params.twinAssume;
@@ -78,7 +78,8 @@ export function createLiveTwin(params, hh, { Tin = 20 } = {}) {
     return run;
   }
 
-  function step(dt, Tout, solarKw = 0) {
+  // wOut(선택) = 바깥 습도비 g/kg. 주면 냉방 중 제습 부하를 더한다(월간 트윈과 같은 식), 안 주면 습도 없이 계산
+  function step(dt, Tout, solarKw = 0, wOut) {
     const kw = { base: t.baseKw, misc: state.away ? 0 : t.miscKwOccupied };
     const gas = {};
     let plugKw = 0;
@@ -103,7 +104,7 @@ export function createLiveTwin(params, hh, { Tin = 20 } = {}) {
     const gain = u.internalGainKw + solarKw + plugKw;
     const s = rcStep(state.Tin, Tout, state.on.heating ? state.setC.heating : null, state.on.ac ? state.setC.ac : null, u, gain, 0, dt);
     Object.assign(state, { Tin: s.Tin, Tout, solarKw });
-    kw.ac = s.Qc / u.acCop;
+    kw.ac = (s.Qc + (s.Qc > 0 && wOut !== undefined ? latentKw(u, state.setC.ac, wOut, params.humidity) : 0)) / u.acCop;
     gas.heating = s.Q / (params.gasKwhPerM3 * u.boilerEff);
 
     for (const [id, p] of Object.entries(kw)) {

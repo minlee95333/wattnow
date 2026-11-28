@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { monthVerdict, monthChart, rewindFlow, tempChart } from '../web/analysis-core.js';
 import { runScenario, params } from '../src/scenario.js';
 
-// 대기전력 증가(전기)를 2년차 1월부터 넣은 24개월
+// 대기전력 증가(전기)를 2025년 1월부터 넣은 24개월
 const wasteMonths = () => {
   const a = params.evaluation.anomalies.standby;
   return runScenario({ householdId: 'couple2', seed: 1, anomaly: { type: a.type, startMonth: 12, size: a.size } }, params).months;
@@ -23,24 +23,29 @@ test('한 달 판정이 실제 시나리오 결과와 맞는다: 정상 세대�
   assert.ok(flags.some((v) => v.items.some(([m]) => m === 'elec')), '전기 이상 신호');
 });
 
-test('한 달 차트: 선의 점 개수가 그 달 날수와 같고, 고지서 표식은 월말에 하나이며 경보 달은 세모로 그린다', () => {
+test('한 달 차트: 하루 사용량 막대만 그리고(누적 선 없음), 고지서는 위 한 줄에 한 달 합계로 적으며 경보 달은 표시한다', () => {
   const months = wasteMonths();
   const opt = { label: '전기', unit: 'kWh' };
-  const pts = (svg) => svg.match(/data-role="twin" points="([^"]+)"/)[1].split(' ');
   const normal = monthChart(months[6], 'elec', opt);
-  assert.equal(pts(normal).length, months[6].daily.elec.length);
+  assert.ok(!normal.includes('<polyline'), '누적 선은 그리지 않는다');
   // 하루 사용량 막대: 날마다 하나, 툴팁 값의 합이 월 누적과 맞는다(소수 1자리 반올림 오차 안)
   const bars = [...normal.matchAll(/data-role="day"[^>]*><title>\d+일 ([\d.]+) /g)].map((m) => Number(m[1]));
   assert.equal(bars.length, months[6].daily.elec.length);
   assert.ok(Math.abs(bars.reduce((a, b) => a + b, 0) - months[6].daily.elec.at(-1)) < 0.05 * bars.length);
-  assert.match(normal, /<circle data-role="bill"/);
-  assert.equal(normal.match(/data-role="bill"/g).length, 1);
+  // 막대 바닥은 0 눈금이고, 가장 높은 막대가 맨 위 눈금(하루 최대값)에 닿는다
+  const rects = [...normal.matchAll(/data-role="day" x="[\d.]+" y="([\d.]+)" width="[\d.]+" height="([\d.]+)"/g)].map((m) => [Number(m[1]), Number(m[2])]);
+  const gridY = [...normal.matchAll(/<line x1="44" x2="[\d.]+" y1="([\d.]+)" y2="[\d.]+" stroke="var\(--grid\)"/g)].map((m) => Number(m[1])); // 눈금선 0, 절반, 최대
+  const zeroY = Math.max(...gridY), topY = Math.min(...gridY);
+  assert.equal(gridY.length, 3);
+  assert.ok(rects.every(([y, h]) => Math.abs(y + h - zeroY) < 1e-9), '막대 바닥 = 0 눈금');
+  assert.ok(Math.abs(Math.min(...rects.map(([y]) => y)) - topY) < 1e-6, '가장 높은 막대 = 맨 위 눈금');
+  // 한 달 합계 줄: 트윈 계산과 고지서를 숫자로 적는다
+  const r = months[6].meters.elec;
+  const sum = (svg) => svg.match(/data-role="sum"[^>]*>(.*?)<\/text>/)[1];
+  assert.ok(sum(normal).includes(`트윈 ${r.sim.toFixed(1)} kWh`) && sum(normal).includes(`고지서 ${r.actual} kWh`), sum(normal));
+  assert.ok(!sum(normal).includes('경보'));
   const alertMo = months.find((mo) => mo.meters.elec.status === 'alert');
-  const alert = monthChart(alertMo, 'elec', opt);
-  assert.match(alert, /<path data-role="bill"/);
-  // 대기전력이 늘어난 달은 고지서가 트윈 끝점보다 위(y가 작다)에 찍힌다
-  const endY = Number(pts(alert).at(-1).split(',')[1]), billY = Number(alert.match(/data-role="bill" d="M[\d.]+ ([\d.]+)/)[1]) + 7;
-  assert.ok(billY < endY);
+  assert.ok(sum(monthChart(alertMo, 'elec', opt)).includes('▲ 경보'), '경보 달은 합계 줄에 표시');
   assert.equal(monthChart(months[6], 'elec', opt), normal, '같은 입력이면 같은 그림');
   // 31일 달: 30일과 31일 날짜 글자가 겹치지 않게 30일은 뺀다
   const jan = monthChart(months[12], 'elec', opt);
@@ -59,13 +64,12 @@ test('되감기 흐름 숫자: 고지서 요금에서 처방대로였다면의 �
   const f = rewindFlow(months[12], params);
   assert.equal(f.candidates, params.rewind.candidates.length);
   assert.deepEqual([f.comfort, f.minWon, f.top], [params.rewind.comfort, params.rewind.minWon, params.rewind.top]);
-  // 한 달 차트: 줄어드는 계량에 속이 빈 점이 고지서 아래(y가 크다)에 찍히고, 값을 안 주거나 줄지 않으면 없다
+  // 한 달 차트: 줄어드는 계량은 합계 줄에 "처방대로였다면" 값을 적고, 값을 안 주거나 줄지 않으면 적지 않는다
   const opt = { label: '가스', unit: 'm³' };
-  const svg = monthChart(months[12], 'gas', opt, f.after.gas);
-  const afterY = Number(svg.match(/data-role="after" cx="[\d.]+" cy="([\d.]+)"/)[1]), billY = Number(svg.match(/data-role="bill" cx="[\d.]+" cy="([\d.]+)"/)[1]);
-  assert.ok(afterY > billY);
-  assert.ok(!monthChart(months[12], 'gas', opt).includes('data-role="after"'));
-  assert.ok(!monthChart(months[12], 'gas', opt, months[12].meters.gas.actual).includes('data-role="after"'), '줄지 않으면 찍지 않는다');
+  assert.ok(monthChart(months[12], 'gas', opt, f.after.gas).includes(`처방대로였다면 ${f.after.gas.toFixed(1)} m³`));
+  assert.ok(f.after.gas < months[12].meters.gas.actual);
+  assert.ok(!monthChart(months[12], 'gas', opt).includes('처방대로였다면'));
+  assert.ok(!monthChart(months[12], 'gas', opt, months[12].meters.gas.actual).includes('처방대로였다면'), '줄지 않으면 적지 않는다');
   // 처방이 없는 달은 after가 없다
   const none = months.find((mo) => !mo.rewind);
   if (none) assert.equal(rewindFlow(none, params).after, null);
@@ -89,4 +93,14 @@ test('바깥 기온: 달마다 하루 평균 기온이 나오고 그 평균이 �
   assert.equal(ys(day).length, 31);
   assert.ok(!day.includes('<rect '), '한 달 보기에는 달 강조가 없다');
   assert.equal(tempChart(monthly, 'year', 12), year, '같은 입력이면 같은 그림');
+});
+
+test('습도 차트: 기온 차트와 같은 함수로 % 단위를 그리고, 0℃ 기준선 같은 기온 전용 표시는 없다', () => {
+  const months = runScenario({ householdId: 'couple2', seed: 1 }, params).months;
+  const svg = tempChart(months[18].dailyRhPct, 'month', -1, '%', '바깥 습도');
+  assert.equal(svg.match(/data-role="temp" points="([^"]+)"/)[1].split(' ').length, 31);
+  assert.match(svg, /aria-label="바깥 습도 하루 평균/);
+  assert.ok(svg.includes('%</title>') && !svg.includes('℃'), '단위는 %만');
+  assert.ok(!svg.includes('stroke-dasharray'), '0℃ 기준선 없음');
+  assert.ok(tempChart(months[12].dailyTempC, 'month').includes('℃</title>'), '기본은 기온(℃)');
 });

@@ -3,8 +3,21 @@
 import { simulateMonth, sumDays } from './twin.js';
 import { calibrated, METERS } from './reconcile.js';
 import { cost } from './tariff.js';
+import { discomfort, relHumidity, roomHumidity } from './thermal.js';
 
 const mapHours = (day, f) => ({ ...day, hours: day.hours.map(f) });
+
+// 그날 냉방 설정을 올릴 수 있는 상한(℃, 0.5℃ 단위). 건조한 날은 comfort.coolMaxC 그대로.
+// 습한 날은 "습도 indoorRhPct의 coolMaxC"와 같은 불쾌지수가 되는 온도까지만: 같은 28℃라도 습하면 더 불쾌하기 때문
+// wOut = 그날 바깥 습도비(g/kg). 없으면 온도 한계만 쓴다
+export function coolCapC(comfort, wOut, hum) {
+  if (wOut === undefined || !hum) return comfort.coolMaxC;
+  const limit = discomfort(comfort.coolMaxC, hum.indoorRhPct);
+  const di = (t) => discomfort(t, relHumidity(t, roomHumidity(t, wOut, hum)));
+  let t = comfort.coolMaxC;
+  while (t > 18 && di(t) > limit + 1e-9) t -= 0.5;
+  return t;
+}
 
 // 각 변환은 쾌적 한계를 넘지 않고, 원래 이미 더 아끼던 값은 건드리지 않는다
 const TRANSFORM = {
@@ -13,7 +26,10 @@ const TRANSFORM = {
     const top = Math.max(...day.hours.map((x) => x.heat ?? -Infinity));
     return mapHours(day, (x) => (x.heat === null || x.heat >= top ? x : { ...x, heat: Math.min(x.heat, Math.max(c.nightHeatMinC, x.heat + rx.delta)) }));
   },
-  coolSet: (day, rx, c) => mapHours(day, (x) => (x.cool === null ? x : { ...x, cool: Math.max(x.cool, Math.min(c.coolMaxC, x.cool + rx.delta)) })),
+  coolSet: (day, rx, c, wOut, hum) => {
+    const cap = coolCapC(c, wOut, hum);
+    return mapHours(day, (x) => (x.cool === null ? x : { ...x, cool: Math.max(x.cool, Math.min(cap, x.cool + rx.delta)) }));
+  },
   lightCut: (day, rx) => {
     const lit = day.hours.map((x, h) => (h >= 18 && x.light ? h : -1)).filter((h) => h >= 0);
     const off = new Set(lit.slice(-rx.hours));
@@ -21,8 +37,21 @@ const TRANSFORM = {
   },
 };
 
-export function applyRx(monthActions, rxs, comfort) {
-  return monthActions.map((day) => rxs.reduce((d, rx) => TRANSFORM[rx.kind](d, rx, comfort), day));
+// monthWeather·hum(선택): 주면 냉방 설정 상한이 그날 습도를 따른다(coolCapC). 안 주면 온도 한계만
+export function applyRx(monthActions, rxs, comfort, monthWeather, hum) {
+  return monthActions.map((day, i) => rxs.reduce((d, rx) => TRANSFORM[rx.kind](d, rx, comfort, monthWeather?.[i]?.w, hum), day));
+}
+
+// 냉방 처방이 습도 때문에 덜 올라간 날 수 / 냉방한 날 수 (화면 설명용)
+function humidLimit(monthActions, rx, comfort, monthWeather, hum) {
+  let coolDays = 0, limitedDays = 0;
+  monthActions.forEach((day, i) => {
+    const sets = day.hours.filter((x) => x.cool !== null).map((x) => x.cool);
+    if (!sets.length) return;
+    coolDays++;
+    if (coolCapC(comfort, monthWeather[i].w, hum) < Math.min(comfort.coolMaxC, Math.max(...sets) + rx.delta)) limitedDays++;
+  });
+  return { coolDays, limitedDays };
 }
 
 // 같은 달 고지서 금액 기준 절감액: 고지 사용량에서 트윈이 계산한 감소분을 뺀 요금과 비교 (전기 누진 구간 반영)
@@ -37,21 +66,27 @@ function wonSaved(base, after, calib, billed, tariff, month) {
   return { won: Math.round(won), byMeter };
 }
 
-// 반환: { items: [{id, label, kind, won, byMeter}] (최대 top개, 종류당 1개), combined: {won, byMeter}, options } | null
+// 반환: { items: [{id, label, kind, won, byMeter}] (최대 top개, 종류당 1개), combined: {won, byMeter}, options, humid } | null
+//   humid = { coolDays, limitedDays }: 그 달 냉방한 날 수와, 그중 습도 때문에 냉방 설정을 덜 올리게 된 날 수
+//   (냉방 처방이 절감 기준에 못 미쳐 items에서 빠진 달에도 이유를 보여 줄 수 있게 달 단위로 둔다)
 export function rewind(hh, monthActions, monthWeather, p, calib, Tin, billed, month) {
   const cfg = p.rewind;
   const thermal = { uaScale: calib.gas.seasonal.theta ?? 1 }; // 고지서로 역추정한 열손실로 되감는다
   const sim = (acts) => sumDays(simulateMonth(hh, acts, monthWeather, p, { Tin, ...thermal }).days);
+  const apply = (rxs) => applyRx(monthActions, rxs, cfg.comfort, monthWeather, p.humidity);
   const base = sim(monthActions);
   const scored = cfg.candidates
-    .map((rx) => ({ ...rx, ...wonSaved(base, sim(applyRx(monthActions, [rx], cfg.comfort)), calib, billed, p.tariff, month) }))
+    .map((rx) => ({ ...rx, ...wonSaved(base, sim(apply([rx])), calib, billed, p.tariff, month) }))
     .filter((r) => r.won >= cfg.minWon)
     .sort((a, b) => b.won - a.won);
   const items = [];
   for (const r of scored) if (items.length < cfg.top && !items.some((i) => i.kind === r.kind)) items.push(r);
   if (!items.length) return null;
   // 처방끼리 효과가 겹치므로 합계가 아니라 함께 적용해 다시 계산
-  const combined = wonSaved(base, sim(applyRx(monthActions, items, cfg.comfort)), calib, billed, p.tariff, month);
+  const combined = wonSaved(base, sim(apply(items)), calib, billed, p.tariff, month);
   // options = 기준을 넘은 후보 전체(같은 종류의 1℃·2℃ 포함, 절감액 큰 순) — 처방 개인화가 강도를 고를 때 사용
-  return { items, combined, options: scored };
+  // 가장 많이 올리는 냉방 후보 기준으로 센다
+  const coolMax = cfg.candidates.filter((rx) => rx.kind === 'coolSet').sort((a, b) => b.delta - a.delta)[0];
+  const humid = coolMax ? humidLimit(monthActions, coolMax, cfg.comfort, monthWeather, p.humidity) : { coolDays: 0, limitedDays: 0 };
+  return { items, combined, options: scored, humid };
 }

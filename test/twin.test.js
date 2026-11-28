@@ -32,7 +32,7 @@ test('전기 누진 요금: 구간별 단가 + 최종 구간 기본요금', () =
 
 // 회귀: 요금 함수가 달을 몰라 7·8월에도 200kWh 경계로 누진을 매기고 입주민 화면이 잘못 경고했음
 test('전기 누진 요금: 7·8월은 하계 구간(300/450kWh), 9월은 다시 200/400kWh', () => {
-  for (const m of [6, 7, 18, 19]) { // 1·2년차 7월·8월
+  for (const m of [6, 7, 18, 19]) { // 2024·2025년 7월·8월
     assert.equal(cost('elec', 250, params.tariff, m), 250 * 120 + 910, `month ${m}`);
     assert.deepEqual(elecTiers(params.tariff, m).map((t) => t.upToKwh), [300, 450, null]);
   }
@@ -103,7 +103,7 @@ test('범위 바로 아래로 계속 치우친 사용도 누적 치우침(CUSUM)
   assert.equal(hit.drift, true);
 });
 
-// 경보 고착 회귀 3종. 발견: 기상청 관측 날씨에서 4인 가족·시드 11의 1년차 6월 가스 경보가 2년차 12월까지 19개월 이어짐
+// 경보 고착 회귀 3종. 발견: 기상청 관측 날씨에서 4인 가족·시드 11의 2024년 6월 가스 경보가 2025년 12월까지 19개월 이어짐
 test('경보 고착 회귀: 취사 가스에서 쌓인 누적 치우침이 난방 성분으로 넘어가지 않는다 (성분별 CUSUM)', () => {
   // 수정 전 버그: 누적 치우침이 계량 하나에 하나뿐 → 여름 취사 가스 경보가, 오차가 0인 겨울 달까지 "보일러" 경보로 이어짐
   let calib = trained();
@@ -148,7 +148,7 @@ test('대기전력 증가 → 전기 낭비 경보', () => {
   assert.equal(r[15].meters.elec.type, 'waste');
 });
 
-test('정량 기준: 정상 2년차 오탐 3% 미만, 오차범위 수렴, 이상 탐지율 기준 충족', () => {
+test('정량 기준: 정상 2025년 오탐 3% 미만, 오차범위 수렴, 이상 탐지율 기준 충족', () => {
   const r = evaluate({ seeds: 5 });
   assert.ok(r.normal.falseAlarmRateY2 < 0.03, `오탐률 ${r.normal.falseAlarmRateY2}`);
   for (const m of ['elec', 'gas']) assert.ok(r.normal.bandRelEnd[m] < r.normal.bandRelStart[m]);
@@ -175,7 +175,7 @@ test('처방 변환은 쾌적 한계를 넘지 않고, 이미 더 아끼던 시�
 });
 
 test('되감기: 종류당 1개, 절감액 큰 순, 함께 적용한 합은 개별 합 이하', () => {
-  const mo = runScenario({ householdId: 'couple2', seed: 1 }).months[12]; // 2년차 1월
+  const mo = runScenario({ householdId: 'couple2', seed: 1 }).months[12]; // 2025년 1월
   const { items, combined } = mo.rewind;
   assert.ok(items.length >= 1 && items.length <= params.rewind.top);
   assert.equal(new Set(items.map((i) => i.kind)).size, items.length);
@@ -206,12 +206,36 @@ test('여러 달 합산: 절감은 더하고 범위는 제곱합 제곱근 (범�
   assert.ok(three.band < bands.reduce((s, b) => s + b, 0));
 });
 
+test('검증 결과는 절감액의 기준도 준다: 안 따랐다면 요금, 계량별 절감액 (합산도 같은 뜻)', () => {
+  const r = runScenario({ householdId: 'couple2', seed: 1, prescribeMonth: 12 }).months;
+  const meters = Object.keys(r[13].verify.meters);
+  const bill = (mo) => meters.reduce((s, m) => s + cost(m, mo.meters[m].actual, params.tariff, mo.month), 0);
+  for (const mo of r.slice(13)) {
+    const v = mo.verify;
+    assert.ok(Math.abs(v.baselineWon - v.measured - bill(mo)) <= 1, `${mo.label} 기준선 요금 − 절감 = 실제 고지 요금`);
+    assert.ok(Math.abs(meters.reduce((s, m) => s + v.meters[m].savedWon, 0) - v.measured) <= 1, `${mo.label} 계량별 절감의 합 = 절감`);
+  }
+  const acc = accumulateVerify(r, 15), vs = [13, 14, 15].map((m) => r[m].verify);
+  assert.equal(acc.baselineWon, vs.reduce((s, v) => s + v.baselineWon, 0));
+  for (const m of meters) for (const k of ['baseline', 'actual', 'savedWon']) assert.equal(acc.meters[m][k], vs.reduce((s, v) => s + v.meters[m][k], 0), `${m}.${k}`);
+});
+
 test('정량 기준: 고지서로 확인한 절감이 참 절감과 맞는다 (월간 트윈 일사 누락 회귀)', () => {
   // 수정 전 버그: 월간 트윈이 일사를 몰라 늦가을·한여름 기준선을 계통적으로 과소 추정 → 확인 절감이 참값의 1/3
-  const r = evaluateRewind({ seeds: 3 }).all;
-  assert.ok(r.measuredPositive >= 0.95, `절감 확인 비율 ${r.measuredPositive}`);
-  assert.ok(r.measuredAbsErr < 0.4 * r.truth, `확인 오차 ${r.measuredAbsErr} / 참 ${r.truth}`);
-  assert.ok(r.predictedAbsErr < 0.15 * r.truth, `예측 오차 ${r.predictedAbsErr} / 참 ${r.truth}`);
+  const ev = evaluateRewind({ seeds: 3 });
+  // 난방철 처방(1월→2월, 11월→12월): 절감이 크고 거의 항상 고지서로 확인된다
+  for (const pm of [12, 22]) {
+    const r = ev.byMonth[pm];
+    assert.ok(r.measuredPositive >= 0.95, `${pm}: 절감 확인 비율 ${r.measuredPositive}`);
+    assert.ok(r.measuredAbsErr < 0.4 * r.truth, `${pm}: 확인 오차 ${r.measuredAbsErr} / 참 ${r.truth}`);
+    assert.ok(r.predictedAbsErr < 0.15 * r.truth, `${pm}: 예측 오차 ${r.predictedAbsErr} / 참 ${r.truth}`);
+  }
+  // 냉방철 처방(7월→8월): 습한 날에는 설정을 덜 올리게 되어(2026-11-28 습도 반영) 절감 자체가 작다.
+  // 그래서 "0원을 넘는 비율"은 낮아지지만, 확인 오차의 크기는 난방철과 같은 수준이어야 한다
+  const s = ev.byMonth[18];
+  assert.ok(s.truth < 0.3 * ev.byMonth[12].truth, `냉방철 참 절감 ${s.truth}`);
+  assert.ok(s.measuredAbsErr < 3000, `냉방철 확인 오차 ${s.measuredAbsErr}`);
+  assert.ok(s.truthInBand >= 0.85, `냉방철 범위가 참 절감을 담은 비율 ${s.truthInBand}`);
 });
 
 test('처방 개인화: Beta 표본은 재현되고 [0,1]이며, 사후 갱신은 원본을 바꾸지 않는다', () => {
@@ -240,7 +264,7 @@ test('처방 개인화: 같은 시드면 같은 결과, 정책끼리 숨은 이�
   const x = runPersonalized({ householdId: 'couple2', seed: 3, policy: 'bandit' });
   assert.deepEqual(x, runPersonalized({ householdId: 'couple2', seed: 3, policy: 'bandit' }));
   assert.deepEqual(x.trueP, runPersonalized({ householdId: 'couple2', seed: 3, policy: 'fixed' }).trueP);
-  assert.equal(x.log.length, 23, '1년차 1월 처방부터 매달 다음 달에 결과');
+  assert.equal(x.log.length, 23, '2024년 1월 처방부터 매달 다음 달에 결과');
   // 따른 달은 요금이 늘지 않는다(계절이 바뀌어 처방이 무의미하면 0, 예: 4월 난방 처방을 5월에 따름)
   assert.ok(x.log.filter((e) => e.followed).every((e) => e.saved >= 0), '따른 달은 고지 요금이 늘지 않는다');
   assert.ok(x.log.filter((e) => e.followed).reduce((s, e) => s + e.saved, 0) > 0);
@@ -267,12 +291,12 @@ test('보정: 난방철 가스는 출력 배율이 아니라 트윈 열손실 �
   assert.ok(second.gas.seasonal.hist.length === 2 && second.gas.seasonal.theta > first.gas.seasonal.theta);
 });
 
-test('보정: 추정 열손실 θ는 가구와 무관하게 비슷한 값으로 수렴하고 2년차에 안정적이다', () => {
+test('보정: 추정 열손실 θ는 가구와 무관하게 비슷한 값으로 수렴하고 2025년에 안정적이다', () => {
   const truthRatio = params.unit.asBuilt.uaKwPerK / params.unit.design.uaKwPerK;
   for (const hid of Object.keys(params.households)) {
     const ms = runScenario({ householdId: hid, seed: 3 }).months;
     const y2 = ms.slice(12).map((m) => m.uaScale);
     assert.ok(Math.abs(ms[12].uaScale - truthRatio) < 0.15, `${hid} θ ${ms[12].uaScale} vs 실제 비율 ${truthRatio}`);
-    assert.ok(Math.max(...y2) - Math.min(...y2) < 0.1, `${hid} 2년차 θ 변동`);
+    assert.ok(Math.max(...y2) - Math.min(...y2) < 0.1, `${hid} 2025년 θ 변동`);
   }
 });

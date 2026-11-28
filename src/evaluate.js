@@ -64,7 +64,7 @@ export function evaluate({ seeds = 20, p = params } = {}) {
 }
 
 // 되감기 처방 검증 평가: 처방 다음 달에 고지서로 확인한 절감(measured)이 참 절감(truth)과 얼마나 맞는가.
-// prescribeMonths 기본값 = 2년차 1월(→2월), 7월(→8월), 11월(→12월)
+// prescribeMonths 기본값 = 2025년 1월(→2월), 7월(→8월), 11월(→12월)
 export function evaluateRewind({ seeds = 20, prescribeMonths = [12, 18, 22], p = params } = {}) {
   const rows = [];
   for (let seed = 1; seed <= seeds; seed++) {

@@ -122,7 +122,7 @@ function sayRx(r) {
   const [top, ...rest] = r.items;
   let s = `하나만 한다면 '${top.label}'부터 권해요. ${r.label} 실제 생활에 적용해 다시 계산하면 약 ${won(top.won)} 아낄 수 있었어요.`;
   if (rest.length) s += ` ${rest.map((i) => `'${i.label}'`).join(', ')}까지 함께 하면 겹치는 효과를 빼고 약 ${won(r.combinedWon)}이에요.`;
-  return `${s} 난방은 ${r.comfort.heatMinC}℃ 아래로, 냉방은 ${r.comfort.coolMaxC}℃ 위로는 권하지 않아요.`;
+  return `${s} 난방은 ${r.comfort.heatMinC}℃ 아래로, 냉방은 ${r.comfort.coolMaxC}℃ 위로는 권하지 않아요. 습한 날에는 냉방을 그보다 덜 올리게 권해요.`;
 }
 
 function sayEffect(r) {
