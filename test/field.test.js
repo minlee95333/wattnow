@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { planOf, makeGrid, cornerFactor, skyFactors, daylight, sunMask, distanceField, windowPoints, tempField, ventField } from '../src/field.js';
+import { planOf, makeGrid, cornerFactor, skyFactors, daylight, sunMask, lampLux, distanceField, windowPoints, tempField, ventField } from '../src/field.js';
 import { building } from '../src/building.js';
 import { params } from '../src/scenario.js';
 import { layoutFor, planFor } from '../web/layouts.js';
@@ -119,6 +119,20 @@ test('신선 공기: 환기장치가 꺼지면 0, 켜지면 환기구에서 멀�
   assert.ok(ventField(grid, d, false, 4).every((v) => v === 0));
   const on = ventField(grid, d, true, 4);
   assert.ok(on[0] > 0.9 && on[grid.n - 1] < on[0] && on[grid.n - 1] > 0);
+});
+
+test('조명: 바로 아래는 광속 ÷ (2π h²), 멀수록 어둡고 벽 뒤는 0, 넓은 바닥에 떨어지는 빛의 합은 광속과 같다', () => {
+  const lm = 2500, h = 2.3;
+  const big = makeGrid([{ id: 'f', x: 0, z: 0, w: 60, d: 60 }], 0.25), lux = lampLux(big, planOf({ walls: [], windows: [] }), [30, 30], lm, h);
+  const at = (x, z) => lux[Math.floor(z / 0.25) * big.nx + Math.floor(x / 0.25)];
+  assert.ok(Math.abs(at(30, 30) - lm / (2 * Math.PI * h * h)) / at(30, 30) < 0.02, `바로 아래 ${at(30, 30)} lx`);
+  assert.ok(at(30, 30) > at(32, 30) && at(32, 30) > at(36, 30) && at(36, 30) > 0);
+  // 아래 반구로 낸 빛은 모두 바닥에 떨어진다: 반지름 30m 안에 1 − h/√(h² + 30²) = 92% 이상
+  const total = lux.reduce((s, v) => s + v, 0) * 0.25 ** 2;
+  assert.ok(total > 0.92 * lm && total < lm, `바닥에 떨어진 빛 ${total} lm / 광속 ${lm} lm`);
+  // 칸막이(x = 2) 뒤는 비치지 않는다
+  const grid = makeGrid(ROOM, 0.25), walled = lampLux(grid, box([[2, 0, 2, 4]]), [1, 2], lm, h);
+  for (let i = 0; i < grid.n; i++) assert.ok(grid.at(i)[0] < 2 ? walled[i] > 0 : walled[i] === 0);
 });
 
 test('IFC 평면(84㎡ AH형): 겨울 한낮 남쪽 방에는 볕이 들고 창 없는 욕실은 어둡다, 값은 모두 유한하다', () => {

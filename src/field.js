@@ -126,6 +126,19 @@ export function windowFlux(plan, sun, sky, center) {
   return flux;
 }
 
+// 조명 하나가 바닥에 만드는 조도(lux): 높이 mountM에 달린 점광원이 아래쪽 반구로 고르게 빛을 낸다고 본다 → E = 광속 ÷ 2π × h ÷ (h² + r²)^1.5
+// 벽에 가린 칸은 0(문 자리로는 비친다). 반사광과 기구마다 다른 배광은 넣지 않았다. 바닥 전체에 떨어지는 빛의 합은 광속과 같다(테스트)
+export function lampLux(grid, plan, [lx, lz], lumens, mountM) {
+  const out = new Float32Array(grid.n), intensity = lumens / (2 * Math.PI);
+  for (let i = 0; i < grid.n; i++) {
+    if (grid.room[i] < 0) continue;
+    const [x, z] = grid.at(i), dx = lx - x, dz = lz - z;
+    if (plan.walls.some((w) => cross(x, z, dx, dz, w, 1) > 0)) continue;
+    out[i] = (intensity * mountM) / (mountM ** 2 + dx * dx + dz * dz) ** 1.5;
+  }
+  return out;
+}
+
 // 문을 지나 걸어가는 거리(m): sources [[x,z], ...]에서 격자 4방향으로 퍼져 나간다. 벽과 창(유리)은 막고 문 자리는 지난다. 못 가는 칸은 Infinity
 export function distanceField(grid, plan, sources) {
   const { n, nx, cell, room } = grid, blockers = [...plan.walls, ...plan.windows.map((w) => w.seg)];

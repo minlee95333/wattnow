@@ -8,7 +8,7 @@ import { sunAt, moonAt } from '../src/sky.js';
 import { cost, elecTiers } from '../src/tariff.js';
 import { buildShell, buildDevice, buildCustom, furniture, place, disposeModel, WALL_H } from './models.js';
 import { layoutFor, planFor } from './layouts.js';
-import { planOf, makeGrid, skyFactors, daylight, sunMask, distanceField, windowPoints, tempField, ventField, skyLux, windowFlux } from '../src/field.js';
+import { planOf, makeGrid, skyFactors, daylight, sunMask, distanceField, windowPoints, tempField, ventField, skyLux, windowFlux, lampLux } from '../src/field.js';
 
 const $ = (id) => document.getElementById(id);
 const fmt = (x, d = 0) => x.toLocaleString('ko-KR', { maximumFractionDigits: d, minimumFractionDigits: d });
@@ -155,6 +155,10 @@ for (const dev of params.devices.list) {
   v.lamp = new THREE.PointLight(0xffd59a, 0, 6, 1.5);
   v.lamp.position.set(p.at[0], 1.85, p.at[1]);
   scene.add(v.lamp);
+  // 조명은 가늘어서 잡기 어렵다: 갓 둘레에 보이지 않는 잡는 자리를 둔다(누르기·끌기용)
+  const grip = new THREE.Mesh(new THREE.SphereGeometry(0.45, 12, 8), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }));
+  grip.position.y = 1.8;
+  v.root.add(grip);
 }
 addVisual('away', buildDevice('away'), PLACE.away);
 
@@ -236,7 +240,7 @@ function toggle(id) {
   else live.set(id, !live.state.on[id]);
   renderPanelStatic();
   // 냉난방이나 환기를 켜면 그 효과가 보이는 층으로 바꿔 준다(끌 때와 다른 기기는 그대로)
-  const show = { heating: 'temp', ac: 'temp', vent: 'vent' }[id];
+  const show = { heating: 'temp', ac: 'temp', vent: 'vent' }[id] ?? (visuals[id]?.lamp ? 'light' : undefined); // 조명을 켜면 밝기 층
   if (show && live.state.on[id]) setLayer(show);
 }
 
@@ -250,12 +254,38 @@ const pick = (e) => {
   while (o && o.userData.id === undefined) o = o.parent; // 모형의 부품 → 기기 루트
   return o;
 };
-let down = null;
-renderer.domElement.addEventListener('pointerdown', (e) => (down = [e.clientX, e.clientY]));
-renderer.domElement.addEventListener('pointerup', (e) => {
-  if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) return;
+// 기기 위에서 누르면: 움직이지 않고 떼면 켜고 끄기, 끌면 그 기기를 바닥 위에서 옮긴다(빈 곳을 끌면 화면 회전). 월패드는 벽에 붙은 것이라 옮기지 않는다
+let down = null, held = null, moved = false, grab = null; // grab = 잡았을 때의 { 포인터 아래 바닥 지점, 기기 자리 }
+const floorAt = (e) => { // 포인터가 가리키는 바닥 지점 [x, z]
+  const r = renderer.domElement.getBoundingClientRect();
+  ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  return ray.ray.intersectPlane(floorPlane, floorHit) ? [floorHit.x, floorHit.z] : null;
+};
+const inRoom = ([x, z]) => { const ix = Math.floor((x - GRID.x0) / GRID.cell), iz = Math.floor((z - GRID.z0) / GRID.cell); return ix >= 0 && ix < GRID.nx && iz >= 0 && iz < GRID.nz && GRID.room[iz * GRID.nx + ix] >= 0; };
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  down = [e.clientX, e.clientY]; moved = false;
   const hit = pick(e);
-  if (hit) toggle(hit.userData.id);
+  held = hit && hit.userData.id !== 'away' ? hit : null;
+  grab = held && { p: floorAt(e), at: [held.position.x, held.position.z] };
+  if (held) controls.enabled = false; // 기기를 잡은 동안에는 화면이 돌지 않게(회전 조작보다 먼저 받도록 capture로 듣는다)
+}, { capture: true });
+renderer.domElement.addEventListener('pointermove', (e) => {
+  if (!held || !down || (!moved && Math.hypot(e.clientX - down[0], e.clientY - down[1]) <= 5)) return;
+  // 잡은 지점에서 포인터가 바닥 위로 움직인 만큼 기기를 옮긴다(높이 달린 조명도 튀지 않게). 방 밖으로는 나가지 않는다
+  const p = floorAt(e), at = p && grab.p && [grab.at[0] + p[0] - grab.p[0], grab.at[1] + p[1] - grab.p[1]];
+  if (!at || !inRoom(at)) return;
+  moved = true;
+  const v = visuals[held.userData.id];
+  held.position.x = at[0]; held.position.z = at[1];
+  if (v.lamp) v.lamp.position.set(at[0], v.lamp.position.y, at[1]);
+});
+renderer.domElement.addEventListener('pointerup', (e) => {
+  const id = held?.userData.id;
+  if (held) controls.enabled = true;
+  if (id && moved) relocate(id, [held.position.x, held.position.z]);
+  else if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) <= 5) { const hit = pick(e); if (hit) toggle(hit.userData.id); }
+  held = null; down = null;
 });
 renderer.domElement.addEventListener('pointermove', (e) => (renderer.domElement.style.cursor = pick(e) ? 'pointer' : 'grab'));
 
@@ -300,7 +330,26 @@ const COARSE = surface(GRID);
 const HEATED_M2 = GRID.room.filter((r) => r >= 0 && !UNHEATED[r]).length * GRID.cell ** 2; // 바닥 난방이 깔린 면적(범례 설명용, 계산은 field.js)
 // 채광 그림 전용의 촘촘한 격자(칸의 1/3, 약 7cm): 볕 든 자리의 경계는 칸 단위로 판정하면 계단처럼 보인다. 숫자(범례·가리킨 곳)는 위 격자 값을 쓴다
 const FINE = makeGrid(ROOMS, F.cellM / 3), SHARP = surface(FINE);
-let sharpKey = ''; // 해 위치·날씨가 같으면 다시 칠하지 않는다(촘촘한 판정은 한 번에 20ms쯤 든다)
+let sharpKey = '';
+// 조명: 등마다 바닥 조도를 한 번 계산해 두고(자리를 옮기면 다시), 켜진 등의 것만 채광에 더한다
+const lampCache = {};
+const lampOf = (id) => (lampCache[id] ??= Object.fromEntries([['coarse', GRID], ['fine', FINE]].map(([k, g]) => [k, lampLux(g, FPLAN, [visuals[id].root.position.x, visuals[id].root.position.z], F.light.lumensPerLamp, F.light.mountM)])));
+const lampsOn = () => Object.keys(visuals).filter((id) => visuals[id].lamp && live.state.on[id]);
+const withLamps = (base, res) => {
+  const on = lampsOn();
+  if (!on.length) return base;
+  const out = Float32Array.from(base);
+  for (const id of on) { const a = lampOf(id)[res]; for (let i = 0; i < out.length; i++) out[i] += a[i]; }
+  return out;
+};
+// 기기를 옮긴 뒤: 그 기기에서 나오는 분포(조명의 빛, 에어컨 바람, 환기구 공기)를 새 자리에서 다시 계산한다
+function relocate(id, at) {
+  PLACE[id] = { ...PLACE[id], at };
+  delete lampCache[id];
+  if (id === 'ac' || id === 'vent') DIST[id] = distanceField(GRID, FPLAN, [at]);
+  sharpKey = '';
+  updateField();
+} // 해 위치·날씨가 같으면 다시 칠하지 않는다(촘촘한 판정은 한 번에 20ms쯤 든다)
 // 촘촘한 칸의 천공광 계수 = 위 격자 값을 이웃 네 칸으로 이어 붙인 값(방 밖 칸은 빼고 가중)
 const SKYF_FINE = Float32Array.from({ length: FINE.n }, (_, i) => {
   if (FINE.room[i] < 0) return 0;
@@ -319,7 +368,7 @@ const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t), clamp01 = (t) => M
 const LUX = [10, 30000], luxT = (lx) => clamp01(Math.log(lx / LUX[0]) / Math.log(LUX[1] / LUX[0])); // 조도는 로그 눈금
 const LAYERS = {
   light: {
-    title: '채광 · 바닥 조도', ticks: [[10, '10 lx'], [F.daylight.needLux, `${F.daylight.needLux}`], [1000, '1천'], [10000, '1만 lx']].map(([v, s]) => [luxT(v), s]),
+    title: '밝기 · 바닥 조도(채광 + 켠 조명)', ticks: [[10, '10 lx'], [F.daylight.needLux, `${F.daylight.needLux}`], [1000, '1천'], [10000, '1만 lx']].map(([v, s]) => [luxT(v), s]),
     // 한 색(노랑)의 옅음→짙음. 어두운 곳은 바닥이 비치고, 볕 든 자리는 거의 불투명한 밝은 노랑으로 또렷하게
     color: (lx) => (lx < LUX[0] ? [0, 0, 0, 0] : [...mix([255, 190, 60], [255, 240, 150], luxT(lx)), 0.25 + 0.7 * luxT(lx) ** 1.5]),
     sample: (t) => LUX[0] * (LUX[1] / LUX[0]) ** t,
@@ -356,22 +405,23 @@ function updateField() {
   const day = kind === 'vent' ? null : daylight(GRID, FPLAN, sunDir, sky, SKYF);
   const s = live.state, u = params.unit.design, tout = s.Tout ?? toutAt(hr);
   const heatKw = (s.power['gas:heating'] ?? 0) * params.gasKwhPerM3 * u.boilerEff; // 보일러가 바닥에 넣는 열
-  const values = kind === 'light' ? day.lux
+  const values = kind === 'light' ? withLamps(day.lux, 'coarse')
     : kind === 'temp' ? tempField(GRID, DIST, { Tin: s.Tin, Tout: tout, heatKw, coolLoad: Math.min(1, ((s.power.ac ?? 0) * u.acCop) / u.acMaxKw), sun: day.sun.map((x) => x * w.solar * sinEl) }, F.temp, UNHEATED)
     : ventField(GRID, DIST.vent, s.on.vent, F.vent.lenM);
   if (kind === 'light') { // 그림은 촘촘한 격자로: 천공광은 이어 붙인 계수, 볕 든 자리는 촘촘한 칸마다 다시 판정
-    const key = [Math.round(hr * 60), now.n, w.id].join();
+    const key = [Math.round(hr * 60), now.n, w.id, ...lampsOn()].join();
     if (key !== sharpKey) {
       sharpKey = key;
       const mask = sky.directLux > 0 ? sunMask(FINE, FPLAN, sunDir, sky.glassT) : null;
-      SHARP.paint((i) => L.color(sky.diffuseLux * sky.glassT * SKYF_FINE[i] + (mask ? sky.directLux * mask[i] : 0)));
+      const sunlight = Float32Array.from({ length: FINE.n }, (_, i) => sky.diffuseLux * sky.glassT * SKYF_FINE[i] + (mask ? sky.directLux * mask[i] : 0)), lit = withLamps(sunlight, 'fine');
+      SHARP.paint((i) => L.color(lit[i]));
     }
   } else COARSE.paint((i) => L.color(values[i]));
   fieldNow = { L, values };
-  const inRoom = [...values.keys()].filter((i) => GRID.room[i] >= 0);
+  const cells = [...values.keys()].filter((i) => GRID.room[i] >= 0), share = (lx) => fmt((100 * cells.filter((i) => values[i] >= lx).length) / cells.length);
   $('lgTitle').textContent = L.title;
   $('lgNote').textContent = kind === 'light'
-    ? (sinEl > 0 ? `조명 없이 지낼 만한 ${F.daylight.needLux} lx 이상인 바닥: ${fmt((100 * inRoom.filter((i) => values[i] >= F.daylight.needLux).length) / inRoom.length)}% · 창 기하로 계산(반사광 제외)` : '해가 져서 채광이 없어요 · 조명의 빛은 아직 계산하지 않아요')
+    ? (sinEl > 0 || lampsOn().length ? `바닥 중 ${F.daylight.needLux} lx 이상 ${share(F.daylight.needLux)}% · 다니기에 충분한 ${F.light.walkLux} lx 이상 ${share(F.light.walkLux)}%${lampsOn().length ? ` (켠 조명 ${lampsOn().length}개 포함)` : ' (조명 없이)'} · 창과 조명의 위치로 계산(반사광 제외)` : '해가 졌고 켠 조명이 없어요. 조명을 켜면 밝아지는 범위가 보여요')
     : kind === 'temp' ? `집 평균 ${fmt(s.Tin, 1)}℃는 트윈 계산값, 방 안 분포는 근사예요 · 바깥 ${fmt(tout, 1)}℃${heatKw > 0 ? ` · 난방 중이라 바닥 면이 공기보다 약 ${fmt((heatKw * 1000) / (F.temp.floorHWm2K * HEATED_M2), 1)}℃ 따뜻해요` : ''}`
     : s.on.vent ? '환기구에서 문을 지나 멀어질수록 옅어요 · 기류 계산이 아닌 근사예요' : '환기장치가 꺼져 있어요. 켜면 퍼지는 범위가 보여요';
   if (legendFor !== kind) { // 색 띠와 눈금은 겹쳐 보기를 바꿀 때만 다시 그린다(칠하는 색 함수와 같은 것으로)

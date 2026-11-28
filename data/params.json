@@ -142,7 +142,8 @@
     "cellM": 0.2,
     "daylight": { "directNormalLux": 80000, "diffuseHorizLux": 15000, "glassT": 0.7, "needLux": 150 },
     "temp": { "neutralC": 22, "spanC": 7, "floorHWm2K": 10, "envelopeK": 0.12, "envelopeLenM": 1.5, "acDropC": 4, "acLenM": 3, "sunRiseC": 2, "unheatedK": 0.4 },
-    "vent": { "lenM": 4 }
+    "vent": { "lenM": 4 },
+    "light": { "_note": "조명 하나의 광속(lm)과 달린 높이(m). 25W LED 등(기기 전력 lightKw 0.1kW ÷ 4개)에 100 lm/W를 곱한 예시값. walkLux = 다니기에 충분하다고 보는 밝기(범례에 needLux와 함께 적는다)", "lumensPerLamp": 2500, "mountM": 2.3, "walkLux": 30 }
   },
   "tariff": {
     "_source": "전기: 한전 주택용 저압 누진 3단계(2023-05-16 시행 요금표), 기타계절 200/400kWh·하계(7·8월) 300/450kWh, 기본 910/1,600/7,300원, 전력량 120.0/214.6/307.3원/kWh — 2026-11-26 정부 보도자료·언론 보도와 대조해 일치 확인(한전 요금표 원문 직접 대조는 미수행). 제외: 기후환경요금·연료비조정요금·부가세·전력기금, 하계 1,000kWh 초과 슈퍼유저 요금. 아파트 종합계약이면 고압 단가가 적용될 수 있음. 가스 단가는 근사 예시값(원문 확인 필요)",
