@@ -88,6 +88,19 @@
       "washerPerWeek": 6, "dishPerDay": 1, "cookPerDay": 3
     }
   },
+  "onboarding": {
+    "_note": "입주민 데모 처음 설정 대화의 답 → 트윈 입력. persons는 가장 가까운 생활 유형(households)을 출발값으로 고르고, weekdayAway는 그 유형의 평일 낮 부재 확률(weekdayAwayProb)을 덮어쓴다. 확률은 예시값",
+    "persons": [
+      { "label": "1명", "household": "elderly1" },
+      { "label": "2명", "household": "couple2" },
+      { "label": "3명 이상", "household": "family4" }
+    ],
+    "weekdayAway": [
+      { "label": "거의 비어 있어요", "prob": 1 },
+      { "label": "절반쯤 비어요", "prob": 0.5 },
+      { "label": "대부분 집에 있어요", "prob": 0.1 }
+    ]
+  },
   "reconcile": {
     "_note": "오차범위 = z * hypot(sigma*시뮬레이션, floor). sigma는 성분별 정상 월 상대잔차로 갱신(n0 = 초기값 가중치). learnMonths = 성분별 첫 N개월은 판정 없이 학습만. cusumK/H = 누적 치우침 감지(표준화 잔차 기준)",
     "sigma0": 0.2, "n0": 1, "window": 12, "z": 2.0, "alpha": 0.3, "learnMonths": 2,

@@ -176,7 +176,7 @@ let customs = []; // 입주민이 추가한 기기 (처음부터 눌러도 유�
 let nextCustom = 1;
 
 for (const [id, h] of Object.entries(params.households)) $('hh').add(new Option(h.label, id));
-$('hh').value = 'couple2';
+$('hh').value = params.households[new URLSearchParams(location.search).get('hh')] ? new URLSearchParams(location.search).get('hh') : 'couple2'; // 입주민 데모에서 고른 생활 유형을 이어받는다
 for (const w of params.weather.presets) $('wx').add(new Option(w.label, w.id));
 $('preset').add(new Option('직접 입력', ''));
 params.devices.presets.forEach((p, i) => $('preset').add(new Option(`${p.label} (${fmt(p.kw * 1000)}W)`, i)));
