@@ -230,3 +230,12 @@ test('사용성 회귀(경미): 우리 집 3D의 이번 달 예상 표시, 기�
   const unitInfo = js.split('\n').find((l) => l.startsWith("$('unitInfo')"));
   assert.ok(!/IFC|W\/K|CAD/.test(unitInfo) && html.includes('id="modelInfo"'), '출처·제원은 모델 정보에 접어 둔다');
 });
+
+test('사용성 회귀(외관): 대화 입력 줄이 휴대폰 틀을 넘지 않고, 3D 막대의 긴 이름은 줄을 바꾸며, 이름표는 겹침을 정리한다', () => {
+  const read = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
+  const resident = read('../web/resident.html'), live = read('../web/live.html'), js = read('../web/home3d.js');
+  assert.ok(/\.composer \{ display: grid; grid-template-columns: minmax\(0, 1fr\)/.test(resident), '입력 줄은 틀 폭 안에서 줄어든다');
+  assert.ok(/\.bar \.who \{[^}]*order: 4/.test(resident), '좁은 화면의 상단 띠는 두 줄');
+  assert.ok(live.includes('.bar span:last-child') && !/\.kv dd, \.bar span,/.test(live), '막대의 이름은 nowrap이 아니다');
+  assert.ok(js.includes('declutter(seen.map(') && js.includes("rank: id === hoverId ? 0 : on ? 1 : 2"), '가리킨 기기, 켜진 기기, 나머지 순');
+});

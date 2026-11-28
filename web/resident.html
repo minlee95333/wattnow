@@ -28,6 +28,9 @@
     .nextbar .act { grid-column: 1 / -1; margin: 0; font-size: var(--text-xs); line-height: 1.5; color: var(--text); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
     .stage { padding-bottom: calc(var(--space-8) + 116px); } /* 고정 막대에 가려지지 않게 */
     .phone, .guide li[aria-current] { scroll-margin-top: var(--space-3); }
+    /* 상단 띠를 두 줄로: 로고 + 돌아가기 / 화면 이름 + 데모 표기. 표기가 로고 옆에 있으면 돌아가기 단추가 밀려 세 줄이 된다 */
+    .bar .links { width: auto; }
+    .bar .who { order: 4; flex: 1 1 12em; padding: 0; border-left: 0; text-align: right; }
   }
   /* 휴대폰 틀(기기 그림이라 모서리·테두리는 토큰 밖 값): 높이를 고정하고 가운데(main)만 스크롤, 하단에 탭 바 */
   .phone { width: 410px; max-width: 100%; height: min(800px, calc(100svh - 130px)); min-height: 540px; display: flex; flex-direction: column; background: var(--surface); border: 10px solid var(--text); border-radius: 44px; overflow: hidden; box-shadow: 0 18px 40px rgba(48, 45, 43, 0.18); }
@@ -171,7 +174,7 @@
   @keyframes blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
   .chat details summary { font-size: var(--text-xs); color: var(--accent-text); cursor: pointer; min-height: 32px; display: flex; align-items: center; }
   /* 화면 아래 입력 칸: 준비된 답변(전부 보이게 줄바꿈) + 입력 줄. 하단 탭 바로 위에 붙는다 */
-  .composer { display: grid; gap: var(--space-2); padding: var(--space-2) var(--space-3); background: var(--surface-raised); border-top: 1px solid var(--border); }
+  .composer { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); padding: var(--space-2) var(--space-3); background: var(--surface-raised); border-top: 1px solid var(--border); }
   .quick { display: flex; flex-wrap: wrap; gap: 6px; min-height: var(--target-min); } /* 가로로 넘기지 않는다: 준비된 답변이 전부 보여야 누를 수 있다 */
   .composer .askrow, .composer .obnav .cta { margin-top: 0; }
   .composer :disabled { opacity: .55; cursor: default; }

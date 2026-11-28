@@ -7,7 +7,7 @@ import { makeWeather, DAYS_IN_MONTH, monthLabel } from '../src/weather.js';
 import { sunAt, moonAt } from '../src/sky.js';
 import { cost, elecTiers } from '../src/tariff.js';
 import { buildShell, buildDevice, buildCustom, furniture, place, disposeModel, WALL_H } from './models.js';
-import { layoutFor, planFor } from './layouts.js';
+import { layoutFor, planFor, declutter } from './layouts.js';
 import { planOf, makeGrid, skyFactors, daylight, sunMask, distanceField, windowPoints, tempField, ventField, skyLux, windowFlux, lampLux } from '../src/field.js';
 
 const $ = (id) => document.getElementById(id);
@@ -293,7 +293,17 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   held = null; down = null;
 });
 renderer.domElement.addEventListener('pointercancel', () => { if (held) controls.enabled = true; held = null; down = null; }); // 누른 채 놓친 경우(창 전환 등)에도 잡은 상태를 푼다
-renderer.domElement.addEventListener('pointermove', (e) => (renderer.domElement.style.cursor = pick(e) ? 'pointer' : 'grab'));
+// 가리키고 있는 기기(3D에서든 패널 카드에서든): 그 이름표를 가장 먼저 보이고 패널의 같은 카드를 강조한다(3D 속 물건과 목록의 이름을 잇는다)
+let hoverId = null;
+function setHover(id) {
+  if (id === hoverId) return;
+  hoverId = id;
+  document.querySelectorAll('.dev').forEach((el) => el.classList.toggle('hl', el.dataset.id === id));
+}
+renderer.domElement.addEventListener('pointermove', (e) => { const hit = pick(e); renderer.domElement.style.cursor = hit ? 'pointer' : 'grab'; setHover(hit?.userData.id ?? null); });
+renderer.domElement.addEventListener('pointerleave', () => setHover(null));
+for (const type of ['pointerover', 'focusin']) $('devs').addEventListener(type, (e) => setHover(e.target.closest('.dev')?.dataset.id ?? null));
+for (const type of ['pointerleave', 'focusout']) $('devs').addEventListener(type, () => setHover(null));
 renderer.domElement.addEventListener('pointerdown', () => stage.classList.add('touched'), { once: true }); // 좁은 화면에서는 집을 한 번 만지면 조작 안내를 접어 집이 더 보이게 한다(live.html)
 
 const elecKw = (p) => Object.entries(p).filter(([k]) => !k.startsWith('gas:')).reduce((s, [, v]) => s + v, 0);
@@ -534,6 +544,7 @@ function update3d(realDt) {
   }
   const heat = (live.state.power['gas:heating'] ?? 0) * params.gasKwhPerM3 * params.unit.design.boilerEff / params.unit.design.boilerMaxKw;
   floors.forEach((f) => (f.material.emissiveIntensity = 0.45 * heat));
+  const seen = []; // 화면 안에 있는 이름표(겹침 정리 대상)
   for (const [id, v] of Object.entries(visuals)) {
     const on = isOn(id);
     for (const m of v.glow) m.emissiveIntensity = on ? (v.lamp ? 2.0 : 1.2) : 0;
@@ -543,7 +554,8 @@ function update3d(realDt) {
     const tag = tags[id];
     const tx = ((p.x + 1) / 2) * stage.clientWidth, ty = ((1 - p.y) / 2) * stage.clientHeight;
     // 화면 밖·상단 툴바 아래로 나간 이름표는 숨긴다(메뉴 위로 넘치지 않게)
-    tag.style.display = p.z > 1 || ty < 70 || ty > stage.clientHeight || tx < 0 || tx > stage.clientWidth ? 'none' : '';
+    const out = p.z > 1 || ty < 70 || ty > stage.clientHeight || tx < 0 || tx > stage.clientWidth;
+    tag.style.display = out ? 'none' : '';
     tag.style.left = `${tx}px`;
     tag.style.top = `${ty}px`;
     const gasDev = id === 'heating' || id === 'cooktop';
@@ -551,7 +563,13 @@ function update3d(realDt) {
     const unit = gasDev ? ` · ${fmt(val ?? 0, 2)}m³/h` : val ? ` · ${fmt(val * 1000)}W` : '';
     tag.textContent = label(id) + (on ? unit || ' · 켜짐' : '');
     tag.classList.toggle('on', !!on);
+    tag.classList.toggle('hot', id === hoverId);
+    if (!out) seen.push({ tag, tx, ty, rank: id === hoverId ? 0 : on ? 1 : 2 });
   }
+  // 겹치는 이름표는 하나만 보인다: 가리킨 기기, 켜진 기기, 나머지 순으로 자리를 준다(layouts.js declutter).
+  // 크기를 한꺼번에 읽고 나서 한꺼번에 쓴다(읽기와 쓰기를 섞으면 프레임마다 배치 계산이 여러 번 일어난다). 이름표 기준점은 CSS의 translate(-50%, -130%)
+  const show = declutter(seen.map(({ tag, tx, ty, rank }) => { const w = tag.offsetWidth, h = tag.offsetHeight; return { rank, box: [tx - w / 2, ty - 1.3 * h, tx + w / 2, ty - 0.3 * h] }; }));
+  seen.forEach(({ tag }, i) => (tag.style.visibility = show[i] ? '' : 'hidden'));
 }
 
 // ---- 앱 패널 ----
@@ -560,7 +578,7 @@ function renderPanelStatic() {
     const temp = d.id === 'heating' || d.id === 'ac'
       ? `<span class="temp"><button type="button" data-t="${d.id}" data-d="-1" aria-label="${d.label} 설정 낮추기">−</button><small>${live.state.setC[d.id]}℃</small><button type="button" data-t="${d.id}" data-d="1" aria-label="${d.label} 설정 높이기">+</button></span>` : '';
     const del = d.custom ? `<button type="button" class="del" data-del="${esc(d.id)}" aria-label="${esc(d.label)} 삭제">✕</button>` : '';
-    return `<div class="dev" role="button" tabindex="0" data-id="${esc(d.id)}" aria-pressed="${isOn(d.id)}">${del}<b>${esc(d.label)}</b><small data-p></small>${temp}</div>`;
+    return `<div class="dev${d.id === hoverId ? ' hl' : ''}" role="button" tabindex="0" data-id="${esc(d.id)}" aria-pressed="${isOn(d.id)}">${del}<b>${esc(d.label)}</b><small data-p></small>${temp}</div>`;
   }).join('');
   document.querySelectorAll('.dev').forEach((el) => {
     el.addEventListener('click', (e) => { if (!e.target.closest('button')) toggle(el.dataset.id); });

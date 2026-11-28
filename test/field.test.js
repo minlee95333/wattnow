@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { planOf, makeGrid, cornerFactor, skyFactors, daylight, sunMask, lampLux, distanceField, windowPoints, tempField, ventField } from '../src/field.js';
 import { building } from '../src/building.js';
 import { params } from '../src/scenario.js';
-import { layoutFor, planFor } from '../web/layouts.js';
+import { layoutFor, planFor, declutter } from '../web/layouts.js';
 
 // 시험용 방: 4 × 4m, 남쪽 벽(x = 0)에 폭 2m 창(z 1~3, 문턱 0.3m, 상단 2.4m). 남 = −x
 const ROOM = [{ id: 'r', x: 0, z: 0, w: 4, d: 4 }];
@@ -157,4 +157,19 @@ test('IFC 평면(84㎡ AH형): 겨울 한낮 남쪽 방에는 볕이 들고 창 
   assert.deepEqual(unreachable, [], '에어컨에서 닿지 않는 방');
   const t = tempField(grid, { win: distanceField(grid, plan, windowPoints(plan, c.cellM / 2)), ac: dAc }, { Tin: 21, Tout: -3, coolLoad: 0, sun: day.sun }, c.temp, rooms.map((r) => !!r.unheated));
   assert.ok([...t].every((v, i) => grid.room[i] < 0 || Number.isFinite(v)));
+});
+
+test('이름표 겹침 정리: 겹치는 이름표는 순위가 앞선 하나만 남고, 겹치지 않는 것은 모두 보인다', () => {
+  const at = (x, y, rank = 2) => ({ rank, box: [x, y, x + 60, y + 20] });
+  // 떨어져 있으면 모두 보인다. 맞닿기만 한 것(모서리 공유)은 겹친 것이 아니다
+  assert.deepEqual(declutter([at(0, 0), at(100, 0), at(0, 50)]), [true, true, true]);
+  assert.deepEqual(declutter([at(0, 0), at(60, 0), at(0, 20)]), [true, true, true]);
+  // 주방처럼 셋이 한 자리에 몰리면 먼저 온 하나만
+  assert.deepEqual(declutter([at(0, 0), at(10, 5), at(20, 10)]), [true, false, false]);
+  // 켜진 기기(순위 1)가 꺼진 기기(2)를 밀어내고, 가리킨 기기(0)가 그 둘을 밀어낸다. 입력 순서는 그대로 돌려준다
+  assert.deepEqual(declutter([at(0, 0), at(10, 5, 1)]), [false, true]);
+  assert.deepEqual(declutter([at(0, 0), at(10, 5, 1), at(20, 10, 0)]), [false, false, true]);
+  // 밀려난 이름표는 자리를 차지하지 않는다: A-B-C가 사슬처럼 겹칠 때 B가 숨으면 C는 보인다
+  assert.deepEqual(declutter([at(0, 0), at(50, 0), at(100, 0)]), [true, false, true]);
+  assert.deepEqual(declutter([]), []);
 });

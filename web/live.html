@@ -20,6 +20,9 @@
   .tag { position: absolute; transform: translate(-50%, -130%); background: var(--surface); border: 1px solid var(--line);
     border-radius: var(--radius-md); padding: 1px 8px; font-size: 11px; white-space: nowrap; color: var(--muted); opacity: .7; transition: opacity 150ms ease; }
   .tag.on { opacity: 1; border-color: var(--brand); background: var(--brand); color: var(--surface); font-weight: 600; }
+  /* 가리킨 기기의 이름표: 겹쳐서 숨어 있던 것도 이때는 맨 앞에 또렷하게 보인다(home3d.js setHover) */
+  .tag.hot { opacity: 1; z-index: 1; border-color: var(--ink); }
+  .tag.hot:not(.on) { color: var(--ink); }
   #toolbar { position: absolute; left: 12px; top: 12px; right: 12px; pointer-events: none; }
   #toolbar .toolbar { display: inline-flex; pointer-events: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 8px; box-shadow: var(--shadow); }
   #toolbar .sep { width: 1px; height: 22px; background: var(--line); }
@@ -45,7 +48,7 @@
   .legend p { margin: 6px 0 0; text-wrap: pretty; }
   /* 글줄 정리: 날짜 칸이 잘리지 않게, 패널의 숫자는 줄 중간에서 끊기지 않게, 안내 글은 마지막 줄에 한 단어만 남지 않게 */
   #date { min-width: 9.2em; }
-  .kv dd, .bar span, .dev small, .big, .clock { white-space: nowrap; }
+  .kv dd, .bar span:last-child, .dev small, .big, .clock { white-space: nowrap; } /* 막대의 이름은 줄을 바꿀 수 있다(긴 이름이 막대 밑으로 들어가지 않게) */
   .clock { white-space: normal; text-wrap: balance; }
   .meta, .note, .hint { text-wrap: pretty; }
   .legend #probe { min-height: 1.5em; color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -71,6 +74,7 @@
   .dev::before { content: ""; position: absolute; left: 10px; top: 14px; width: 8px; height: 8px; border-radius: 50%; background: var(--line); transition: background-color 150ms ease; }
   .dev[aria-pressed="true"] { border-color: var(--brand); background: var(--brand-soft); }
   .dev[aria-pressed="true"]::before { background: var(--brand); box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--brand); }
+  .dev.hl { border-color: var(--brand); } /* 3D에서 가리킨 기기의 카드 */
   .dev:active { transform: scale(0.98); }
   .dev { scroll-margin: 12px; } /* 새로 추가한 카드로 화면을 옮길 때(home3d.js) 패널 가장자리에 붙지 않게 */
   .dev b { display: block; font-size: 13px; }
@@ -81,7 +85,7 @@
   .kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; font-size: 13px; }
   .kv dt { color: var(--ink2); }
   .kv dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
-  .bar { display: grid; grid-template-columns: 96px 1fr 70px; gap: 8px; align-items: center; font-size: 12px; margin: 4px 0; }
+  .bar { display: grid; grid-template-columns: 120px 1fr 70px; gap: 8px; align-items: center; font-size: 12px; line-height: 1.3; margin: 4px 0; }
   .bar i { display: block; height: 8px; background: var(--brand); border-radius: 4px; }
   .bar span:last-child { text-align: right; font-variant-numeric: tabular-nums; color: var(--ink2); }
   ol.log { margin: 8px 0 0; padding-left: 18px; font-size: 12px; color: var(--ink2); font-variant-numeric: tabular-nums; }

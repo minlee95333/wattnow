@@ -103,3 +103,17 @@ export function planFor(tpl) {
   const v = tpl.view ?? tpl;
   return { walls: v.walls, windows: v.windows, balcony: tpl.balcony ?? null };
 }
+
+// 이름표 겹침 정리: 화면에서 겹치는 이름표는 하나만 보인다(주방처럼 기기가 몰린 곳에서 글자가 포개져 못 읽는 것을 막는다).
+// 순위가 작은 것부터 자리를 주고, 이미 자리 잡은 것과 겹치면 숨긴다. 순위가 같으면 먼저 온 것이 남는다.
+// items = [{ rank, box: [x0, y0, x1, y1] }] (화면 좌표) → 입력 순서대로 보일지 여부
+export function declutter(items) {
+  const placed = [], show = items.map(() => false);
+  for (const i of items.map((_, k) => k).sort((a, b) => items[a].rank - items[b].rank)) {
+    const r = items[i].box;
+    if (placed.some((q) => r[0] < q[2] && r[2] > q[0] && r[1] < q[3] && r[3] > q[1])) continue;
+    placed.push(r);
+    show[i] = true;
+  }
+  return show;
+}
