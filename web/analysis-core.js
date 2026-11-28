@@ -14,6 +14,29 @@ export function rewindFlow(mo, p) {
 
 const fmt = (x, d = 0) => x.toLocaleString('ko-KR', { maximumFractionDigits: d, minimumFractionDigits: d });
 
+// 바깥 기온 차트: 사용량 차트와 가로축(위치·여백)을 맞춰 위아래로 견줘 본다. 냉난방 사용량은 기온을 따라 움직인다
+// kind 'year' = 월 평균 기온(달마다 한 점, selected 달 강조), 'month' = 하루 평균 기온(날마다 한 점)
+export function tempChart(temps, kind, selected = -1) {
+  const year = kind === 'year', W = 720, H = 104, L = 44, R = year ? 10 : 150, T = 10, B = 22;
+  const n = temps.length, lo = Math.floor(Math.min(...temps)) - 1, hi = Math.ceil(Math.max(...temps)) + 1;
+  const step = (W - L - R) / (year ? n : n - 1);
+  const x = (i) => (year ? L + (i + 0.5) * step : L + i * step);
+  const y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+  const right = year ? W - R : x(n - 1);
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="바깥 기온 ${year ? '월 평균' : '하루 평균'}, 최저 ${fmt(Math.min(...temps), 1)}도 최고 ${fmt(Math.max(...temps), 1)}도">`;
+  if (year && selected >= 0) s += `<rect x="${x(selected) - step / 2}" y="${T}" width="${step}" height="${H - T - B}" fill="var(--brand-soft)" stroke="var(--brand)" stroke-width="1.5" rx="3"/>`;
+  for (const t of [lo, hi]) s += `<line x1="${L}" x2="${right}" y1="${y(t)}" y2="${y(t)}" stroke="var(--grid)"/><text x="${L - 6}" y="${y(t) + 4}" text-anchor="end">${t}℃</text>`;
+  if (lo < 0 && hi > 0) s += `<line x1="${L}" x2="${right}" y1="${y(0)}" y2="${y(0)}" stroke="var(--muted)" stroke-dasharray="3 3"/><text x="${right - 2}" y="${y(0) - 3}" text-anchor="end">0℃</text>`;
+  s += `<polyline data-role="temp" points="${temps.map((v, i) => `${x(i)},${y(v)}`).join(' ')}" fill="none" stroke="var(--ink2)" stroke-width="2"/>`;
+  temps.forEach((v, i) => {
+    const name = year ? `${Math.floor(i / 12) + 1}년차 ${(i % 12) + 1}월` : `${i + 1}일`;
+    s += `<circle cx="${x(i)}" cy="${y(v)}" r="${year ? 3 : 2}" fill="var(--ink2)"><title>${name} ${fmt(v, 1)}℃</title></circle>`;
+    const show = year ? i % 3 === 0 : i === 0 || i === n - 1 || ((i + 1) % 5 === 0 && n - 1 - i > 1);
+    if (show) s += `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${year ? `${Math.floor(i / 12) + 1}년 ${(i % 12) + 1}월` : `${i + 1}일`}</text>`;
+  });
+  return s + '</svg>';
+}
+
 // 한 달 차트. 위: 트윈 계산이 날마다 쌓이는 선 + 월말의 오차 범위(세로 띠)와 고지서(표식). 고지서는 월말에만 있다
 // 아래: 하루 사용량 막대(누적의 하루 차이). 눈금이 달라 한 축에 겹치지 않고 위아래로 나눈다
 // after(선택): 되감기 처방대로 살았다면 나왔을 월말 고지 사용량. 고지서보다 줄어들 때만 속이 빈 점으로 찍는다

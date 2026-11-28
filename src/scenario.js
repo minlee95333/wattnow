@@ -47,6 +47,7 @@ export function runScenario({ householdId = 'couple2', seed = 1, months = 24, an
       meters: res.meters,
       daily: cumulative(sim.days, calib),
       summary: summarize(acts, weather[m]),
+      dailyTempC: weather[m].map((day) => day.reduce((s, t) => s + t, 0) / day.length), // 하루 평균 바깥 기온(화면의 한 달 기온 차트용)
       rewind: rw,
       prescribed: !!rx,
       verify,

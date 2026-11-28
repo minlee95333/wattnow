@@ -1,6 +1,6 @@
 import { runScenario, params } from '../src/scenario.js';
 import { unitFromQuery, deriveUnit } from '../src/building.js';
-import { monthVerdict, monthChart, rewindFlow } from './analysis-core.js';
+import { monthVerdict, monthChart, rewindFlow, tempChart } from './analysis-core.js';
 
 // 입주민 호실의 건물 모델 제원으로 계산 (입주민 화면·3D와 같은 집)
 const UNIT_PARAMS = deriveUnit(unitFromQuery(location.search)).params;
@@ -38,7 +38,8 @@ const flagged = (r) => r.status === 'alert' || r.status === 'suspect';
 
 function render() {
   const mo = result.months[selected], after = rewindFlow(mo, UNIT_PARAMS).after;
-  $('charts').innerHTML = Object.keys(METER).map((m) => `<div class="card"><h2>${METER[m].label} (${METER[m].unit})</h2>${view === 'year' ? chart(m) : monthChart(mo, m, METER[m], after?.[m])}</div>`).join('');
+  const temps = view === 'year' ? result.months.map((m) => m.summary.meanTempC) : mo.dailyTempC;
+  $('charts').innerHTML = `<div class="card"><h2>바깥 기온 (℃) <small>${view === 'year' ? '월 평균' : '하루 평균'} · 추울수록 가스(난방), 더울수록 전기(냉방)가 늘어요</small></h2>${tempChart(temps, view, selected)}</div>` + Object.keys(METER).map((m) => `<div class="card"><h2>${METER[m].label} (${METER[m].unit})</h2>${view === 'year' ? chart(m) : monthChart(mo, m, METER[m], after?.[m])}</div>`).join('');
   $('allTitle').textContent = view === 'year' ? '24개월 한눈에 보기' : `${mo.label} 한 달 보기`;
   $('allHint').textContent = view === 'year'
     ? '점(고지서)이 파란 띠 안에 있으면 트윈 계산과 맞는 달이에요. 달을 누르면 오른쪽에 자세히 나와요.'

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { monthVerdict, monthChart, rewindFlow } from '../web/analysis-core.js';
+import { monthVerdict, monthChart, rewindFlow, tempChart } from '../web/analysis-core.js';
 import { runScenario, params } from '../src/scenario.js';
 
 // 대기전력 증가(전기)를 2년차 1월부터 넣은 24개월
@@ -69,4 +69,24 @@ test('되감기 흐름 숫자: 고지서 요금에서 처방대로였다면의 �
   // 처방이 없는 달은 after가 없다
   const none = months.find((mo) => !mo.rewind);
   if (none) assert.equal(rewindFlow(none, params).after, null);
+});
+
+test('바깥 기온: 달마다 하루 평균 기온이 나오고 그 평균이 월 평균과 같으며, 기온 차트는 추운 날일수록 아래에 찍는다', () => {
+  const months = runScenario({ householdId: 'couple2', seed: 1 }, params).months;
+  for (const mo of [months[0], months[13], months[19]]) {
+    assert.equal(mo.dailyTempC.length, mo.daily.elec.length, `${mo.label} 날수`);
+    const mean = mo.dailyTempC.reduce((s, t) => s + t, 0) / mo.dailyTempC.length;
+    assert.ok(Math.abs(mean - mo.summary.meanTempC) < 1e-9, `${mo.label} 월 평균`);
+  }
+  const ys = (svg) => svg.match(/data-role="temp" points="([^"]+)"/)[1].split(' ').map((p) => Number(p.split(',')[1]));
+  const monthly = months.map((mo) => mo.summary.meanTempC);
+  const year = tempChart(monthly, 'year', 12), yy = ys(year);
+  assert.equal(yy.length, 24);
+  assert.equal(yy.indexOf(Math.max(...yy)), monthly.indexOf(Math.min(...monthly)), '가장 추운 달이 가장 아래');
+  assert.ok(monthly[0] < monthly[7] && yy[0] > yy[7], '1월은 8월보다 춥고 아래에 찍힌다');
+  assert.equal(year.match(/<rect /g).length, 1, '고른 달 강조는 하나');
+  const day = tempChart(months[12].dailyTempC, 'month');
+  assert.equal(ys(day).length, 31);
+  assert.ok(!day.includes('<rect '), '한 달 보기에는 달 강조가 없다');
+  assert.equal(tempChart(monthly, 'year', 12), year, '같은 입력이면 같은 그림');
 });
