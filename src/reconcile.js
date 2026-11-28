@@ -6,9 +6,11 @@ export const METERS = ['elec', 'gas']; // 냉난방 중심: 전기(냉방)·가�
 // 트윈 원시 성분 {base, seasonal}에 성분별 보정계수를 곱한 사용량
 export const calibrated = (c, r) => c.base.k * r.base + c.seasonal.k * r.seasonal;
 
-const comp0 = () => ({ k: 1, n: 0, residuals: [] });
+// cusum(누적 치우침)·streak(연속 경보 달 수)도 성분마다 따로 둔다: 계량 하나에 하나만 두면
+// 여름 취사 가스에서 쌓인 치우침이 겨울 난방 성분으로 넘어가 오차 없는 달에도 경보가 이어진다(경보 고착, 2026-11-28)
+const comp0 = () => ({ k: 1, n: 0, residuals: [], cusum: 0, streak: 0 });
 export function initCalibration() {
-  return Object.fromEntries(METERS.map((m) => [m, { base: comp0(), seasonal: comp0(), cusum: 0, streak: 0 }]));
+  return Object.fromEntries(METERS.map((m) => [m, { base: comp0(), seasonal: comp0() }]));
 }
 
 export function band(comp, sim, meter, cfg) {
@@ -34,7 +36,8 @@ export function reconcileMonth(raw, actual, calib, params, month) {
     const act = actual[m];
     const r = act / sim - 1;
     // CUSUM: 범위 안이지만 한쪽으로 계속 치우친 잔차 누적 → 서서히 보정에 흡수되는 이상을 잡는다
-    const cusum = Math.max(0, c.cusum + r / sigma - cfg.cusumK);
+    const comp = c[key];
+    const cusum = Math.max(0, comp.cusum + r / sigma - cfg.cusumK);
 
     let status = 'normal', type = null;
     if (!(act > 0) || act > cfg.dataErrorRatio * Math.max(sim, 1)) [status, type] = ['check', 'data_error'];
@@ -43,7 +46,7 @@ export function reconcileMonth(raw, actual, calib, params, month) {
     else if (act > high || cusum > cfg.cusumH) {
       type = ABOVE_TYPE[m] ?? (key === 'seasonal' ? 'boiler' : 'gas_unexplained');
       // 난방 설비는 한 달은 의심, 2개월 연속이면 경보 (계절 변동 오탐 억제)
-      status = type === 'boiler' && c.streak < 1 ? 'suspect' : 'alert';
+      status = type === 'boiler' && comp.streak < 1 ? 'suspect' : 'alert';
     }
     const flagged = status === 'alert' || status === 'suspect';
     meters[m] = {
@@ -52,9 +55,10 @@ export function reconcileMonth(raw, actual, calib, params, month) {
       lossWon: flagged ? Math.max(0, Math.round(cost(m, act, params.tariff, month) - cost(m, sim, params.tariff, month))) : 0,
     };
     if (status === 'normal' || status === 'learning') {
-      next[m] = { ...learn(c, key, raw[m], act, r, status === 'learning', cfg), cusum: status === 'learning' ? 0 : cusum, streak: 0 };
+      const l = learn(c, key, raw[m], act, r, status === 'learning', cfg);
+      next[m] = { ...l, [key]: { ...l[key], cusum: status === 'learning' ? 0 : cusum, streak: 0 } };
     } else {
-      next[m] = { ...c, cusum: flagged ? cusum : c.cusum, streak: flagged ? c.streak + 1 : 0 };
+      next[m] = { ...c, [key]: { ...comp, cusum: flagged ? cusum : comp.cusum, streak: flagged ? comp.streak + 1 : 0 } };
     }
   }
   return { meters, calib: next };
@@ -72,7 +76,8 @@ function learn(c, key, raw, act, r, learning, cfg) {
   if (!(raw[key] > 0)) return c;
   if (key === 'seasonal' && raw.dTheta > 0) return fitTheta(c, comp, raw, act, r, learning, cfg);
   const target = (act - c[other].k * raw[other]) / raw[key];
-  const k = Math.min(3, Math.max(0.3, comp.k + (learning ? 1 : cfg.alpha) * (target - comp.k)));
+  // 학습기 걸음 1/(n+1): 첫 달은 한 번에, 그다음은 지금까지 학습 달의 평균. 매달 한 번에 맞추면 마지막 학습 달의 우연한 값이 보정계수로 굳는다
+  const k = Math.min(3, Math.max(0.3, comp.k + (learning ? 1 / (comp.n + 1) : cfg.alpha) * (target - comp.k)));
   // 학습기 잔차는 보정 전 오차라 오차범위 추정에서 뺀다
   const residuals = learning ? comp.residuals : [...comp.residuals, r].slice(-cfg.window);
   return { ...c, [key]: { k, n: comp.n + 1, residuals } };

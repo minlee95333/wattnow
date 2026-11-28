@@ -12,7 +12,7 @@ const raw = (elec, gas) => ({ elec: { base: elec, seasonal: 0 }, gas: { base: ga
 // 학습을 마친 보정 상태 (오차 이력 5% 수준)
 function trained() {
   const c = initCalibration();
-  for (const m of Object.keys(c)) c[m].base = { k: 1, n: 6, residuals: [0.05, -0.05, 0.04, -0.04, 0.05, -0.05] };
+  for (const m of Object.keys(c)) c[m].base = { ...c[m].base, n: 6, residuals: [0.05, -0.05, 0.04, -0.04, 0.05, -0.05] };
   return c;
 }
 
@@ -101,6 +101,36 @@ test('범위 바로 아래로 계속 치우친 사용도 누적 치우침(CUSUM)
   assert.ok(hit, '상한을 한 번도 넘지 않았지만 6개월 안에 판정');
   assert.equal(hit.type, 'waste');
   assert.equal(hit.drift, true);
+});
+
+// 경보 고착 회귀 3종. 발견: 기상청 관측 날씨에서 4인 가족·시드 11의 1년차 6월 가스 경보가 2년차 12월까지 19개월 이어짐
+test('경보 고착 회귀: 취사 가스에서 쌓인 누적 치우침이 난방 성분으로 넘어가지 않는다 (성분별 CUSUM)', () => {
+  // 수정 전 버그: 누적 치우침이 계량 하나에 하나뿐 → 여름 취사 가스 경보가, 오차가 0인 겨울 달까지 "보일러" 경보로 이어짐
+  let calib = trained();
+  calib.gas.seasonal = { ...calib.gas.seasonal, n: 6, residuals: [0.05, -0.05, 0.04, -0.04, 0.05, -0.05] };
+  for (let m = 5; m < 8; m++) { // 여름 3개월: 취사 가스 고지서가 트윈의 두 배
+    const r = reconcileMonth(raw(200, 10), { elec: 200, gas: 20 }, calib, params, m);
+    assert.equal(r.meters.gas.type, 'gas_unexplained');
+    calib = r.calib;
+  }
+  const winter = { elec: { base: 200, seasonal: 0 }, gas: { base: 10, seasonal: 100 } };
+  const r = reconcileMonth(winter, { elec: 200, gas: 110 }, calib, params, 11);
+  assert.equal(r.meters.gas.status, 'normal', '난방 달은 트윈과 고지서가 같다');
+  // 여름이 돌아오면 취사 성분의 치우침은 그대로 남아 있다(진짜 이상이면 계속 알려야 한다)
+  assert.equal(reconcileMonth(raw(200, 10), { elec: 200, gas: 20 }, r.calib, params, 17).meters.gas.type, 'gas_unexplained');
+});
+
+test('경보 고착 회귀: 학습기 두 달은 마지막 달 하나가 아니라 평균으로 맞춘다', () => {
+  // 수정 전 버그: 학습기에 매달 한 번에 맞춰서, 마지막 학습 달의 우연한 값이 그대로 보정계수가 됨
+  let calib = reconcileMonth(raw(200, 10), { elec: 200, gas: 8 }, initCalibration(), params, 3).calib;
+  assert.ok(Math.abs(calib.gas.base.k - 0.8) < 1e-9, '첫 달은 한 번에');
+  calib = reconcileMonth(raw(200, 10), { elec: 200, gas: 6 }, calib, params, 4).calib;
+  assert.ok(Math.abs(calib.gas.base.k - 0.7) < 1e-9, `둘째 달은 두 달 평균(0.8, 0.6 → 0.7): ${calib.gas.base.k}`);
+});
+
+test('경보 고착 회귀: 관측 날씨에서 4인 가족·시드 11의 정상 24개월에 가스 경보가 없다', () => {
+  const months = runScenario({ householdId: 'family4', seed: 11 }).months;
+  assert.deepEqual(months.filter((mo) => ['alert', 'suspect'].includes(mo.meters.gas.status)).map((mo) => mo.label), []);
 });
 
 test('난방철 보일러 효율 저하를 여름 잡음과 분리해 잡는다 (성분별 오차범위 회귀)', () => {
