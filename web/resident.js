@@ -4,7 +4,7 @@
 import { runScenario, params, accumulateVerify } from '../src/scenario.js';
 import { METERS } from '../src/reconcile.js';
 import { cost, elecTiers } from '../src/tariff.js';
-import { answer, SUGGESTIONS } from '../src/assistant.js';
+import { answer, answerLLM, SUGGESTIONS } from '../src/assistant.js';
 import { evidenceHtml } from './evidence.js';
 import { resultCardHtml, missedCardHtml, learnCardHtml } from './result-card.js';
 import { runPersonalized } from '../src/personalize.js';
@@ -54,7 +54,7 @@ const durCount = () => parseFloat(getComputedStyle(document.documentElement).get
 const TYPING_MS = 450;
 const later = (fn) => setTimeout(fn, durCount() < 1 ? 0 : TYPING_MS);
 const me = (html) => `<p class="me">${html}</p>`;
-const bot = (html, extra = '') => `<div class="bot"><i aria-hidden="true">W</i><div><small>와트나우 비서</small><p>${html}</p>${extra}</div></div>`;
+const bot = (html, extra = '', by = '') => `<div class="bot"><i aria-hidden="true">W</i><div><small>와트나우 비서${by ? ` · ${by}` : ''}</small><p>${html}</p>${extra}</div></div>`;
 const TYPING = '<div class="bot typing"><i aria-hidden="true">W</i><div><small>와트나우 비서</small><p aria-label="답을 쓰는 중"><b></b><b></b><b></b></p></div></div>';
 
 for (const [id, h] of Object.entries(params.households)) $('hh').add(new Option(`${h.label} (${h.persons}인)`, id));
@@ -304,20 +304,35 @@ function billCard(prev) {
   </section>`;
 }
 
-// 에너지 비서 (데모 모드): 숫자는 트윈 도구가 계산하고, 문장은 준비된 응답. 근거 숫자를 펼쳐 볼 수 있다
-// 보낸 말을 먼저 붙이고, 비서가 잠깐 답을 쓰는 것처럼 보인 뒤 답을 붙인다(쓰는 중에는 새 질문을 받지 않는다)
+// 에너지 비서: 숫자는 언제나 트윈 도구가 계산한다. 문장은 실제 AI(서버 /api/ask를 거쳐 호출)가 쓰고, 연결이 안 되면 준비된 응답이 대신한다.
+// 보낸 말을 먼저 붙이고, 답이 올 때까지 입력 중 표시를 둔 뒤 답을 붙인다(쓰는 중에는 새 질문을 받지 않는다)
+let aiDown = false; // AI 호출이 한 번 실패하면(열쇠 없음·로컬 서버·끊김) 이 방문 동안은 준비된 응답만 쓴다(질문마다 실패를 기다리지 않게)
+let aiHistory = []; // AI와 주고받은 메시지(다음 질문에 그대로 이어 붙인다). 대화 기록(chat)이 비워지면 함께 비운다
+const postAsk = async (body) => {
+  const r = await fetch('/api/ask', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error(`ask ${r.status}`);
+  return r.json();
+};
 function ask(q) {
   q = String(q).trim();
   if (!q || typing) return;
-  const turn = { q, a: null };
+  if (!chat.length) aiHistory = [];
+  const turn = { q, a: null }, ctx = { result, month, day };
   chat.push(turn); typing = true; pop = 2; render();
-  later(() => { turn.a = answer(q, { result, month }); typing = false; pop = 1; render(); $('askInput')?.focus(); });
+  const done = (a) => {
+    typing = false;
+    if (!chat.includes(turn)) return; // 답을 기다리는 사이 달이 바뀌어 대화가 비워졌다
+    turn.a = a; pop = 1; render(); $('askInput')?.focus();
+  };
+  if (aiDown) return void later(() => done(answer(q, ctx)));
+  answerLLM(q, ctx, postAsk, aiHistory).then((a) => { if (chat.includes(turn)) aiHistory = a.messages; done(a); }, () => { aiDown = true; done(answer(q, ctx)); });
 }
 // 비서 탭: 채팅 화면(날짜 줄, 비서 인사, 주고받은 말). 추천 질문과 입력 칸은 화면 아래(composerHtml)
 function askView(mo) {
-  const turns = chat.map((t) => me(esc(t.q)) + (t.a ? bot(esc(t.a.text), t.a.toolCalls.length ? `<details><summary>근거 숫자 보기 (트윈 계산)</summary>${t.a.toolCalls.map(evidenceHtml).join('')}</details>` : '') : TYPING)).join('');
+  // 답마다 누가 썼는지 밝힌다(AI / 준비된 응답). 어느 쪽이든 숫자의 출처는 "근거 숫자 보기"의 트윈 계산이다
+  const turns = chat.map((t) => me(esc(t.q)) + (t.a ? bot(esc(t.a.text), t.a.toolCalls.length ? `<details><summary>근거 숫자 보기 (트윈 계산)</summary>${t.a.toolCalls.map(evidenceHtml).join('')}</details>` : '', t.a.mode === 'llm' ? 'AI가 쓴 답' : '준비된 응답') : TYPING)).join('');
   return `<div class="chat" role="log"><p class="day">${esc(mo.label)} ${day}일</p>
-    <p class="sys">데모 모드: 실제 AI 대신 준비된 응답이에요. 응답 속 숫자는 트윈이 계산한 값이에요.</p>
+    <p class="sys">응답 속 숫자는 트윈이 계산한 값만 써요. AI에 연결되지 않으면 준비된 응답으로 답해요.</p>
     ${bot('안녕하세요, 와트나우 비서예요. 요금이 왜 그렇게 나왔는지, 무엇부터 하면 아낄 수 있는지 물어보세요.')}${turns}</div>`;
 }
 

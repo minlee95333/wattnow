@@ -4,8 +4,8 @@
 //   answer(question, ctx) → { mode, intent, text, toolCalls: [{ name, args, result }] }
 //   ctx = { result: runScenario 결과, month: 화면의 이번 달 번호 }
 //   TOOL_DEFS = LLM 도구 정의(Claude tool use 형식). runTool(name, args, ctx)이 같은 이름으로 실제 계산을 돌려준다.
-// 지금 제공자는 데모(준비된 응답): 질문을 키워드로 분류 → 실제 도구 호출 → 준비해 둔 문장에 도구 결과 숫자를 채운다.
-// LLM 제공자로 바꿀 때는 answer만 교체하고 TOOL_DEFS·runTool·화면은 그대로 쓴다.
+// 제공자는 둘이다. answerLLM = 실제 모델(서버를 거쳐 호출, 도구는 여기서 실행). answer = 데모(준비된 응답): 질문을 키워드로 분류 →
+// 실제 도구 호출 → 준비해 둔 문장에 도구 결과 숫자를 채운다. 화면은 answerLLM을 먼저 쓰고, 안 되면 answer로 대신한다. 둘 다 같은 TOOL_DEFS·runTool을 쓴다.
 import params from '../data/params.json' with { type: 'json' };
 import { METERS } from './reconcile.js';
 import { cost } from './tariff.js';
@@ -21,14 +21,7 @@ const REASON = {
   data_error: '고지서 숫자가 비정상적이라 확인이 필요해요',
 };
 
-export const TOOL_DEFS = [
-  { name: 'get_bill_diagnosis', description: '지정한 달 고지서를 생활 기록(월패드)으로 계산한 기대 사용량과 계량별로 대조하고, 전달 대비 변화와 생활 요약을 돌려준다',
-    input_schema: { type: 'object', properties: { month: { type: 'integer', description: '시나리오 월 번호' } }, required: ['month'] } },
-  { name: 'get_rewind_rx', description: '지정한 달 실제 생활을 처방대로 바꿔 다시 계산한 절감액(원) 큰 순 처방 목록',
-    input_schema: { type: 'object', properties: { month: { type: 'integer' } }, required: ['month'] } },
-  { name: 'get_rx_effect', description: '처방을 따른 뒤 지정한 달까지 고지서로 확인한 절감액과 보통 오차 범위',
-    input_schema: { type: 'object', properties: { month: { type: 'integer' } }, required: ['month'] } },
-];
+export { TOOL_DEFS } from './assistant-defs.js'; // 도구 정의와 지시문은 계산 코드 없는 모듈에(서버가 그것만 불러온다)
 
 const bill = (meters, m) => METERS.reduce((s, k) => s + cost(k, meters[k].actual, params.tariff, m), 0);
 
@@ -63,6 +56,39 @@ const TOOLS = {
 export function runTool(name, args, ctx) {
   if (!TOOLS[name]) throw new Error(`unknown tool: ${name}`);
   return TOOLS[name](args, ctx);
+}
+
+// ---- LLM 제공자: 서버(/api/ask)가 모델을 한 번 부르고, 도구는 여기(브라우저)에서 실행한다 ----
+// 열쇠·모델·지시문·도구 정의는 서버가 쥔다(worker/index.js). 여기서는 대화와 도구 결과만 주고받으므로 숫자는 여전히 runTool에서만 나온다.
+//   post({ messages, month, day }) → { content, stop_reason }   (모델의 한 턴. 실패하면 던진다)
+//   history = 지난 턴까지 주고받은 메시지. 모델이 돌려준 내용은 고치지 않고 그대로 이어 붙인다(생각 블록을 바꾸면 다음 요청이 거절된다)
+// 반환은 answer와 같은 모양에 messages(다음 질문의 history)가 붙는다. 실패(거절·빈 답·도구만 되풀이)는 던지고, 화면이 준비된 응답으로 대신한다
+const MAX_TURNS = 4;
+export async function answerLLM(question, ctx, post, history = []) {
+  const messages = [...history, { role: 'user', content: String(question ?? '').trim() }];
+  const toolCalls = [];
+  for (let turn = 0; turn < MAX_TURNS; turn++) {
+    const res = await post({ messages, month: ctx.month, day: ctx.day });
+    if (res?.stop_reason === 'refusal' || !Array.isArray(res?.content)) throw new Error('assistant: refused or malformed');
+    messages.push({ role: 'assistant', content: res.content });
+    const calls = res.content.filter((b) => b.type === 'tool_use');
+    if (res.stop_reason !== 'tool_use' || !calls.length) {
+      const text = res.content.filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
+      if (!text) throw new Error('assistant: empty answer');
+      return { mode: 'llm', intent: null, text, toolCalls, messages };
+    }
+    // 모델이 고른 도구를 실제 계산으로 실행한다. 모델이 보낸 인자는 믿지 않고 검사한다(없는 도구·범위 밖의 달은 오류로 돌려준다)
+    messages.push({ role: 'user', content: calls.map((b) => {
+      const month = b.input?.month;
+      if (!TOOLS[b.name] || !Number.isInteger(month) || month < 0 || month >= ctx.result.months.length) {
+        return { type: 'tool_result', tool_use_id: b.id, is_error: true, content: `쓸 수 없는 호출이다. month는 0 이상 ${ctx.result.months.length - 1} 이하의 정수여야 한다.` };
+      }
+      const result = runTool(b.name, { month }, ctx);
+      toolCalls.push({ name: b.name, args: { month }, result });
+      return { type: 'tool_result', tool_use_id: b.id, content: JSON.stringify(result) };
+    }) });
+  }
+  throw new Error('assistant: too many tool turns');
 }
 
 // ---- 데모 제공자: 준비된 응답 ----

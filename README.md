@@ -58,6 +58,7 @@ npm test
 | `src/` | 계산 코어. 요금(`tariff.js`), 열·전력 트윈(`twin.js`, `live.js`), 고지서 대조(`reconcile.js`), 처방(`rewind.js`), 비서(`assistant.js`) |
 | `data/` | 기기 전력·요금표·세대 유형·건물 제원. 수치는 코드가 아니라 여기에 있습니다 |
 | `web/` | 화면. 계산은 `src/`를 그대로 불러 쓰고 화면용 근사식을 따로 두지 않습니다 |
+| `worker/` | 비서의 AI 호출을 중계하는 Cloudflare Worker(`/api/ask`). API 열쇠를 브라우저에 두지 않기 위한 것 |
 | `test/` | 테스트 |
 | `JOURNEY.md`, `DESIGN.md`, `ALGORITHM.md` | 화면 구조·문구, 디자인 토큰, 계산 방법 문서 |
 
@@ -72,3 +73,16 @@ npm run deploy
 ```
 
 `build-pages.js`가 화면이 쓰는 파일만 `dist/`로 모으고 Cloudflare에 올립니다. Cloudflare 로그인(`npx wrangler login`)이 먼저 필요합니다.
+
+### 비서를 실제 AI에 연결하기
+
+입주민 데모의 비서는 Anthropic API 열쇠가 있으면 실제 AI(Claude)가 답하고, 없으면 준비된 응답으로 답합니다. 어느 쪽이든 숫자는 같은 계산 도구에서 나옵니다.
+
+```bash
+npx wrangler secret put ANTHROPIC_API_KEY   # 물으면 열쇠를 붙여 넣습니다. 배포본에 바로 적용됩니다
+```
+
+- 열쇠는 Cloudflare에만 저장됩니다. 코드·저장소·브라우저에는 들어가지 않습니다.
+- 내 컴퓨터에서 AI까지 시험하려면 `.dev.vars` 파일에 `ANTHROPIC_API_KEY=...` 한 줄을 넣고 `npm run preview`로 띄웁니다(`.dev.vars`는 저장소에 올라가지 않습니다). `npm start`의 정적 서버에서는 항상 준비된 응답입니다.
+- 질문 하나마다 API 사용료가 듭니다(모델 `claude-opus-5-5`, 질문당 호출 2회 안팎). 공개 주소라 누구나 물을 수 있으니, 사용량 한도는 Anthropic 콘솔에서 걸어 두는 것을 권합니다.
+- 안전 분류기가 요청을 거절하면 권장 모델로 다시 시도하는 설정(fallback)을 켜 두었습니다.
