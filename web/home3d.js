@@ -2,12 +2,13 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { building, unitFromQuery, deriveUnit } from '../src/building.js';
-import { createLiveTwin, solarGainKw } from '../src/live.js';
-import { outdoorTemp } from '../src/weather.js';
+import { createLiveTwin } from '../src/live.js';
+import { makeWeather, DAYS_IN_MONTH, monthLabel } from '../src/weather.js';
+import { sunAt, moonAt } from '../src/sky.js';
 import { cost, elecTiers } from '../src/tariff.js';
 import { buildShell, buildDevice, buildCustom, furniture, place, disposeModel, WALL_H } from './models.js';
 import { layoutFor, planFor } from './layouts.js';
-import { planOf, makeGrid, skyFactors, daylight, sunMask, distanceField, windowPoints, tempField, ventField } from '../src/field.js';
+import { planOf, makeGrid, skyFactors, daylight, sunMask, distanceField, windowPoints, tempField, ventField, skyLux, windowFlux } from '../src/field.js';
 
 const $ = (id) => document.getElementById(id);
 const fmt = (x, d = 0) => x.toLocaleString('ko-KR', { maximumFractionDigits: d, minimumFractionDigits: d });
@@ -65,25 +66,20 @@ sun.target.position.set(CX, 0, CZ);
 scene.add(ambient, sun, sun.target);
 
 // ---- 해·달 궤적 돔 (입구 화면 web/entry.js와 같은 방식). 집 위 반구에 서울 위도의 태양 고도·방위를 그린다. 평면 좌표: 남 = −x, 동 = +z
-// 화면 연출 전용이다: 열 계산의 햇빛 취득(src/live.js solarGainKw)은 이 값을 쓰지 않는다
+// 위치는 src/sky.js가 날짜와 시각에서 계산한다. 화면의 해·달, 채광 층, 일사 취득(창으로 들어오는 햇빛)이 같은 값을 쓴다. 달은 연출용(근사)이다
 const LAT = 37.5 * Math.PI / 180, DOME = 5.8 * SPAN;
-const decOf = (m) => (23.44 * Math.PI / 180) * Math.sin((2 * Math.PI * (284 + 15 + 30.4 * m)) / 365); // 그 달 15일의 태양 적위(m: 0 = 1월)
-const skyDir = (hr, dec) => {
-  const Hn = ((hr - 12) * 15) * Math.PI / 180, el = Math.asin(Math.sin(LAT) * Math.sin(dec) + Math.cos(LAT) * Math.cos(dec) * Math.cos(Hn));
-  const az = Math.atan2(Math.sin(Hn), Math.cos(Hn) * Math.sin(LAT) - Math.tan(dec) * Math.cos(LAT)); // 남쪽 기준, 서쪽이 +
-  return { el, v: new THREE.Vector3(-Math.cos(el) * Math.cos(az), Math.sin(el), -Math.cos(el) * Math.sin(az)) };
-};
+const vec = (p) => new THREE.Vector3(p.x, p.y, p.z);
 const dial = new THREE.Group();
 dial.position.set(CX, 0, CZ);
 scene.add(dial);
 const sunPath = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineDashedMaterial({ color: 0xf2c98a, dashSize: 0.35, gapSize: 0.25, transparent: true, opacity: 0.6 }));
 dial.add(sunPath);
-let pathDec = null;
-function setSunPath(dec) { // 계절(달)을 바꾸면 궤적이 높아지거나 낮아진다
-  if (dec === pathDec) return;
-  pathDec = dec;
+let pathDay = null;
+function setSunPath(n) { // 날짜가 바뀌면 궤적이 높아지거나 낮아진다(n = 2024-01-01부터의 날수)
+  if (n === pathDay) return;
+  pathDay = n;
   const pts = [];
-  for (let h = 0; h <= 24; h += 0.1) { const s = skyDir(h, dec); if (s.el > 0) pts.push(s.v.clone().multiplyScalar(DOME)); }
+  for (let h = 0; h <= 24; h += 0.1) { const s = sunAt(n, h, LAT); if (s.el > 0) pts.push(vec(s).multiplyScalar(DOME)); }
   sunPath.geometry.dispose(); // 여름은 낮이 길어 점이 늘어난다: 버퍼를 새로 만든다
   sunPath.geometry = new THREE.BufferGeometry().setFromPoints(pts);
   sunPath.computeLineDistances();
@@ -220,9 +216,20 @@ function placeCustom(c) {
 
 const label = (id) => (id === 'away' ? '월패드(외출 모드)' : live.devices.find((d) => d.id === id)?.label ?? id);
 const hourOfDay = () => (START_HOUR + live.state.t) % 24;
-const month = () => Number($('month').value);
+// 날짜: 날짜 칸에서 고른 날에 시작해 하루씩 넘어간다. 달력은 날씨 자료와 같다(2024-01 ~ 2025-12, 윤일 없음). 끝에 닿으면 처음으로 돌아간다
+const WEATHER = makeWeather(params, 24), TOTAL_DAYS = 2 * 365; // [월][일][시] 기상청 서울 관측에서 만든 시간별 기온(+ 그날의 습도)
+const daysBefore = (m) => 365 * Math.floor(m / 12) + DAYS_IN_MONTH.slice(0, m % 12).reduce((s, n) => s + n, 0);
+const startDay = () => { const [y, mo, d] = ($('date').value || '2025-01-15').split('-').map(Number); return daysBefore((y - 2024) * 12 + mo - 1) + Math.min(d, DAYS_IN_MONTH[mo - 1]) - 1; };
+const today = () => { // { n: 2024-01-01부터의 날수, m: 시나리오 월 번호, d: 그 달의 날(0부터) }
+  const n = (startDay() + Math.floor((START_HOUR + live.state.t) / 24)) % TOTAL_DAYS;
+  let m = 0, d = n;
+  while (d >= DAYS_IN_MONTH[m % 12]) d -= DAYS_IN_MONTH[m++ % 12];
+  return { n, m, d };
+};
+const month = () => today().m;
 const weather = () => params.weather.presets.find((w) => w.id === $('wx').value);
-const toutAt = (h) => outdoorTemp(params, month(), h, weather().offsetC + Number($('wxOffset').value));
+// 바깥 기온: 그 날짜의 관측값으로 만든 시간별 곡선(시각 사이는 잇는다) + 날씨 선택의 보정
+const toutAt = (h) => { const { m, d } = today(), day = WEATHER[m][d], a = Math.floor(h) % 24, f = h - Math.floor(h); return day[a] * (1 - f) + day[(a + 1) % 24] * f + weather().offsetC + Number($('wxOffset').value); };
 const isOn = (id) => (id === 'away' ? live.state.away : live.state.on[id]);
 function toggle(id) {
   if (id === 'away') live.setAway(!live.state.away);
@@ -261,6 +268,13 @@ const F = params.field;
 const FPLAN = planOf({ walls: PLAN.walls, windows: PLAN.windows.map((w) => ({ ...w, headM: w.headM ?? TPL.clearHeightM })) });
 const GRID = makeGrid(ROOMS, F.cellM), UNHEATED = ROOMS.map((r) => !!r.unheated);
 const SKYF = skyFactors(GRID, FPLAN); // 기하만의 함수라 한 번만
+// 일사 취득(kW): 크기는 이 세대의 설계 최대값에 묶고, 시각·계절·창 방향·날씨에 따른 변화는 창 기하에서 가져온다(field.js windowFlux)
+//   = 설계 최대 일사 × 지금 창으로 들어오는 햇빛 ÷ 한 해 중 맑은 날의 최대값. 그래서 날짜를 바꾸면 채광뿐 아니라 실내 온도·난방 부하도 따라 바뀐다
+// 월간 트윈(src/twin.js)은 여전히 달과 무관한 설계 일사 곡선을 쓴다(요금 계산의 토대는 바꾸지 않았다)
+const fluxAt = (sun, solar) => windowFlux(FPLAN, sun, skyLux(F.daylight, Math.sin(sun.el), solar), [CX, CZ]);
+let FLUX_MAX = 0;
+for (let n = 0; n < 365; n += 5) for (let h = 6; h <= 18; h += 0.5) FLUX_MAX = Math.max(FLUX_MAX, fluxAt(sunAt(n, h, LAT), 1));
+const solarNow = (n, hr) => (params.weather.solarGainPeakKw * fluxAt(sunAt(n, hr, LAT), weather().solar)) / FLUX_MAX;
 const DIST = { win: distanceField(GRID, FPLAN, windowPoints(FPLAN, F.cellM / 2)), ac: distanceField(GRID, FPLAN, [PLACE.ac.at]), vent: distanceField(GRID, FPLAN, [PLACE.vent.at]) };
 // 격자 하나를 바닥 바로 위에 얹는 그림(칸 하나 = 화소 하나, 화소 사이는 부드럽게 이어 그린다)
 function surface(grid) {
@@ -337,10 +351,8 @@ function updateField() {
   COARSE.mesh.visible = !!L && kind !== 'light';
   $('legend').hidden = !L;
   if (!L) return void (fieldNow = null);
-  const hr = hourOfDay(), w = weather(), S = skyDir(hr, decOf(month())), sinEl = Math.max(0, Math.sin(S.el)), cosEl = Math.cos(S.el);
-  // 바깥 조도: 직달 = 수직 직달 조도 × 날씨의 일사 비율 × sin(고도). 천공은 흐려도 절반은 남고 해가 낮으면 준다(근사)
-  const sky = { directLux: F.daylight.directNormalLux * w.solar * sinEl, diffuseLux: F.daylight.diffuseHorizLux * (0.5 + 0.5 * w.solar) * Math.sqrt(sinEl), glassT: F.daylight.glassT };
-  const sunDir = { el: S.el, dx: S.v.x / cosEl, dz: S.v.z / cosEl };
+  const hr = hourOfDay(), w = weather(), now = today(), S = sunAt(now.n, hr, LAT), sinEl = Math.max(0, Math.sin(S.el));
+  const sky = skyLux(F.daylight, Math.sin(S.el), w.solar), sunDir = S; // 바깥 조도와 해 방향(그 날짜·시각)
   const day = kind === 'vent' ? null : daylight(GRID, FPLAN, sunDir, sky, SKYF);
   const s = live.state, u = params.unit.design, tout = s.Tout ?? toutAt(hr);
   const heatKw = (s.power['gas:heating'] ?? 0) * params.gasKwhPerM3 * u.boilerEff; // 보일러가 바닥에 넣는 열
@@ -348,7 +360,7 @@ function updateField() {
     : kind === 'temp' ? tempField(GRID, DIST, { Tin: s.Tin, Tout: tout, heatKw, coolLoad: Math.min(1, ((s.power.ac ?? 0) * u.acCop) / u.acMaxKw), sun: day.sun.map((x) => x * w.solar * sinEl) }, F.temp, UNHEATED)
     : ventField(GRID, DIST.vent, s.on.vent, F.vent.lenM);
   if (kind === 'light') { // 그림은 촘촘한 격자로: 천공광은 이어 붙인 계수, 볕 든 자리는 촘촘한 칸마다 다시 판정
-    const key = [Math.round(hr * 60), month(), w.id].join();
+    const key = [Math.round(hr * 60), now.n, w.id].join();
     if (key !== sharpKey) {
       sharpKey = key;
       const mask = sky.directLux > 0 ? sunMask(FINE, FPLAN, sunDir, sky.glassT) : null;
@@ -397,7 +409,8 @@ function frame(now) {
     let dt = realDt * Number($('speed').value);
     while (dt > 1e-9) {
       const h = Math.min(dt, 1 / 12), hr = hourOfDay();
-      live.step(h, toutAt(hr), solarGainKw(params, hr, weather().solar));
+      const { n, m, d } = today();
+      live.step(h, toutAt(hr), solarNow(n, hr), WEATHER[m][d].w); // 그날의 바깥 습도비도 넘긴다(냉방 중 제습 부하, 월간 트윈과 같은 식)
       dt -= h;
       if (live.state.t >= nextSample) {
         history.push({ t: live.state.t, kw: elecKw(live.state.power), tin: live.state.Tin, tout: live.state.Tout });
@@ -417,16 +430,18 @@ const SKY = { day: new THREE.Color(0xcfe3f5), overcast: new THREE.Color(0xc2c6cb
 function update3d(realDt) {
   const hr = hourOfDay(), w = weather();
   // 해는 그 달의 실제 궤적을 따라 돌고(동 → 남 → 서), 지면 달이 반대편에서 뜬다. 빛·그림자는 보이는 쪽(낮엔 해, 밤엔 달)에서 온다
-  const dec = decOf(month());
-  setSunPath(dec);
-  const S = skyDir(hr, dec), Mo = skyDir((hr + 12) % 24, -dec), up = S.el > 0;
-  const day = Math.max(0, Math.sin(S.el)) / Math.sin(Math.PI / 2 - LAT + dec); // 그 달 남중 고도 대비 0~1
+  const { n } = today(), sunP = sunAt(n, hr, LAT), moonP = moonAt(n, hr, LAT);
+  setSunPath(n);
+  const S = { el: sunP.el, v: vec(sunP) }, Mo = { el: moonP.el, v: vec(moonP) }, up = S.el > 0;
+  const day = Math.max(0, Math.sin(S.el)) / Math.sin(Math.PI / 2 - LAT + sunP.dec); // 그날 남중 고도 대비 0~1
   const dusk = Math.max(0, 1 - Math.abs(S.el) / 0.2); // 해 뜨고 질 무렵
   sunOrb.position.copy(S.v).multiplyScalar(DOME); sunOrb.visible = S.el > -0.05;
-  moonOrb.position.copy(Mo.v).multiplyScalar(DOME); moonOrb.visible = Mo.el > -0.05 && !up;
+  moonOrb.position.copy(Mo.v).multiplyScalar(DOME); moonOrb.visible = Mo.el > -0.05 && moonP.lit > 0.03; // 달은 위상에 따라 낮에도 떠 있다(그믐 무렵에는 보이지 않는다)
+  moonOrb.children[0].material.color.setScalar(up ? 0.75 : 0.35 + 0.65 * moonP.lit);
+  moonOrb.children[1].material.opacity = up ? 0.1 : 0.15 + 0.85 * moonP.lit; // 밝은 면이 클수록 빛무리가 짙다
   sunOrb.children[1].material.opacity = 0.35 + 0.65 * w.solar; // 흐리면 해 빛무리가 옅어진다
-  sun.position.set(CX, 0, CZ).addScaledVector(up ? S.v : Mo.v, 14 * SPAN);
-  sun.intensity = up ? 0.3 + 1.6 * day * (0.25 + 0.75 * w.solar) : 0.08 + 0.2 * Math.max(0, Math.sin(Mo.el)); // 달빛은 약하게: 밤이 밤처럼 보이고 켠 조명이 드러난다
+  sun.position.set(CX, 0, CZ).addScaledVector(up ? S.v : Mo.el > 0.05 ? Mo.v : new THREE.Vector3(0, 1, 0), 14 * SPAN); // 달도 없는 밤은 위에서 아주 약하게
+  sun.intensity = up ? 0.3 + 1.6 * day * (0.25 + 0.75 * w.solar) : 0.08 + 0.2 * Math.max(0, Math.sin(Mo.el)) * moonP.lit; // 달빛은 약하게: 밤이 밤처럼 보이고 켠 조명이 드러난다
   sun.color.setHSL(up ? 0.09 : 0.6, up ? 0.15 + 0.7 * dusk : 0.35, up ? 0.82 + 0.1 * day : 0.78);
   ambient.intensity = 0.3 + 0.55 * day;
   SKY.tmp.copy(SKY.overcast).lerp(SKY.day, w.solar);
@@ -495,7 +510,7 @@ function renderPanelStatic() {
 function renderPanel() {
   const s = live.state, p = s.power, hr = hourOfDay();
   const day = Math.floor((START_HOUR + s.t) / 24) + 1;
-  $('clock').textContent = `${day}일차 ${hhmm(hr)} · ${weather().label} · 외기 ${fmt(s.Tout ?? toutAt(hr), 1)}℃ · 실내 ${fmt(s.Tin, 1)}℃`;
+  $('clock').textContent = `${monthLabel(today().m)} ${today().d + 1}일 ${hhmm(hr)} · ${weather().label} · 외기 ${fmt(s.Tout ?? toutAt(hr), 1)}℃ · 실내 ${fmt(s.Tin, 1)}℃`;
   $('kw').innerHTML = `${fmt(elecKw(p), 2)} <span class="unit">kW</span>`;
   $('gasNow').innerHTML = `${fmt(gasRate(p), 2)} <span class="unit">m³/h</span>`;
   const u = params.unit.design;
@@ -590,7 +605,7 @@ addEventListener('resize', resize);
 $('play').addEventListener('click', () => { playing = !playing; $('play').textContent = playing ? '일시정지' : '재생'; });
 $('reset').addEventListener('click', reset);
 $('hh').addEventListener('change', reset);
-$('month').addEventListener('change', reset);
+$('date').addEventListener('change', reset);
 $('layer').addEventListener('click', (e) => { const b = e.target.closest('[data-layer]'); if (b) setLayer(b.dataset.layer); });
 $('wxOffset').addEventListener('input', () => ($('wxOffsetOut').textContent = `${$('wxOffset').value > 0 ? '+' : ''}${$('wxOffset').value}℃`));
 

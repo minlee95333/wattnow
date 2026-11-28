@@ -100,11 +100,11 @@
   <div id="labels"></div>
   <div id="toolbar">
     <div class="toolbar">
-      <label class="field">계절 <select id="month"><option value="0">1월 (겨울)</option><option value="3">4월 (봄)</option><option value="6">7월 (여름)</option><option value="9">10월 (가을)</option></select></label>
+      <label class="field">날짜 <input id="date" type="date" min="2024-01-01" max="2025-12-31" value="2025-01-15"></label>
       <label class="field">가구 <select id="hh"></select></label>
       <span class="sep" aria-hidden="true"></span>
       <button id="play" type="button" class="btn ghost">일시정지</button>
-      <label class="field">속도 <select id="speed"><option value="0.01667">1초 = 1분</option><option value="0.1667" selected>1초 = 10분</option><option value="1">1초 = 1시간</option></select></label>
+      <label class="field">속도 <select id="speed"><option value="0.01667">1초 = 1분</option><option value="0.1667" selected>1초 = 10분</option><option value="1">1초 = 1시간</option><option value="24">1초 = 1일</option></select></label>
       <button id="reset" type="button" class="btn ghost">처음부터</button>
       <span class="sep" aria-hidden="true"></span>
       <!-- 겹쳐 보기: 고를 것이 늘 보이게 단추로 둔다. 냉난방·환기를 켜면 해당 층으로 저절로 바뀐다(home3d.js toggle) -->

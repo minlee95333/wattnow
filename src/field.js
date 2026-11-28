@@ -103,6 +103,29 @@ export function sunMask(grid, plan, sun, glassT) {
   return out;
 }
 
+// 바깥 조도(lux): c = params.field.daylight, sinEl = sin(해 고도), solar = 날씨의 일사 비율(맑음 1)
+//   directNormal = 해를 정면으로 본 면의 직달 조도, directLux = 수평면의 직달 조도(× sin 고도), diffuseLux = 수평면의 천공 조도.
+//   천공은 흐려도 절반은 남고 해가 낮으면 준다고 본다(근사)
+export function skyLux(c, sinEl, solar) {
+  const up = Math.max(0, sinEl), directNormal = up > 0 ? c.directNormalLux * solar : 0;
+  return { directNormal, directLux: directNormal * up, diffuseLux: c.diffuseHorizLux * (0.5 + 0.5 * solar) * Math.sqrt(up), glassT: c.glassT };
+}
+
+// 창으로 들어오는 햇빛의 양(상대값, lux·㎡): 창마다 면적 × 유리 투과율 × (창 면에 수직인 직달 성분 + 천공의 절반).
+// 창의 바깥쪽은 평면 중심(center)에서 먼 쪽으로 본다. 다른 건물·발코니 난간의 가림은 넣지 않았다.
+// 실시간 트윈의 일사 취득은 "설계 최대값 × 이 값 ÷ 한 해 중 맑은 날의 최대값"으로 쓴다: 크기는 설계값에 묶어 두고, 시각·계절·창 방향에 따른 변화만 기하에서 가져온다
+export function windowFlux(plan, sun, sky, center) {
+  let flux = 0;
+  for (const w of plan.windows) {
+    const [x1, z1, x2, z2] = w.seg, len = Math.hypot(x2 - x1, z2 - z1);
+    let nx = (z2 - z1) / len, nz = -(x2 - x1) / len;
+    if (nx * ((x1 + x2) / 2 - center[0]) + nz * ((z1 + z2) / 2 - center[1]) < 0) (nx = -nx), (nz = -nz);
+    const facing = sun.el > 0 ? Math.max(0, Math.cos(sun.el) * (nx * sun.dx + nz * sun.dz)) : 0;
+    flux += len * (w.headM - w.sillM) * sky.glassT * (sky.directNormal * facing + 0.5 * sky.diffuseLux);
+  }
+  return flux;
+}
+
 // 문을 지나 걸어가는 거리(m): sources [[x,z], ...]에서 격자 4방향으로 퍼져 나간다. 벽과 창(유리)은 막고 문 자리는 지난다. 못 가는 칸은 Infinity
 export function distanceField(grid, plan, sources) {
   const { n, nx, cell, room } = grid, blockers = [...plan.walls, ...plan.windows.map((w) => w.seg)];
