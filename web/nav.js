@@ -1,12 +1,11 @@
-// 네 화면 공통 이동 메뉴. <nav class="appnav" data-page="resident|live|analysis|building"></nav> 에 그린다.
+// 세 화면 공통 이동 메뉴. <nav class="appnav" data-page="resident|live|analysis"></nav> 에 그린다.
 // 입주민 호실(?unit=)은 화면을 옮겨도 유지한다.
-import { building, unitFromQuery, listUnits } from '../src/building.js';
+import { building, unitFromQuery } from '../src/building.js';
 
 const PAGES = [
   { id: 'resident', label: '입주민 앱', href: '/web/resident.html' },
   { id: 'live', label: '우리 집 3D', href: '/web/live.html' },
   { id: 'analysis', label: '월간 대조', href: '/web/index.html', tag: '분석' },
-  { id: 'building', label: '동 시뮬레이터', href: '/web/building.html', tag: '분석' },
 ];
 
 const nav = document.querySelector('nav.appnav');
@@ -18,5 +17,5 @@ if (nav) {
   nav.dataset.surface = 'gauge'; // 랜딩 상단 바와 같은 계기 표면(tokens.css)
   nav.innerHTML = `<a class="brand" href="/web/entry.html" title="와트나우 처음 화면">와트나우</a>
     ${PAGES.slice(0, 2).map(tab).join('')}<span class="sep" aria-hidden="true"></span>${PAGES.slice(2).map(tab).join('')}
-    <span class="unit">${nav.dataset.page === 'building' ? `<b>${building.building.label.split(' ')[0]}</b> ${listUnits().length}세대` : `<b>${building.building.label.split(' ')[0]} ${unit.label}</b>`}<span class="demo">합성 데이터 데모</span></span>`;
+    <span class="unit"><b>${building.building.label.split(' ')[0]} ${unit.label}</b><span class="demo">합성 데이터 데모</span></span>`;
 }
