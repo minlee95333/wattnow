@@ -4,7 +4,7 @@
   "attribution": "Rule subset ported from Impeccable (pbakaus/impeccable), Apache-2.0, with modifications — see file header. Catalog: references/visual/ai-tells.md.",
   "status": "ran",
   "sources": [
-    "C:/Users/wf/바탕 화면/현대건설 AI해커톤/twin/.design-foundations/build/phase-4-dashboard.html"
+    ".design-foundations/build/2026-11-29-wattnow-ops-mock.html"
   ],
   "rules": 16,
   "findings": [],

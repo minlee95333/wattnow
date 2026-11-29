@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>와트나우 운영 화면 · 목업</title>
+<link rel="icon" href="data:,">
+<!-- 버려도 되는 방향 확인용 목업(styled). 계획: .design-foundations/plans/2026-11-29-wattnow-ops.md
+     704호·901호와 합산 숫자 4개는 runBuilding() 기준선 값(합성 데이터), 1204호·1704호·503호는 "예시" 값이다. -->
+<style>
+/* ===== WattNow DESIGN.md token block — 이 블록을 그대로 복사해 쓴다 ===== */
+:root {
+  /* --- 원시 램프 (직접 참조 금지, 별칭으로만) --- */
+  --slate-bg: #151a1f;      /* B dark accent-2 */
+  --slate-surface: #172330; /* B dark accent-3 */
+  --slate-raise: #192c3e;   /* B dark accent-4 */
+  --slate-line-1: #383c41;  /* B dark neutral-6 */
+  --slate-line-2: #444a50;  /* B dark neutral-7 */
+  --slate-line-3: #5a6169;  /* B dark neutral-8 */
+  --slate-tick: #8a939d;    /* B dark neutral-9 */
+  --slate-text-2: #b2b8be;  /* B dark neutral-11 */
+  --slate-text: #e5e8ec;    /* B dark neutral-12 */
+  --slate-blue-9: #4d97df;  /* B dark accent-9 */
+  --slate-blue-11: #91bce8; /* B dark accent-11 */
+  --amber-fill: #e8a95c;    /* B dark amber-9 */
+  --amber-text-d: #d6b085;  /* B dark amber-11 */
+  --amber-paper-12: #fce3cb;/* A dark accent-12 */
+  --verm-9: #e36749;        /* C dark accent-9 */
+  --paper-1: #fdfdfc;       /* A light neutral-1 */
+  --paper-2: #faf8f7;       /* A light neutral-2 */
+  --paper-3: #f2f0ee;       /* A light neutral-3 */
+  --paper-line-1: #d7d1cb;  /* A light neutral-6 */
+  --paper-line-2: #c9c2bb;  /* A light neutral-7 */
+  --paper-line-3: #b2a9a1;  /* A light neutral-8 */
+  --paper-text-2: #68625d;  /* A light neutral-11 */
+  --paper-text: #302d2b;    /* A light neutral-12 */
+  --paper-blue-3: #e5f2ff;  /* A light blue-3 */
+  --paper-blue-11: #3e678b; /* A light blue-11 */
+  --amber-ink: #8a5514;     /* D light accent-11 */
+  --amber-tint: #ffeddc;    /* D light accent-3 */
+  --verm-11: #924d3c;       /* C light accent-11 */
+  --verm-3: #ffece7;        /* C light accent-3 */
+
+  /* --- 서체 --- */
+  --font-sans: "Pretendard", "Pretendard Variable", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+  --font-num: "Bahnschrift", "DIN Alternate", "Pretendard", "Malgun Gothic", sans-serif;
+
+  /* --- 타입 스케일 (390px → 1440px 유동, 이후 고정) --- */
+  --text-xs: clamp(0.75rem, 0.7268rem + 0.095vw, 0.8125rem);
+  --text-sm: clamp(0.875rem, 0.8518rem + 0.095vw, 0.9375rem);
+  --text-base: clamp(1rem, 0.9768rem + 0.095vw, 1.0625rem);
+  --text-lg: clamp(1.125rem, 1.0786rem + 0.19vw, 1.25rem);
+  --text-xl: clamp(1.3125rem, 1.2429rem + 0.286vw, 1.5rem);
+  --text-2xl: clamp(1.5625rem, 1.4464rem + 0.476vw, 1.875rem);
+  --text-3xl: clamp(1.875rem, 1.6429rem + 0.952vw, 2.5rem);
+  --text-4xl: clamp(2.375rem, 1.5857rem + 3.238vw, 4.5rem);
+  --leading-body: 1.65; --leading-head: 1.2; --leading-display: 1.12; --leading-num: 1;
+  --tracking-display: -0.03em;
+  --measure: 36em;
+
+  /* --- 공간·모양 --- */
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 24px;
+  --space-6: 32px; --space-7: 48px; --space-8: 64px; --space-9: 96px;
+  --gutter: clamp(16px, 0.4286rem + 2.286vw, 40px);  /* 390: 16px → 1440: 40px */
+  --section-pad: clamp(56px, 2.5rem + 3.81vw, 96px);
+  --wrap: 1200px;
+  --radius-sm: 2px;  /* 막대·칩·눈금 캡 */
+  --radius-md: 6px;  /* 버튼·입력·스크림·영수증 윗모서리 */
+  --hairline: 1px;
+  --target-min: 44px;
+
+  /* --- 모션 예산 --- */
+  --dur-micro: 120ms;   /* 누름, 켬/끔 토글 */
+  --dur-state: 220ms;   /* 구간 색 전환, 상태 변화, 펼침 */
+  --dur-count: 480ms;   /* 숫자 롤링(값 트윈) — 표현 순간 전용 */
+  --dur-scene-turn: 90s;/* 3D 대기 회전 1바퀴 (선택, Phase 5) */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);   /* 들어옴·숫자 정착 (landing.html 연속) */
+  --ease-in: cubic-bezier(0.7, 0, 0.84, 0);     /* 나감 */
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);/* 토글·위치 교환 */
+
+  /* --- 스크림 (3D 위 텍스트 판) --- */
+  --scrim: rgba(21, 26, 31, 0.84); /* = --slate-bg @84%, 최소 0.80 */
+}
+
+/* ===== 종이 표면 (기본) + 영수증 ===== */
+:root, [data-surface="paper"], .receipt {
+  --background: var(--paper-3);
+  --surface: var(--paper-2);
+  --surface-raised: var(--paper-1);
+  --surface-hover: var(--paper-1);
+  --border-subtle: var(--paper-line-1);
+  --border: var(--paper-line-2);
+  --border-strong: var(--paper-line-3);  /* 장식 구분선 전용 — 조작 요소 테두리 금지 */
+  --border-field: var(--paper-text-2);   /* 조작 요소 테두리(입력·2차 버튼·토글) ≥3:1 */
+  --text: var(--paper-text);
+  --text-secondary: var(--paper-text-2);
+  --accent-solid: var(--paper-text);      /* 1차 버튼 = 잉크 키 */
+  --accent-solid-hover: var(--paper-text-2);
+  --accent-on-solid: var(--paper-1);
+  --accent-text: var(--paper-blue-11);    /* 링크 */
+  --focus: var(--paper-blue-11);
+  --ruler: var(--paper-text-2);
+  --elec: var(--amber-ink);               /* 전기 값 글자 */
+  --elec-fill: var(--amber-ink);          /* 전기 바늘·막대 */
+  --elec-bg: var(--amber-tint);
+  --tier-1: var(--paper-blue-11);  --tier-1-bg: var(--paper-blue-3);
+  --tier-2: var(--amber-ink);      --tier-2-bg: var(--amber-tint);
+  --tier-3: var(--verm-11);        --tier-3-bg: var(--verm-3);
+  --error-bg: #ffebe9;   --error-solid: #974843;   --error-text: #974843;   /* A light error-3/-11 */
+  --success-bg: #e0f8e0; --success-solid: #337437; --success-text: #337437; /* A light success-3/-11 */
+  --warning-bg: #f9f0dd; --warning-solid: #76602f; --warning-text: #76602f; /* A light warning-3/-11 */
+  --info-bg: #e3f3ff;    --info-solid: #3d6886;    --info-text: #3d6886;    /* A light info-3/-11 */
+  --shadow-receipt: drop-shadow(0 1px 1px rgba(48, 45, 43, 0.08)) drop-shadow(0 10px 22px rgba(48, 45, 43, 0.10));
+  color-scheme: light;
+}
+.receipt { background: var(--surface-raised); color: var(--text); }
+
+/* ===== 계기 표면 (어두움) ===== */
+[data-surface="gauge"] {
+  --background: var(--slate-bg);
+  --surface: var(--slate-surface);
+  --surface-raised: var(--slate-raise);
+  --surface-hover: var(--slate-raise);
+  --border-subtle: var(--slate-line-1);
+  --border: var(--slate-line-2);
+  --border-strong: var(--slate-line-3);  /* 장식 구분선 전용 — 조작 요소 테두리 금지 */
+  --border-field: var(--slate-tick);      /* 조작 요소 테두리(입력·2차 버튼·토글) ≥3:1 */
+  --text: var(--slate-text);
+  --text-secondary: var(--slate-text-2);
+  --accent-solid: var(--slate-text);      /* 1차 버튼 = 종이색 키 */
+  --accent-solid-hover: var(--amber-paper-12);
+  --accent-on-solid: var(--slate-bg);
+  --accent-text: var(--slate-blue-11);    /* 링크 */
+  --focus: var(--slate-blue-11);
+  --ruler: var(--slate-tick);
+  --elec: var(--amber-text-d);
+  --elec-fill: var(--amber-fill);         /* 계기 주 값·바늘 */
+  --elec-bg: #2a2014;                     /* B dark amber-3 */
+  --tier-1: var(--slate-blue-9);   --tier-1-bg: #172330;
+  --tier-2: var(--amber-fill);     --tier-2-bg: #2a2014;
+  --tier-3: var(--verm-9);         --tier-3-bg: #311c16; /* C dark accent-3 */
+  --error-bg: #331a18;   --error-solid: #e1524f;   --error-text: #f49c95;   /* B dark error-3/-9/-11 */
+  --success-bg: #152715; --success-solid: #5ad664; --success-text: #88cb8a; /* B dark success */
+  --warning-bg: #282113; --warning-solid: #dbb155; --warning-text: #cdb482; /* B dark warning */
+  --info-bg: #17242d;    --info-solid: #5baee5;    --info-text: #90bedf;    /* B dark info */
+  --shadow-receipt: none; /* 잉크 위 종이는 이미 최대 대비 — 그림자 불필요 */
+  color-scheme: dark;
+  background: var(--background);
+  color: var(--text);
+}
+
+/* ===== 모션 축소 ===== */
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur-micro: 0.01ms; --dur-state: 0.01ms; --dur-count: 0.01ms; }
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+/* ===== 토큰 블록 끝. 아래부터는 의미 별칭만 쓴다 ===== */
+
+/* --- 바탕 (web/landing.css와 같은 규칙) --- */
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; font-family: var(--font-sans); font-size: var(--text-base); line-height: var(--leading-body); background: var(--background); color: var(--text); word-break: keep-all; overflow-wrap: break-word; }
+h1, h2, h3, p, ul, ol { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+a { color: var(--accent-text); }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.wrap { max-width: var(--wrap); margin: 0 auto; padding: 0 var(--gutter); }
+.num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+.nb { white-space: nowrap; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.badge { display: inline-block; padding: 0 var(--space-2); border: 1px solid var(--border-field); border-radius: var(--radius-sm); font-size: var(--text-xs); font-weight: 400; line-height: 1.6; color: var(--text); white-space: nowrap; }
+.badge.sim { border-style: dashed; } /* 합성·예시 = 점선 + 글자 */
+/* 상태 표시: 모양(!) + 문장. 색에만 기대지 않는다 */
+.ico { flex: none; display: inline-grid; place-items: center; width: 1.25em; height: 1.25em; border-radius: var(--radius-sm); background: var(--warning-solid); color: var(--surface-raised); font-style: normal; font-weight: 800; font-size: 0.9em; line-height: 1; }
+
+/* --- 상단 띠 --- */
+.bar { border-bottom: 1px solid var(--border-subtle); }
+.bar .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-4); min-height: 56px; }
+.logo { display: inline-flex; align-items: center; min-height: var(--target-min); font-size: var(--text-lg); font-weight: 800; color: var(--text); text-decoration: none; }
+.who { font-size: var(--text-sm); color: var(--text-secondary); }
+.bar .badge { margin-left: auto; }
+
+/* --- 제목 줄 --- */
+.head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-4); padding: var(--space-6) 0 var(--space-4); }
+.head h1 { font-size: var(--text-2xl); line-height: var(--leading-head); font-weight: 700; }
+.head p { font-size: var(--text-base); color: var(--text-secondary); }
+
+/* --- 구획 1: 합산 숫자 4개 (머리줄 2px 잉크 + 계산 근거 행) --- */
+.sums { border-top: 2px solid var(--text); border-bottom: 1px solid var(--border-subtle); }
+.sum { padding: var(--space-4) 0; }
+.sum + .sum { border-top: 1px solid var(--border-subtle); }
+.sum .k { font-size: var(--text-sm); color: var(--text-secondary); }
+.sum .v { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-4); margin-top: var(--space-1); font-size: var(--text-3xl); line-height: 1.15; font-weight: 600; }
+.sum .v small { margin-left: var(--space-1); font-family: var(--font-sans); font-size: var(--text-lg); font-weight: 600; }
+.sum .v .m { margin-right: var(--space-1); font-size: var(--text-sm); font-weight: 400; line-height: 0; color: var(--text-secondary); }
+.sum .basis { margin-top: var(--space-2); padding-top: var(--space-2); border-top: 1px dotted var(--border); font-size: var(--text-sm); line-height: 1.5; color: var(--text-secondary); }
+.sum .cav { margin-top: var(--space-1); font-size: var(--text-xs); line-height: 1.5; color: var(--text-secondary); }
+@media (min-width: 60em) {
+  .sums { display: grid; grid-template-columns: 0.85fr 1.3fr 0.85fr 1.3fr; }
+  .sum { padding: var(--space-4) var(--space-5) var(--space-5); }
+  .sum + .sum { border-top: 0; border-left: 1px solid var(--border-subtle); }
+  .sum:first-child { padding-left: 0; }
+  .sum:last-child { padding-right: 0; }
+}
+
+/* --- 점검 요청 N건 (구획 3의 닻) --- */
+.reqline { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); padding: var(--space-3) 0; border-bottom: 1px solid var(--border-subtle); }
+.reqline strong { display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--text-lg); font-weight: 700; }
+.reqline .sub { font-size: var(--text-sm); color: var(--text-secondary); }
+
+/* --- 구획 2·3 --- */
+.work { display: grid; gap: var(--space-7); padding: var(--space-7) 0 var(--space-8); }
+@media (min-width: 60em) { .work { grid-template-columns: 38fr 62fr; gap: var(--space-8); align-items: start; } }
+.work > section { min-width: 0; }
+.rhead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-3); padding-bottom: var(--space-3); border-bottom: 1px solid var(--border); }
+.rhead h2 { font-size: var(--text-xl); line-height: var(--leading-head); font-weight: 700; }
+.rhead p { font-size: var(--text-sm); color: var(--text-secondary); }
+
+/* 구획 2: 동 단면도 — 층 × 호 격자. 건물 외곽선만 --ruler, 층은 점선 */
+.sect { width: 100%; max-width: 26rem; margin-top: var(--space-4); border-collapse: separate; border-spacing: 0; table-layout: fixed; }
+.sect .ax { width: 2.75rem; }
+.sect th { font-size: var(--text-xs); font-weight: 400; line-height: 1.2; color: var(--text-secondary); }
+.sect thead th { padding-bottom: var(--space-1); }
+.sect tbody th { padding-right: var(--space-2); text-align: right; white-space: nowrap; }
+.sect td { position: relative; height: 1.5rem; padding: 0; background: var(--surface-raised); border-top: 1px dotted var(--border); border-left: 1px solid var(--border-subtle); }
+.sect td.l { border-left: 1px solid var(--ruler); }
+.sect td:last-child { border-right: 1px solid var(--ruler); }
+.sect tbody tr:first-child td { border-top: 1px solid var(--ruler); }
+.sect tbody tr:last-child td { border-bottom: 1px solid var(--ruler); }
+.sect td.cm { background: transparent; text-align: center; font-size: var(--text-xs); line-height: 1.4; color: var(--text-secondary); }
+.sect td.rq a { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: var(--space-1); background: var(--warning-bg); border: 2px solid var(--warning-solid); border-radius: var(--radius-sm); font-size: var(--text-xs); font-weight: 700; line-height: 1; color: var(--text); text-decoration: none; }
+.sect td.rq a::after { content: ""; position: absolute; inset: -14px 0; } /* 누르는 영역 44px 이상 */
+@media (min-width: 44em) { .sect td { height: 1.625rem; } }
+.legend { display: grid; gap: var(--space-1); margin-top: var(--space-4); font-size: var(--text-sm); line-height: 1.5; color: var(--text-secondary); }
+.legend li { display: flex; align-items: center; gap: var(--space-2); }
+.sw { flex: none; display: inline-grid; place-items: center; width: 2rem; height: 1.125rem; background: var(--surface-raised); border: 1px solid var(--border); font-size: var(--text-xs); }
+.sw.rq { background: var(--warning-bg); border: 2px solid var(--warning-solid); border-radius: var(--radius-sm); }
+
+/* 구획 3: 점검 요청 목록 — 원인별 묶음, 행은 점선 */
+.grp { margin-top: var(--space-5); }
+.grp + .grp { margin-top: var(--space-7); }
+.gtop { padding-bottom: var(--space-3); border-bottom: 1px solid var(--border-subtle); }
+.ghead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--space-3); }
+.ghead h3 { font-size: var(--text-lg); line-height: 1.4; font-weight: 700; }
+.ghead p { font-size: var(--text-sm); color: var(--text-secondary); }
+.obs { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); margin-top: var(--space-1); font-size: var(--text-sm); }
+.row { display: grid; gap: var(--space-1) var(--space-4); padding: var(--space-4) 0; border-bottom: 1px dotted var(--border); scroll-margin-top: var(--space-4); }
+.row:target { margin: 0 calc(-1 * var(--space-2)); padding-left: var(--space-2); padding-right: var(--space-2); background: var(--warning-bg); } /* 격자에서 누른 세대 = 형광펜 띠 */
+.row .unit { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-lg); font-weight: 700; line-height: 1.4; }
+.row .src { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); font-size: var(--text-sm); color: var(--text-secondary); }
+.row .what { font-weight: 600; }
+.row .basis, .row .est { font-size: var(--text-sm); color: var(--text-secondary); }
+.row .amt { font-size: var(--text-sm); color: var(--text-secondary); white-space: nowrap; }
+.row .amt b { font-size: var(--text-lg); font-weight: 600; color: var(--text); }
+@media (min-width: 44em) {
+  .row { grid-template-columns: 5.5rem 1fr auto; align-items: start; }
+  .row .amt { text-align: right; }
+}
+.fine { margin-top: var(--space-5); font-size: var(--text-sm); color: var(--text-secondary); }
+</style>
+</head>
+<body>
+
+<header class="bar">
+  <div class="wrap">
+    <a class="logo" href="#" aria-label="와트나우 처음 화면으로">와트나우</a>
+    <span class="who">운영 화면</span>
+    <span class="badge sim">합성 데이터와 모의 고지서</span>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="head">
+    <h1>101동 운영 현황 <span class="nb">· <span class="num">2025</span>년 <span class="num">12</span>월</span></h1>
+    <p class="nb"><span class="num">74</span>세대</p>
+  </div>
+
+  <!-- 구획 1: 합산 숫자 4개 -->
+  <section aria-label="이번 달 합산">
+    <ul class="sums">
+      <li class="sum">
+        <p class="k">대조한 세대</p>
+        <p class="v"><span class="nb"><span class="num">74</span><small>세대</small></span></p>
+        <p class="basis">이번 달 고지서와 트윈 계산을 견준 세대</p>
+      </li>
+      <li class="sum">
+        <p class="k">트윈과 고지서의 차이</p>
+        <p class="v">
+          <span class="nb"><span class="m">전기</span><span class="num">3.9%</span></span>
+          <span class="nb"><span class="m">가스</span><span class="num">0.5%</span></span>
+        </p>
+        <p class="basis">세대별 차이의 가운데 값</p>
+      </li>
+      <li class="sum">
+        <p class="k">처방을 따르는 세대</p>
+        <p class="v"><span class="nb"><span class="num">32</span><small>세대</small></span></p>
+        <p class="basis"><span class="num">74</span>세대 중</p>
+      </li>
+      <li class="sum">
+        <p class="k">고지서로 확인한 절감</p>
+        <p class="v"><span class="nb"><span class="num">698,022</span><small>원</small></span></p>
+        <p class="basis"><span class="num">12</span>월 한 달 · 처방 세대 <span class="num">32</span>곳 합계 · 세대당 평균 <span class="num nb">21,813원</span></p>
+        <p class="cav">합성 데이터 · 범위는 실제보다 좁게 나올 수 있어요</p>
+      </li>
+    </ul>
+    <p class="reqline">
+      <strong><i class="ico" aria-hidden="true">!</i><span>점검 요청 <span class="num">5</span>건</span></strong>
+      <span class="sub">보일러 효율 저하 의심 <span class="num">3</span>건 · 대기전력 증가 의심 <span class="num">2</span>건</span>
+    </p>
+  </section>
+
+  <div class="work">
+    <!-- 구획 2: 동 단면도 -->
+    <section aria-labelledby="h-sect">
+      <div class="rhead">
+        <h2 id="h-sect">동 단면도</h2>
+        <p><span class="num">101</span>동 · <span class="num">20</span>층 · 층마다 <span class="num">4</span>호</p>
+      </div>
+      <table class="sect">
+        <caption class="sr">101동 층별 호실 격자. 점검 요청을 접수한 세대만 호실 번호가 표시됩니다.</caption>
+        <colgroup><col class="ax"><col><col><col><col></colgroup>
+        <thead>
+          <tr><th></th><th scope="col"><span class="num">1</span>호</th><th scope="col"><span class="num">2</span>호</th><th scope="col"><span class="num">3</span>호</th><th scope="col"><span class="num">4</span>호</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row"><span class="num">20</span>층</th><td class="l cm" colspan="2" rowspan="3">공용부<br>세대 없음</td><td></td><td></td></tr>
+          <tr><th scope="row"><span class="num">19</span>층</th><td></td><td></td></tr>
+          <tr><th scope="row"><span class="num">18</span>층</th><td></td><td></td></tr>
+          <tr><th scope="row"><span class="num">17</span>층</th><td class="l"></td><td></td><td></td><td class="rq"><a href="#r-1704"><i class="ico" aria-hidden="true">!</i><span class="num nb">1704호</span><span class="sr"> 점검 요청</span></a></td></tr>
+          <tr><th scope="row"><span class="num">16</span>층</th><td class="l"></td><td></td><td></td><td></td></tr>
+          <tr><th scope="row"><span class="num">15</span>층</th><td class="l"></td><td></td><td></td><td></td></tr>
+          <tr><th scope="row"><span class="num">14</span>층</th><td class="l"></td><td></td><td></td><td></td></tr>
+          <tr><th scope="row"><span class="num">13</span>층</th><td class="l"></td><td></td><td></td><td></td></tr>
+          <tr><th scope="row"><span class="num">12</span>층</th><td class="l"></td><td></td><td></td><td class="rq"><a href="#r-1204"><i class="ico" aria-hidden="true">!</i><span class="num nb">1204호</span><span class="sr"> 점검 요청</span></a></td></tr>
+          <tr><th scope="row"><span class="num">11</span>층</th><td class="l"></td><td></td><td></td><td></td></tr>
+          <tr><th scope="row"><span class="num">10</span>층</th><td class="l"></td><td></td><td></td><td></td></tr>
+          <tr><th scope="row"><span class="num">9</span>층</th><td class="l rq"><a href="#r-901"><i class="ico" aria-hidden="true">!</i><span class="num nb">901호</span><span class="sr"> 점검 요청</span></a></td><td></td><td></td><td></td></tr>
+          <tr><th scope="row"><span class="num">8</span>층</th><td class="l"></td><td></td><td></td><td></td></tr>
+          <tr><th scope="row"><span class="num">7</span>층</th><td class="l"></td><td></td><td></td><td class="rq"><a href="#r-704"><i class="ico" aria-hidden="true">!</i><span class="num nb">704호</span><span class="sr"> 점검 요청</span></a></td></tr>
+          <tr><th scope="row"><span class="num">6</span>층</th><td class="l"></td><td></td><td></td><td></td></tr>
+          <tr><th scope="row"><span class="num">5</span>층</th><td class="l"></td><td></td><td class="rq"><a href="#r-503"><i class="ico" aria-hidden="true">!</i><span class="num nb">503호</span><span class="sr"> 점검 요청</span></a></td><td></td></tr>
+          <tr><th scope="row"><span class="num">4</span>층</th><td class="l"></td><td></td><td></td><td></td></tr>
+          <tr><th scope="row"><span class="num">3</span>층</th><td class="l"></td><td></td><td></td><td></td></tr>
+          <tr><th scope="row"><span class="num">2</span>층</th><td class="l"></td><td></td><td></td><td></td></tr>
+          <tr><th scope="row"><span class="num">1</span>층</th><td class="l"></td><td></td><td></td><td></td></tr>
+        </tbody>
+      </table>
+      <ul class="legend">
+        <li><span class="sw rq" aria-hidden="true"><i class="ico">!</i></span>느낌표와 호실 번호: 점검 요청을 접수한 세대</li>
+        <li><span class="sw" aria-hidden="true"></span>빈 칸: 그 밖의 세대 (세대별 정보 없음)</li>
+      </ul>
+    </section>
+
+    <!-- 구획 3: 점검 요청 목록 -->
+    <section id="requests" aria-labelledby="h-req">
+      <div class="rhead">
+        <h2 id="h-req">점검 요청 목록</h2>
+        <p>원인별 묶음</p>
+      </div>
+
+      <section class="grp" aria-labelledby="g-boiler">
+        <div class="gtop">
+        <div class="ghead">
+          <h3 id="g-boiler">보일러 효율 저하 의심</h3>
+          <p>가스 · <span class="num">3</span>건</p>
+        </div>
+        <p class="obs"><span>접수된 <span class="num">3</span>건이 모두 <span class="num">4</span>호 라인에 있어요.</span> <span class="badge sim">예시</span></p>
+        </div>
+        <ol>
+          <li class="row" id="r-704">
+            <p class="unit"><i class="ico" aria-hidden="true">!</i><span class="num nb">704호</span></p>
+            <div>
+              <p class="src"><span class="nb"><span class="num">2025</span>년 <span class="num">12</span>월 고지서 · 가스</span></p>
+              <p class="what">가스가 트윈 계산보다 <span class="num nb">43㎥</span> 많음</p>
+              <p class="basis">고지서 <span class="num nb">227㎥</span> · 계산 <span class="num nb">184㎥</span></p>
+              <p class="est">트윈 추정 · 현장 확인 필요</p>
+            </div>
+            <p class="amt">한 달 약 <b class="num">47,512원</b></p>
+          </li>
+          <li class="row" id="r-1204">
+            <p class="unit"><i class="ico" aria-hidden="true">!</i><span class="num nb">1204호</span></p>
+            <div>
+              <p class="src"><span class="nb"><span class="num">2025</span>년 <span class="num">12</span>월 고지서 · 가스</span> <span class="badge sim">예시</span></p>
+              <p class="what">가스가 트윈 계산보다 <span class="num nb">36㎥</span> 많음</p>
+              <p class="basis">고지서 <span class="num nb">231㎥</span> · 계산 <span class="num nb">195㎥</span></p>
+              <p class="est">트윈 추정 · 현장 확인 필요</p>
+            </div>
+            <p class="amt">한 달 약 <b class="num">39,778원</b></p>
+          </li>
+          <li class="row" id="r-1704">
+            <p class="unit"><i class="ico" aria-hidden="true">!</i><span class="num nb">1704호</span></p>
+            <div>
+              <p class="src"><span class="nb"><span class="num">2025</span>년 <span class="num">12</span>월 고지서 · 가스</span> <span class="badge sim">예시</span></p>
+              <p class="what">가스가 트윈 계산보다 <span class="num nb">29㎥</span> 많음</p>
+              <p class="basis">고지서 <span class="num nb">248㎥</span> · 계산 <span class="num nb">219㎥</span></p>
+              <p class="est">트윈 추정 · 현장 확인 필요</p>
+            </div>
+            <p class="amt">한 달 약 <b class="num">32,043원</b></p>
+          </li>
+        </ol>
+      </section>
+
+      <section class="grp" aria-labelledby="g-standby">
+        <div class="gtop">
+        <div class="ghead">
+          <h3 id="g-standby">대기전력 증가 의심</h3>
+          <p>전기 · <span class="num">2</span>건</p>
+        </div>
+        </div>
+        <ol>
+          <li class="row" id="r-901">
+            <p class="unit"><i class="ico" aria-hidden="true">!</i><span class="num nb">901호</span></p>
+            <div>
+              <p class="src"><span class="nb"><span class="num">2025</span>년 <span class="num">12</span>월 고지서 · 전기</span></p>
+              <p class="what">전기가 트윈 계산보다 <span class="num nb">71kWh</span> 많음</p>
+              <p class="basis">고지서 <span class="num nb">222kWh</span> · 계산 <span class="num nb">151kWh</span></p>
+              <p class="est">트윈 추정 · 현장 확인 필요</p>
+            </div>
+            <p class="amt">한 달 약 <b class="num">11,248원</b></p>
+          </li>
+          <li class="row" id="r-503">
+            <p class="unit"><i class="ico" aria-hidden="true">!</i><span class="num nb">503호</span></p>
+            <div>
+              <p class="src"><span class="nb"><span class="num">2025</span>년 <span class="num">11</span>월 고지서 · 전기</span> <span class="badge sim">예시</span> <span class="badge">입주민 앱에서 방금 접수</span></p>
+              <p class="what">전기가 트윈 계산보다 <span class="num nb">38kWh</span> 많음</p>
+              <p class="basis">고지서 <span class="num nb">186kWh</span> · 계산 <span class="num nb">148kWh</span></p>
+              <p class="est">트윈 추정 · 현장 확인 필요</p>
+            </div>
+            <p class="amt">한 달 약 <b class="num">4,560원</b></p>
+          </li>
+        </ol>
+      </section>
+
+      <p class="fine">접수하지 않은 세대는 합산값에만 들어가고, 세대별 정보는 보이지 않아요.</p>
+    </section>
+  </div>
+</main>
+
+</body>
+</html>

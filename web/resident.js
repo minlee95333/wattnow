@@ -12,6 +12,7 @@ import { building, unitFromQuery, unitById, listUnits, deriveUnit } from '../src
 import { STEPS, ONBOARDING, STORY, chatQuestions, applyOnboarding, restoreState } from './resident-steps.js';
 import { monthVerdict, rewindFlow } from './analysis-core.js';
 import { monthLabel } from '../src/weather.js';
+import { AS_KEY, METER, makeRecord, parseRecords, addRecord } from './as-record.js';
 
 // 입주민의 호실: 건물 모델에서 이 집의 열 제원을 계산해 모든 시뮬레이션에 쓴다. 처음 설정에서 호실을 바꾸면 다시 계산한다
 let UNIT, UNIT_DERIVED;
@@ -19,7 +20,6 @@ function setUnit(u) { UNIT = u; UNIT_DERIVED = deriveUnit(u); }
 setUnit(unitFromQuery(location.search));
 const DONG = building.building.label.split(' ')[0];
 
-const METER = { elec: { label: '전기', unit: 'kWh' }, gas: { label: '가스', unit: 'm³' } };
 const ALERT = {
   // 셋째 칸 = 접수 전에 스스로 해 볼 것(원인이 집 안 기기라 관리사무소보다 먼저 확인할 수 있다)
   waste: ['꺼진 기기가 전기를 쓰고 있어요', '대기전력이나 켜 둔 기기로 보이는 사용이 늘었어요.', '먼저 셋톱박스·충전기·전기장판처럼 늘 꽂아 두는 기기의 전원을 확인해 보세요. 원인을 찾기 어려우면 접수해 주세요.'],
@@ -47,6 +47,21 @@ let answers = []; // 처음 설정 대화에서 고른 답(선택지 번호). �
 const agreed = () => answers.length === CHAT.length && answers.at(-1) === 0; // 대화를 끝냈고 마지막 질문(기록 사용)에 동의했다
 const TABS = [['home', '홈'], ['rx', '처방'], ['fx', '효과'], ['ask', '비서']];
 const asRequested = new Set();
+// 접수: 이 탭의 표시(asRequested)에 더해, 운영 화면(ops.html)이 읽을 기록 한 건을 이 브라우저에 남긴다(JOURNEY.md F8).
+// 숫자는 지금 화면에 보인 대조 결과 그대로다. 저장소를 못 쓰면 운영 화면에만 나타나지 않는다
+function requestAs(key) {
+  asRequested.add(key);
+  const [m, meter] = key.split('-'), mo = result.months[Number(m)];
+  try {
+    const list = parseRecords(localStorage.getItem(AS_KEY), listUnits().map((u) => u.id));
+    localStorage.setItem(AS_KEY, JSON.stringify(addRecord(list, makeRecord({ unit: UNIT.id, month: mo.month, label: mo.label, meter, r: mo.meters[meter] }))));
+  } catch { /* 저장소 없음 */ }
+}
+// 처음부터 다시 시작할 때: 접수 표시와 함께 이 브라우저의 접수 기록도 지운다
+function clearAs() {
+  asRequested.clear();
+  try { localStorage.removeItem(AS_KEY); } catch { /* 저장소 없음 */ }
+}
 let chat = []; // 비서 탭 대화 기록 [{ q, a }] (a가 아직 없으면 답을 쓰는 중). 달이 바뀌면 지움
 let typing = false; // 비서가 답을 쓰는 중(입력 중 점 세 개)
 let pop = 0; // 방금 대화에 붙은 말풍선 수(그것만 들어오는 움직임을 준다)
@@ -246,7 +261,7 @@ function render() {
     if (!flips.delete(m)) flips.add(m);
     learn = null; render(); document.querySelector(`[data-flip="${m}"]`)?.focus();
   }));
-  document.querySelectorAll('[data-as]').forEach((b) => b.addEventListener('click', () => { asRequested.add(b.dataset.as); render(); }));
+  document.querySelectorAll('[data-as]').forEach((b) => b.addEventListener('click', () => { requestAs(b.dataset.as); render(); }));
 }
 
 // 휴대폰 화면을 그린다: 내용, 아래 입력 칸(대화 화면만), 들어오는 움직임(DESIGN.md Motion: transform·opacity만, 길이는 토큰)
@@ -440,7 +455,7 @@ function rxCard(prev) {
 
 // 처음부터 다시 보기: 답·처방·기록을 모두 지우고 처음 설정으로 돌아간다
 $('restart').addEventListener('click', () => {
-  free = false; answers = []; prescribeMonth = declineMonth = null; flips.clear(); asRequested.clear(); step = ONBOARDING[0]; scene = null;
+  free = false; answers = []; prescribeMonth = declineMonth = null; flips.clear(); clearAs(); step = ONBOARDING[0]; scene = null;
   run(); showPhone();
   $('guide').querySelector('[aria-current] .story').focus({ preventScroll: NARROW.matches }); // 누른 단추가 사라지므로 초점을 첫 장면의 다음 단추로 옮긴다
 });
@@ -451,5 +466,5 @@ $('tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-t
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (b) { const inGuide = b.closest('#guide'); go(b.dataset.go); // 좁은 화면에서는 초점을 옮겨도 화면을 설명 쪽으로 다시 끌어내리지 않는다
   if (inGuide) ($('guide').querySelector('[aria-current] .story') ?? $('guide').querySelector('[aria-current] button')).focus({ preventScroll: NARROW.matches });
   else if (b.closest('#nextbar')) $('nextbar').querySelector('.story').focus({ preventScroll: true }); } });
-for (const id of ['hh', 'scen', 'start', 'seed']) $(id).addEventListener('change', () => { if (id === 'hh') answers = []; prescribeMonth = declineMonth = null; asRequested.clear(); chat = []; typing = false; run(); });
+for (const id of ['hh', 'scen', 'start', 'seed']) $(id).addEventListener('change', () => { if (id === 'hh') answers = []; prescribeMonth = declineMonth = null; clearAs(); chat = []; typing = false; run(); });
 run();

@@ -3,20 +3,20 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>와트나우 건설사·관리 주체용 · 입주민이 요금을 먼저 계산하는 단지</title>
+<title>와트나우 건설사·관리 주체용 · 입주민 요금 화면과 단지 운영 화면</title>
 <meta name="description" content="월패드에 쌓이는 기록으로 입주민이 이번 달 요금을 먼저 계산하고, 아낄 방법을 경우의 수로 비교하는 화면입니다.">
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/web/tokens.css">
 <link rel="stylesheet" href="/web/landing.css">
 </head>
 <body>
-<!-- 구조·문구: JOURNEY.md P3 (B2B 랜딩). 계기판·영수증 숫자는 /web/dash.js가 계산해 채운다 -->
+<!-- 구조·문구: JOURNEY.md P3 (B2B 랜딩, 2026-11-29 개정). 건설사가 받는 것(운영 화면) 중심이고 계기판은 입주민 랜딩에만 있다 -->
 <header class="bar" data-surface="gauge">
   <div class="wrap">
     <a class="logo" href="/web/entry.html" aria-label="와트나우 처음 화면으로">와트나우</a>
     <span class="who">건설사·관리 주체용</span>
     <div class="links">
-      <nav aria-label="섹션 바로 가기"><a href="#how">작동 방식</a><a href="#dash">계기판</a><a href="#proof">검증 결과</a><a href="#faq">FAQ</a><a href="#contact">문의</a></nav>
+      <nav aria-label="섹션 바로 가기"><a href="#how">작동 방식</a><a href="#ops">운영 화면</a><a href="#proof">검증 결과</a><a href="#faq">FAQ</a><a href="#contact">문의</a></nav>
       <a href="/web/b2c.html">입주민이신가요?</a>
     </div>
     <a class="btn sm" href="#contact">도입 문의</a>
@@ -27,28 +27,35 @@
   <section class="hero" data-surface="gauge" aria-labelledby="h-hero">
     <div class="wrap">
       <div>
-        <h1 id="h-hero">입주민이 요금을 먼저 계산하는 단지</h1>
-        <p class="lead">월패드에 쌓이는 기록으로 입주민이 이번 달 요금을 먼저 계산하고, 아낄 방법을 경우의 수로 비교하는 화면입니다. 새 센서를 달지 않는 구조로 설계했습니다.</p>
+        <h1 id="h-hero">입주민 요금 화면과 단지 운영 화면을 함께 제공합니다</h1>
+        <p class="lead">세대마다 요금을 계산하고, 그 결과를 동 단위로 합산해 운영 화면에 모읍니다. 입주민이 접수한 점검 요청은 계산 근거와 함께 올라옵니다. 새 센서를 달지 않는 구조로 설계했습니다.</p>
         <div class="acts">
           <a class="btn" href="#contact">도입 문의 · 데모 미팅</a>
-          <a class="btn ghost" href="/web/resident.html">입주민 화면 체험하기 (데모)</a>
+          <a class="btn ghost" href="/web/ops.html">운영 화면 데모 보기 (데모)</a>
         </div>
-        <p class="fine">데모 · 입력한 내용은 전송되지 않습니다</p>
+        <p class="fine">데모 · 합성 데이터로 돌아갑니다</p>
       </div>
-      <div class="receipt" id="heroRcpt"></div>
+      <div class="receipt">
+        <p class="rh"><b>운영 화면에서 보는 것</b><span class="badge sim">데모</span></p>
+        <p class="rr"><span>계산과 고지서의 차이</span><b>동 전체 합산</b></p>
+        <p class="rr"><span>절감 처방을 따르는 세대</span><b>동 전체 합산</b></p>
+        <p class="rr"><span>고지서로 확인한 절감</span><b>동 전체 합산</b></p>
+        <p class="rr em"><span>점검 요청</span><b>접수한 세대만, 근거와 함께</b></p>
+        <p class="rn">접수하지 않은 세대는 합산값에만 들어가고 세대별 정보는 보이지 않습니다.</p>
+      </div>
     </div>
   </section>
 
   <section class="sec" aria-labelledby="h-pain">
     <div class="wrap split">
       <div>
-        <h2 id="h-pain">이번 달 요금은 보통 다음 달에 압니다</h2>
-        <p class="lead">에너지 화면이 사용량 조회에 머무는 단지라면, 입주민은 이미 쓴 양은 볼 수 있어도 지금 이 기기를 켜면 요금이 얼마나 오르는지는 알기 어렵습니다.</p>
+        <h2 id="h-pain">사용량 조회만으로는 단지 운영에 쓰기 어렵습니다</h2>
+        <p class="lead">에너지 화면이 이미 쓴 양을 보여 주는 데 머물면, 입주민도 관리 주체도 그 숫자로 무엇을 할지 정하기 어렵습니다.</p>
       </div>
       <ul class="rows">
-        <li><h3>켜는 순간의 요금을 알기 어렵습니다</h3><p>이미 쓴 사용량은 보이지만 "이 기기를 지금 켜면 얼마"는 따로 계산해야 합니다.</p></li>
-        <li><h3>많이 나온 이유를 가르기 어렵습니다</h3><p>날씨 때문인지 생활 때문인지 고지서 숫자만으로는 구분하기 어렵습니다.</p></li>
-        <li><h3>아낀 효과를 가늠하기 어렵습니다</h3><p>날씨가 바뀌면 고지서 숫자만으로는 줄었는지 판단하기 어렵습니다.</p></li>
+        <li><h3>입주민 화면이 조회에 머뭅니다</h3><p>이미 쓴 양은 보여 주지만 지금 켜면 요금이 얼마나 오르는지, 어떻게 줄일지는 알려 주기 어렵습니다.</p></li>
+        <li><h3>요금 문의에 근거로 답하기 어렵습니다</h3><p>많이 나온 이유가 날씨인지 생활인지 설비인지, 고지서 숫자만으로는 가르기 어렵습니다.</p></li>
+        <li><h3>점검 요청이 세대마다 따로 들어옵니다</h3><p>요청에 사용량 근거가 붙지 않고, 같은 라인이나 같은 원인에서 반복되는지 한눈에 보기 어렵습니다.</p></li>
       </ul>
     </div>
   </section>
@@ -56,8 +63,8 @@
   <section class="sec" id="how" aria-labelledby="h-how">
     <div class="wrap split">
       <div class="body">
-        <h2 id="h-how">월패드 기록으로 요금을 계산합니다</h2>
-        <p class="lead">새 센서를 달지 않고, 이미 있는 월패드 동작 기록과 매달 나오는 고지서만 쓰는 구조입니다.</p>
+        <h2 id="h-how">이미 있는 자료 세 가지로 시작합니다</h2>
+        <p class="lead">필요한 것은 설계 단계의 BIM(IFC) 파일, 월패드 동작 기록, 매달 나오는 전기·가스 고지서입니다. 새 센서를 달지 않습니다.</p>
         <p>설계 단계의 IFC 파일에서 객체 정보를 읽어 트윈의 집 제원으로 씁니다. 도입을 위해 현장을 다시 재거나 도면을 새로 그릴 필요가 없습니다. 데모 세대도 현대건설 IFC 모델에서 추출한 평면입니다.</p>
         <p class="fine"><span class="badge">이론 계산값</span> 입력한 조건으로 계산한 값입니다. 계량기로 잰 값이 아닙니다.</p>
         <p class="fine">데모는 합성 데이터로 이 흐름을 재현한 것이며, 실제 월패드 연결은 시범 적용 때 구축합니다.</p>
@@ -71,67 +78,76 @@
     </div>
   </section>
 
-  <section class="dash" id="dash" data-surface="gauge" aria-labelledby="dh"></section>
-
-  <section class="sec" aria-labelledby="h-cases">
+  <section class="sec" id="ops" aria-labelledby="h-ops">
     <div class="wrap split">
       <div class="body">
-        <h2 id="h-cases">아낄 방법을 경우의 수로 비교합니다</h2>
-        <p class="lead">입주민 화면은 같은 입력에서 값 하나만 바꿔 요금 차이를 보여 주고, 지난달을 처방대로 다시 살았다면 얼마였는지 되감기로 계산합니다.</p>
-        <p>이 방식을 합성 데이터로 시험했습니다. 처방을 따른 다음 달 모의 고지서로 절감 추정 범위가 0원을 넘은 비율은 <b class="num">90.6%</b> <em class="badge sim">시뮬레이션(합성 데이터)</em>였고(처방 180건), 추정 범위가 모의 세대의 참 절감을 담은 비율은 <b class="num">97.8%</b> <em class="badge sim">시뮬레이션(합성 데이터)</em>였습니다. 실제 고지서로 확인한 결과가 아닙니다.</p>
-        <a class="more" href="/web/resident.html">입주민 화면 체험하기 (데모)</a>
+        <h2 id="h-ops">운영 화면 한 장으로 단지를 봅니다</h2>
+        <p class="lead">세대별 계산을 동 단위로 합산한 숫자와, 입주민이 접수한 점검 요청을 한 화면에 모았습니다.</p>
+        <p>접수하지 않은 세대는 합산값에만 들어가고 세대별 사용량과 원인은 보이지 않습니다.</p>
+        <a class="more" href="/web/ops.html">운영 화면 데모 보기 (데모)</a>
       </div>
-      <div>
-        <div class="receipt" id="cmpRcpt"></div>
-        <div class="receipt" style="margin-top:var(--space-6)">
-          <p class="rh"><b>되감기 처방 예시</b><span class="badge sim">시뮬레이션(합성 데이터)</span></p>
-          <p class="rr"><span>1월 처방: 난방 2℃ 낮추기 외 2개 (함께 하면)</span><b>약 1만 3천 원대</b></p>
-          <p class="rn">합성 데이터로 만든 모의 세대의 예시입니다. 실제 세대, 실제 고지서 결과가 아닙니다.</p>
-        </div>
-      </div>
+      <ul class="rows">
+        <li><h3>동 전체 합산 숫자</h3><p>트윈 계산과 고지서의 차이, 절감 처방을 따르는 세대 수, 고지서로 확인한 절감 합계를 동 단위로 봅니다.</p></li>
+        <li><h3>동 단면도</h3><p>점검 요청을 접수한 세대의 위치를 층과 호 격자에서 봅니다. 같은 라인에 몰린 요청이 드러납니다.</p></li>
+        <li><h3>근거가 붙은 점검 요청</h3><p>요청을 원인별로 묶고, 건마다 고지서가 계산보다 얼마나 많은지와 한 달 금액을 붙입니다. 트윈 추정이며 현장 확인이 필요합니다.</p></li>
+      </ul>
     </div>
   </section>
 
-  <section class="sec" aria-labelledby="h-learn">
+  <section class="sec" aria-labelledby="h-res">
     <div class="wrap split">
       <div class="body">
-        <h2 id="h-learn">따라 한 처방을 학습해 먼저 권합니다</h2>
-        <p class="lead">처방을 제시하고, 입주민이 따라 한 기록을 학습해, 그 집에 맞는 방법을 다음 처방에서 먼저 권합니다. 처방 → 따라 한 기록 → 다음 처방, 3단계입니다.</p>
-        <p>이 기록을 어디에 어떻게 저장·보관할지는 시범 적용 때 귀 단지와 함께 정합니다.</p>
-        <p class="limit">맞춤 처방의 절감 효과는 실제 가구 데이터로 아직 확인하지 않았습니다.</p>
+        <h2 id="h-res">입주민은 이런 화면을 봅니다</h2>
+        <p class="lead">운영 화면의 숫자와 점검 요청은 입주민 화면의 계산에서 나옵니다.</p>
+        <p>입주민의 처방 기록을 어디에 어떻게 저장·보관할지는 시범 적용 때 귀 단지와 함께 정합니다.</p>
+        <a class="more" href="/web/resident.html">입주민 화면 체험하기 (데모)</a>
       </div>
-      <div>
-        <p class="fine">맞춤 처방이 돌아가는 방식 · 예시</p>
-        <ol class="loop">
-          <li><b>처방</b><span>난방 설정 2℃ 낮추기</span></li>
-          <li><b>따라 한 기록</b><span>2번 권해 0번 따라 함</span></li>
-          <li><b>다음 처방</b><span>1℃ 낮추기를 먼저 권함</span></li>
-        </ol>
-      </div>
+      <ul class="rows">
+        <li><h3>이번 달 요금을 먼저 계산합니다</h3><p>월패드 동작 기록으로 고지서가 오기 전에 요금을 계산하고, 월말에 고지서와 견줍니다.</p></li>
+        <li><h3>아낄 방법을 경우의 수로 비교합니다</h3><p>지난달을 처방대로 다시 살았다면 얼마였는지 계산해 권하고, 다음 고지서로 효과를 확인합니다.</p></li>
+        <li><h3>따라 한 처방을 학습해 먼저 권합니다</h3><p>입주민이 따라 한 기록을 보고 그 집에 맞는 방법을 다음에 먼저 권합니다.</p><p class="limit">맞춤 처방의 절감 효과는 실제 가구 데이터로 아직 확인하지 않았습니다.</p></li>
+      </ul>
     </div>
   </section>
 
   <section class="sec" id="proof" aria-labelledby="h-proof">
-    <div class="wrap">
-      <h2 id="h-proof">검증한 것과 못 한 것을 구분합니다</h2>
-      <div class="facts" style="margin-top:var(--space-6)">
-        <div><b class="num">11.1%</b><span class="k">월 전기 사용량 예측 오차(MAPE)</span><em class="badge">실데이터 · AI Hub 전남 가정 전력 2,119세대 × 2년</em><p>평가 세대는 학습에서 제외했습니다. 요금 오차 중앙값은 3,306원입니다. 이 예측은 별도 분석 모델의 결과이며 화면의 계산 엔진과는 아직 연결되지 않았습니다.</p></div>
-        <div><b class="num">90.6%</b><span class="k">절감 추정 범위가 0원을 넘은 비율(모의 고지서)</span><em class="badge sim">시뮬레이션(합성 데이터)</em><p>합성 데이터로 돌린 시험에서, 처방을 따른 다음 달 모의 고지서로 절감 추정 범위가 0원을 넘은 비율입니다. 처방 180건 기준, 실제 고지서 결과가 아닙니다.</p></div>
-        <div><b class="num">97.8%</b><span class="k">절감 추정 범위가 참 절감을 담은 비율</span><em class="badge sim">시뮬레이션(합성 데이터)</em><p>모의 세대 기준입니다. 실제 세대 결과가 아닙니다.</p></div>
+    <div class="wrap split">
+      <div class="body">
+        <h2 id="h-proof">검증한 것과 못 한 것을 구분합니다</h2>
+        <p class="lead">돌아가는 화면과 확인한 범위를 그대로 적습니다. 남은 빈칸은 시범 적용에서 귀 단지와 함께 확인하려 합니다.</p>
       </div>
-      <p class="std">참고: 보일러 효율 저하는 합성 데이터에서 시작 후 2개월 안에 100% 탐지했습니다. <em class="badge sim">시뮬레이션(합성 데이터)</em> 시드 20 × 세대 유형 3 × 24개월.</p>
-      <div class="unknown">
-        <h3>아직 확인하지 못한 것</h3>
-        <ul>
-          <li>가스와 처방 효과는 실제 세대로 검증하지 않았습니다. 시범 단지에서 확인이 필요합니다</li>
-          <li>맞춤 처방의 절감 효과는 실제 가구 데이터로 아직 확인하지 않았습니다</li>
-          <li>11.1%는 별도 분석 모델의 결과이며 화면 계산 엔진과 연결되지 않았습니다</li>
-          <li>IFC에서 읽는 것은 세대 외곽·면적·창이며, 방 구획과 단열 성능 값은 아직 직접 입력합니다</li>
-          <li>요금 단가와 집 제원은 예시값이며 종합계약 단지의 단가 적용 여부는 확인하지 못했습니다</li>
-          <li>세대 1곳, 한 달 고지서만으로는 수천 원 단위 절감을 확정하기 어려워 여러 달을 모아 범위와 함께 보여 줍니다</li>
+      <div>
+        <p class="fine">확인한 것</p>
+        <ul class="rows">
+          <li><h3>입주민 화면과 운영 화면이 같은 계산으로 움직입니다</h3><p>세대의 요금·진단·처방과 동 전체의 합산 숫자·점검 요청 목록이 같은 트윈 계산에서 나옵니다. 입주민이 접수한 점검 요청은 운영 화면에 접수한 숫자 그대로 올라가고, 접수하지 않은 세대는 합산값에만 들어갑니다.</p><a class="more" href="#ops">운영 화면에서 보는 것</a></li>
+          <li><h3>요금은 요금표와 계산식으로 계산합니다</h3><p>화면의 요금과 절감액은 한전 누진 요금표와 계산식에서 나옵니다. 같은 조건을 넣으면 언제나 같은 값이 나옵니다.</p></li>
+          <li><h3>실제 가정의 월 전기 사용량은 보통 7.2% 달라집니다</h3><em class="badge">실데이터 · AI Hub 전남 가정 전력 2,119세대 × 2년</em><p>기온과 직전 달 고지서로 추정한 사용량과 실제의 상대오차 중앙값입니다. 트윈이 아니라 단순 통계식으로 잰 값이며, 절감을 확인할 때의 보통 오차로 씁니다.</p></li>
+          <li><h3>모의 세대 시험에서 처방 180건 중 163건은 절감이 확인됐습니다</h3><em class="badge sim">시뮬레이션(합성 데이터)</em><p>처방을 따른 다음 달 모의 고지서에서 확인된 절감이 0원보다 컸던 비율이 90.6%입니다. 절감 추정 범위가 참 절감을 담은 비율은 97.8%입니다. 실제 고지서 결과가 아닙니다.</p></li>
         </ul>
+        <p class="std">참고: 보일러 효율 저하는 합성 데이터에서 시작 후 2개월 안에 100% 탐지했습니다. <em class="badge sim">시뮬레이션(합성 데이터)</em> 시드 20 × 세대 유형 3 × 24개월.</p>
+        <div class="unknown">
+          <h3>아직 확인하지 못한 것</h3>
+          <ul>
+            <li>트윈 계산이 실제 세대에서 얼마나 맞는지는 아직 재지 못했습니다. 월패드 동작 기록과 고지서가 함께 있는 실제 데이터가 필요합니다</li>
+            <li>가스와 처방 효과는 실제 세대로 검증하지 않았습니다. 시범 단지에서 확인이 필요합니다</li>
+            <li>맞춤 처방의 절감 효과는 실제 가구 데이터로 아직 확인하지 않았습니다</li>
+            <li>7.2%는 트윈이 아니라 단순 통계식으로 잰 값이며 전기에만 해당합니다. 가스는 실제 데이터가 없습니다</li>
+            <li>IFC에서 읽는 것은 세대 외곽·면적·창이며, 방 구획과 단열 성능 값은 아직 직접 입력합니다</li>
+            <li>요금 단가와 집 제원은 예시값이며 종합계약 단지의 단가 적용 여부는 확인하지 못했습니다</li>
+            <li>세대 1곳, 한 달 고지서만으로는 수천 원 단위 절감을 확정하기 어려워 여러 달을 모아 범위와 함께 보여 줍니다</li>
+            <li>데모에서는 입주민 화면과 운영 화면이 같은 브라우저 안에서만 이어집니다</li>
+          </ul>
+        </div>
+        <p class="fine" style="margin-top:var(--space-6)">시범 적용에서 함께 확인하려는 것</p>
+        <ol class="rows">
+          <li><h3>트윈 계산과 실제 고지서의 차이</h3><p>월패드 동작 기록으로 계산한 사용량이 실제 전기·가스 고지서와 얼마나 벌어지는지 잽니다.</p></li>
+          <li><h3>진단한 원인이 현장 점검과 맞는지</h3><p>점검 요청으로 올라온 건을 현장 점검 결과와 대조합니다.</p></li>
+          <li><h3>처방을 따른 세대의 절감이 고지서로 확인되는지</h3><p>처방을 따른 세대와 따르지 않은 세대의 고지서를 같은 달끼리 비교합니다.</p></li>
+        </ol>
+        <p class="limit">귀 단지의 월패드 동작 기록과 전기·가스 고지서 몇 달치가 있으면 위 빈칸을 숫자로 채울 수 있습니다.</p>
+        <a class="more" href="#contact">시범 적용 문의하기</a>
+        <p class="std">한전 주택용 저압 누진제 기준(2023-05-16 시행), 기후환경·연료비조정요금·부가세·전력기금 제외</p>
       </div>
-      <p class="std">한전 주택용 저압 누진제 기준(2023-05-16 시행), 기후환경·연료비조정요금·부가세·전력기금 제외</p>
     </div>
   </section>
 
@@ -142,7 +158,9 @@
         <details><summary>월패드가 없는 집도 쓸 수 있습니까?</summary><p>현재 설계는 월패드·홈IoT에 남는 동작 기록을 입력으로 씁니다. 기록이 없는 집은 사용량 이력과 날씨만으로 예측할 수 있으나, 동작 단위로 이유를 설명하는 기능은 줄어듭니다.</p></details>
         <details><summary>입주민 생활 기록은 어떻게 다룹니까?</summary><p>트윈 계산에 필요한 동작 기록만 씁니다. 프로토타입 단계라 저장·보관 방식은 정해지지 않았고, 시범 적용 때 단지·관리 주체와 함께 정합니다.</p></details>
         <details><summary>계산이 틀리면 어떻게 됩니까?</summary><p>화면의 숫자는 이론값이며 예측에는 오차 범위를 함께 보여 줍니다. 월말 고지서와 비교해 범위를 벗어나면 원인을 짚습니다. 책임 범위는 시범 적용 협의에서 정할 사항이며 지금 정해진 것은 없습니다.</p></details>
-        <details><summary>AI가 숫자를 지어내지는 않습니까?</summary><p>계기판의 요금과 절감액은 AI가 아니라 요금표와 계산식에서 나옵니다. 처방 학습은 어떤 방법을 먼저 권할지 고를 뿐 요금 계산식은 바꾸지 않습니다. 예측 오차 11.1%는 별도 분석 모델로 실데이터에서 검증한 값이며, 비서는 계산 결과를 말로 풀어 줄 뿐입니다.</p></details>
+        <details><summary>세대별 정보를 어디까지 봅니까?</summary><p>운영 화면에는 동 전체 합산값과, 입주민이 점검을 접수한 세대의 접수 내용만 보입니다. 접수하지 않은 세대의 사용량·원인·상태는 보이지 않습니다. 데모는 계산이 브라우저에서 돌아가며, 실제 서비스에서는 서버가 합산값만 내려 주도록 만들어야 합니다.</p></details>
+        <details><summary>점검 요청이 늘어 부담이 되지 않습니까?</summary><p>운영 화면의 진단은 트윈 추정이며 현장 확인 전에는 판정이 아닙니다. 요청을 원인과 위치별로 묶어 보여 주므로 같은 원인의 건을 한 번에 살필 수 있습니다. 요청 수가 실제로 어떻게 달라지는지는 시범 적용에서 확인해야 합니다.</p></details>
+        <details><summary>AI가 숫자를 지어내지는 않습니까?</summary><p>화면의 요금과 절감액은 AI가 아니라 요금표와 계산식에서 나옵니다. 처방 학습은 어떤 방법을 먼저 권할지 고를 뿐 요금 계산식은 바꾸지 않습니다. 절감을 확인할 때 쓰는 보통 오차 7.2%는 실제 가정 2,119세대 데이터에서 잰 값이며, 비서는 계산 결과를 말로 풀어 줄 뿐입니다.</p></details>
         <details><summary>지금 도입할 수 있습니까?</summary><p>현재는 합성 데이터로 돌아가는 프로토타입입니다. 도입 비용과 일정은 아직 정해지지 않았고, 시범 적용 범위부터 함께 정하려 합니다.</p></details>
       </div>
     </div>
@@ -153,7 +171,6 @@
       <div class="body">
         <h2 id="h-contact">시범 단지를 찾고 있습니다</h2>
         <p class="lead">아직 실제 세대로 검증하지 못한 부분을 귀 단지와 함께 확인할 시범 적용을 찾고 있습니다. 이름·소속·이메일을 남겨 주십시오. 단지명은 선택입니다.</p>
-        <a class="more" href="/web/resident.html">입주민이시라면 데모로 체험해 보세요 (데모)</a>
       </div>
       <form class="form" id="lead" novalidate aria-describedby="formNote">
         <p class="fine" id="formNote">데모 · 입력한 내용은 어디로도 전송되지 않습니다</p>
@@ -184,7 +201,6 @@
     <p><a href="/web/b2c.html">입주민이신가요?</a></p>
   </div>
 </footer>
-<script type="module">import { mount } from '/web/dash.js'; mount('b2b');</script>
 <script>
   // 문의 폼(데모): 어디로도 전송하지 않는다. 첫 오류 필드에 포커스하고 한 줄로 알린다
   const form = document.getElementById('lead'), err = document.getElementById('fErr'), done = document.getElementById('fDone');
