@@ -1,17 +1,18 @@
-// 입주민 화면: 이번 달 요금 현황 → 지난달 고지서 대조·이상 알림 → 처방 효과(오차 범위와 함께) → 되감기 처방.
+// 고지서는 월별 사용량과 요금을, 홈은 우리 집 디지털 트윈을 보여준다.
 // 화면 옆 이야기(resident-steps.js)를 따라 "다음"을 누르면 같은 세대의 시간이 흐른다.
 // 계산은 전부 코어(scenario·tariff)에 있고 여기서는 보여주기만 한다.
-import { runScenario, params, accumulateVerify } from '../src/scenario.js';
+import { runScenario, params, accumulateVerify, demoElectricityForecast } from '../src/scenario.js';
 import { METERS } from '../src/reconcile.js';
-import { cost, elecTiers } from '../src/tariff.js';
+import { cost } from '../src/tariff.js';
+import { assessElectricityForecast, describeElectricityOutlook } from '../src/electricity-outlook.js';
 import { answer, answerLLM, SUGGESTIONS } from '../src/assistant.js';
 import { evidenceHtml } from './evidence.js';
 import { resultCardHtml, missedCardHtml, learnCardHtml } from './result-card.js';
 import { runPersonalized } from '../src/personalize.js';
 import { building, unitFromQuery, unitById, listUnits, deriveUnit } from '../src/building.js';
 import { STEPS, ONBOARDING, STORY, chatQuestions, applyOnboarding, restoreState } from './resident-steps.js';
-import { monthVerdict, rewindFlow } from './analysis-core.js';
-import { monthLabel } from '../src/weather.js';
+import { dailyTrendChart, rewindFlow } from './analysis-core.js';
+import { monthLabel, scenarioDate } from '../src/weather.js';
 import { AS_KEY, METER, makeRecord, parseRecords, addRecord } from './as-record.js';
 
 // 입주민의 호실: 건물 모델에서 이 집의 열 제원을 계산해 모든 시뮬레이션에 쓴다. 처음 설정에서 호실을 바꾸면 다시 계산한다
@@ -45,7 +46,9 @@ let free = false; // 이야기를 끝까지 본 뒤 자유롭게 둘러보는 �
 const CHAT = chatQuestions(params.onboarding);
 let answers = []; // 처음 설정 대화에서 고른 답(선택지 번호). 인원을 답한 뒤부터 트윈 입력에 반영
 const agreed = () => answers.length === CHAT.length && answers.at(-1) === 0; // 대화를 끝냈고 마지막 질문(기록 사용)에 동의했다
-const TABS = [['home', '홈'], ['rx', '처방'], ['fx', '효과'], ['ask', '비서']];
+const tabButtons = [...$('tabs').querySelectorAll('button[data-tab]')];
+let alertsOpen = false, historyMonth = null;
+let firstBillPeriod = 'current';
 const asRequested = new Set();
 // 접수: 이 탭의 표시(asRequested)에 더해, 운영 화면(ops.html)이 읽을 기록 한 건을 이 브라우저에 남긴다(JOURNEY.md F8).
 // 숫자는 지금 화면에 보인 대조 결과 그대로다. 저장소를 못 쓰면 운영 화면에만 나타나지 않는다
@@ -83,10 +86,17 @@ $('hh').value = 'couple2';
 $('scen').value = STORY.anomaly;
 $('start').value = STORY.anomalyStart;
 
-// 진행 상태를 이 탭에 남겨 둔다(sessionStorage): "우리 집 3D"에 다녀오거나 새로 고쳐도 보던 장면에서 이어 본다.
-// 저장소를 못 쓰는 브라우저나 믿을 수 없는 값이면 처음부터 시작한다(검증은 resident-steps.js restoreState)
+// 로컬 데모의 일반 진입과 새로고침은 집 선택부터 시작한다. 다른 데모에서 돌아오면 진행을 잇는다.
 const KEEP = 'wattnow-resident';
-const kept = (() => { try { return restoreState(sessionStorage.getItem(KEEP), params, listUnits().map((u) => u.id), TABS.map(([id]) => id)); } catch { return null; } })();
+const localPreview = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+const resume = !localPreview || ['#resume', '#twin'].includes(location.hash)
+  || performance.getEntriesByType('navigation')[0]?.type === 'back_forward';
+function savedProgress() {
+  try {
+    return restoreState(sessionStorage.getItem(KEEP), params, listUnits().map((u) => u.id), tabButtons.map((b) => b.dataset.tab));
+  } catch { return null; }
+}
+const kept = resume ? savedProgress() : null;
 if (kept) {
   setUnit(unitById(kept.unit));
   for (const id of ['hh', 'scen', 'start', 'seed']) $(id).value = kept[id];
@@ -158,6 +168,9 @@ const alertMonth = (fallback) => {
 // 장면으로 이동: 처음 설정이면 그 단계로, 이야기 장면이면 그 시점의 앱 상태(달·날짜·탭·처방 여부)로 맞춘다
 function go(id) {
   const s = STEPS.find((x) => x.id === id);
+  alertsOpen = id === 'alert';
+  historyMonth = null;
+  firstBillPeriod = 'current';
   if (ONBOARDING.includes(id)) step = id;
   else {
     step = 'app';
@@ -216,6 +229,9 @@ function render() {
   $('nextbar').querySelector('[data-time]')?.addEventListener('click', showTime);
   document.querySelectorAll('[data-end]').forEach((b) => b.addEventListener('click', () => { free = true; render(); showTime(); }));
   $('appHead').hidden = $('tabs').hidden = step !== 'app';
+  const showTwin = step === 'app' && tab === 'twin' && !alertsOpen;
+  $('twinFrame').hidden = !showTwin;
+  $('screen').hidden = showTwin;
   $('timeBox').hidden = step !== 'app' || !free; // 달·날짜 조작판은 이야기를 다 본 뒤에만
   // 이동 메뉴(nav.js가 먼저 그린다)에 지금 고른 집을 싣는다: 3D 링크에는 호실과 가구 유형, 오른쪽의 호실 표시는 처음 설정에서 고른 호실
   document.querySelector('.appnav [data-nav=live]').href = `/web/live.html?unit=${UNIT.id}&hh=${result.householdId}`;
@@ -242,15 +258,39 @@ function render() {
   $('home').textContent = `${DONG} ${UNIT.label} · ${Math.round(UNIT_DERIVED.areaM2)}㎡ · ${result.household.label}`;
   $('prev').disabled = month <= FIRST;
   $('next').disabled = month >= LAST;
-  // 하단 탭: 한 화면에 한 가지 일. 이상 알림은 급한 일이라 홈에 두고, 다른 탭에 있어도 홈 탭에 건수를 보인다
-  // 월초(7일까지)에는 막 도착한 지난달 고지서가 먼저, 그 뒤에는 이번 달 현황이 먼저
-  const home = () => (day <= 7 ? billCard(prev) + alertCards(prev) + nowCard(mo, days) : nowCard(mo, days) + alertCards(prev) + billCard(prev));
-  // 처방 탭 = 앞으로 할 일을 정하는 곳(권하는 처방, 실천 중인 처방, 맞춤 처방), 효과 탭 = 지나간 결과를 확인하는 곳. 한 탭에 섞지 않는다
-  const rx = () => (scene === 'learn' && learnLog().some((e) => e.month === month) ? learnCardHtml(learnLog(), month, P.personalize.prior) : rxCard(prev));
-  const view = { home, rx, fx: () => fxCard(prev), ask: () => askView(mo) };
-  paint(view[tab]());
-  const nAlert = Object.entries(prev?.meters ?? {}).filter(([m, r]) => flagged(r) && !asRequested.has(`${prev.month}-${m}`)).length; // 접수한 알림은 세지 않는다
-  $('tabs').innerHTML = TABS.map(([id, label]) => `<button type="button" data-tab="${id}"${id === tab ? ' aria-current="page"' : ''}>${label}${id === 'home' && nAlert ? `<small>알림 ${nAlert}</small>` : ''}</button>`).join('');
+  const past = result.months.slice(0, month).reverse();
+  const nAlert = past.reduce((n, prev) => n + Object.entries(prev.meters).filter(([m, r]) => flagged(r) && !asRequested.has(`${prev.month}-${m}`)).length, 0);
+  $('bell').setAttribute('aria-expanded', String(alertsOpen));
+  $('bell').setAttribute('aria-label', nAlert ? `알림 · 미접수 ${nAlert}건` : '알림');
+  $('bellCount').hidden = !nAlert;
+  $('bellCount').textContent = String(nAlert);
+  for (const button of tabButtons) {
+    if (button.dataset.tab === tab && !alertsOpen) button.setAttribute('aria-current', 'page');
+    else button.removeAttribute('aria-current');
+  }
+  if (alertsOpen) {
+    const alerts = past.map(alertCards).join('');
+    paint(`<div class="month-filter"><h2>알림</h2><button type="button" class="chip" id="closeAlerts">닫기</button></div>` + (alerts || '<p class="empty">아직 도착한 알림이 없어요.</p>'));
+    $('closeAlerts').onclick = () => { alertsOpen = false; render(); $('bell').focus(); };
+  } else if (showTwin) {
+    const url = '/web/live.html?' + new URLSearchParams({ view: 'resident', unit: UNIT.id, hh: result.householdId, date: scenarioDate(month, day) });
+    if ($('twinFrame').getAttribute('src') !== url) $('twinFrame').src = url;
+    paint('');
+  } else if (tab === 'home') {
+    const selected = historyMonth !== null && historyMonth < month ? result.months[historyMonth] : mo;
+    const options = [mo, ...past].map((m) => `<option value="${m.month}"${m === selected ? ' selected' : ''}>${esc(m.label)}${m === mo ? ' · 이번 달' : ''}</option>`).join('');
+    const periods = mo.month === FIRST ? firstBillPeriods(mo) : [];
+    const period = periods.find((p) => p.key === firstBillPeriod);
+    if (period) $('dateLabel').textContent = period.date;
+    paint(`<label class="month-filter">월별 사용량<select id="usageMonth">${options}</select></label>` + (selected === mo ? nowCard(mo, periods, period) + billCard(prev) : billCard(selected, true)));
+    if (period) bindPeriodMenu();
+    $('usageMonth').onchange = (e) => { historyMonth = Number(e.target.value) === month ? null : Number(e.target.value); render(); $('usageMonth').focus(); };
+  } else if (tab === 'rx') {
+    const advice = scene === 'learn' && learnLog().some((e) => e.month === month) ? learnCardHtml(learnLog(), month, P.personalize.prior) : rxCard(prev);
+    paint(advice + fxCard(prev));
+  } else {
+    paint(askView(mo));
+  }
   document.querySelectorAll('[data-q]').forEach((b) => b.addEventListener('click', () => ask(b.dataset.q)));
   $('askForm')?.addEventListener('submit', (e) => { e.preventDefault(); ask($('askInput').value); });
   $('rxStart')?.addEventListener('click', () => { prescribeMonth = month - 1; declineMonth = null; run(); });
@@ -266,7 +306,7 @@ function render() {
 
 // 휴대폰 화면을 그린다: 내용, 아래 입력 칸(대화 화면만), 들어오는 움직임(DESIGN.md Motion: transform·opacity만, 길이는 토큰)
 function paint(html) {
-  const key = [step, scene, tab, month, prescribeMonth, declineMonth].join();
+  const key = [step, scene, tab, month, historyMonth, alertsOpen, prescribeMonth, declineMonth].join();
   // 한 번의 조작에서 두 번 그려도(run → render) 한 번의 화면 바뀜으로 본다
   if (key !== shown) { shown = key; entering = true; queueMicrotask(() => { entering = false; }); }
   const screen = $('screen'), c = composerHtml();
@@ -307,6 +347,7 @@ function rollNumbers() {
 // 대화 화면의 아래 입력 칸: 준비된 답변(비서 탭은 추천 질문)을 입력 칸 바로 위에 두고, 누르면 바로 보낸다
 // 처음 설정은 준비된 답만 받으므로 글 입력은 잠가 둔다(데모)
 function composerHtml() {
+  if (step === 'app' && alertsOpen) return '';
   const quick = (list, attr) => `<div class="quick">${list.map((o, i) => `<button type="button" class="chip" data-${attr}="${attr === 'ans' ? i : esc(o)}">${esc(o)}</button>`).join('')}</div>`;
   const row = (on) => `<form id="askForm" class="askrow"><input id="askInput" type="text" placeholder="${on ? '궁금한 걸 물어보세요' : '위 답변 중에서 골라 주세요'}" aria-label="${on ? '비서에게 질문' : '답변 입력 (데모에서는 잠겨 있어요)'}"${on ? '' : ' disabled'}><button type="submit" class="send"${on ? '' : ' disabled'}>보내기</button></form>`;
   if (step === 'who') return answers.length === CHAT.length && !typing
@@ -315,47 +356,96 @@ function composerHtml() {
   return step === 'app' && tab === 'ask' ? quick(SUGGESTIONS, 'q') + row(true) : '';
 }
 
-// 이번 달 지금까지 (월패드 동작으로 트윈이 계산한 누적) + 이 페이스면 월말 요금·누진 진입일
-function nowCard(mo, days) {
-  const sofar = Object.fromEntries(METERS.map((m) => [m, mo.daily[m][day - 1]]));
-  const pace = (m) => (sofar[m] / day) * days;
-  const billSoFar = METERS.reduce((s, m) => s + cost(m, sofar[m], params.tariff, mo.month), 0);
-  const billProj = METERS.reduce((s, m) => s + cost(m, pace(m), params.tariff, mo.month), 0);
-  const tiers = elecTiers(params.tariff, mo.month);
-  const i = tiers.findIndex((t) => t.upToKwh !== null && t.upToKwh > sofar.elec);
-  let banner = '<div class="banner ok">이 페이스면 이번 달 전기 누진 구간이 바뀌지 않아요.</div>';
-  if (i >= 0 && pace('elec') > tiers[i].upToKwh) {
-    const top = tiers[i].upToKwh;
-    const crossDay = Math.ceil(top / (sofar.elec / day));
-    const perDay = (top - sofar.elec) / (days - day), nowPerDay = sofar.elec / day;
-    // 지금 페이스의 절반 밑으로 줄여야 하면 실천 불가능한 목표라 제시하지 않는다
-    const tip = perDay >= nowPerDay / 2
-      ? `남은 ${days - day}일 동안 하루 ${fmt(perDay, 1)}kWh 이하로 쓰면 피할 수 있어요. (지금 하루 ${fmt(nowPerDay, 1)}kWh)`
-      : `이번 달은 피하기 어려워요. 지난달 처방을 참고해 다음 달을 준비해 보세요. (지금 하루 ${fmt(nowPerDay, 1)}kWh)`;
-    banner = `<div class="banner warn"><b>${crossDay}일쯤 전기 누진 ${i + 2}구간(${top}kWh 초과)에 들어가요.</b><br>${tip}</div>`;
+// 홈 알림과 대화가 같은 기준일·같은 세대의 자료를 받는다. 모델을 연결할 때 이 공급자를 교체한다.
+function currentForecast() {
+  return demoElectricityForecast(result.months[month], day);
+}
+
+// 요금 계기판은 기존 트윈의 모의 요금이고, 전기 누진 알림은 검침기간 예측을 쓴다.
+function firstBillPeriods(mo) {
+  return [
+    { key: 'current', end: day, caption: '진행 중' },
+    { key: 'week', end: 7, caption: '1주차' },
+    { key: 'closing', end: mo.daily.elec.length, caption: '월 마감' },
+    { key: 'previous', end: 31, caption: '지난달' },
+  ].map((p) => {
+    const label = p.key === 'previous' ? '2023년 12월' : mo.label;
+    const monthName = label.split(' ')[1];
+    return { ...p, range: `${monthName} 1일 - ${monthName} ${p.end}일`, date: `${label} ${p.end}일` };
+  });
+}
+
+function periodMenu(periods, selected) {
+  return `<details class="period-wrap" id="billPeriod">
+    <summary class="period-btn" id="periodBtn" aria-controls="periodMenu"><span id="now-h">${selected.range}</span><span class="chev" aria-hidden="true">▾</span></summary>
+    <div class="period-menu" id="periodMenu" role="group" aria-label="조회 기간 선택">
+      ${periods.map((p) => `<button type="button" class="period-opt" data-period="${p.key}" aria-pressed="${p.key === selected.key}"><span>${p.range}</span><small>${p.caption}</small></button>`).join('')}
+    </div></details>`;
+}
+
+function bindPeriodMenu() {
+  $('periodMenu').onclick = (e) => {
+    const button = e.target.closest('button[data-period]');
+    if (!button) return;
+    firstBillPeriod = button.dataset.period;
+    render();
+    $('periodBtn').focus({ preventScroll: true });
+  };
+  $('billPeriod').onkeydown = (e) => {
+    if (e.key === 'Escape') {
+      $('billPeriod').open = false;
+      $('periodBtn').focus();
+    }
+  };
+  $('billPeriod').onfocusout = (e) => {
+    if (!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false;
+  };
+}
+document.addEventListener('pointerdown', (e) => {
+  const picker = $('billPeriod');
+  if (picker?.open && !picker.contains(e.target)) picker.open = false;
+});
+
+function billSummary(mo, period) {
+  if (period?.key === 'previous') {
+    // 입주 전 달에는 세대별 시뮬레이션이 없다. Stitch에 제공된 예시 고지서를 표시한다.
+    return { used: { elec: 124.8, gas: 119.5 }, amount: 151900, sub: '12월 예시 고지 금액', total: 151900,
+      tone: 'ok', message: '12월 예시 고지서는 전기 124.8kWh로 누진 1구간에서 마감했어요.',
+      note: '입주 전인 2023년 12월의 예시 고지서예요. 우리 집의 모의 사용 기록은 2024년 1월부터 시작해요.' };
   }
+  const end = period?.end ?? day, days = mo.daily.elec.length;
+  const used = Object.fromEntries(METERS.map((m) => [m, mo.daily[m][end - 1]]));
+  const amount = METERS.reduce((sum, m) => sum + cost(m, used[m], params.tariff, mo.month), 0);
+  const total = METERS.reduce((sum, m) => sum + cost(m, used[m] / end * days, params.tariff, mo.month), 0);
+  const outlook = assessElectricityForecast(demoElectricityForecast(mo, end));
+  const closed = period?.key === 'closing';
+  return { used, amount, sub: closed ? '1월 마감 누적 추정' : '이 페이스면 이번 달 약', total: closed ? amount : total,
+    tone: outlook?.risk ? 'warn' : outlook?.risk === false ? 'ok' : '',
+    message: closed && outlook ? `1월 전체 모의 사용량 기준, 전기 ${fmt(used.elec, 1)}kWh로 누진 ${outlook.currentTier}구간에서 마감했어요.` : describeElectricityOutlook(outlook),
+    note: '월패드 동작으로 계산한 추정치라 고지서와 차이가 날 수 있어요. 차이가 오차 범위를 벗어나면 알려 드려요. 요금은 예시 단가(7·8월은 여름 누진 구간 300·450kWh).' };
+}
+
+function nowCard(mo, periods, period) {
+  const bill = billSummary(mo, period);
   return `<section class="card" aria-labelledby="now-h">
-    <h2 id="now-h">이번 달 지금까지 · ${esc(mo.label)} ${day}일</h2>
-    <div class="big">${won(billSoFar)}</div>
-    <div class="sub">이 페이스면 이번 달 약 <b>${won(billProj)}</b></div>
-    <div class="meters">${METERS.map((m) => `<div><small>${METER[m].label}</small><b>${fmt(sofar[m], 1)}</b><small>${METER[m].unit}</small></div>`).join('')}</div>
-    ${banner}
-    <p class="note">월패드 동작으로 계산한 추정치라 고지서와 차이가 날 수 있어요. 차이가 오차 범위를 벗어나면 알려 드려요. 요금은 예시 단가(7·8월은 여름 누진 구간 300·450kWh).</p>
+    ${period ? periodMenu(periods, period) : `<h2 id="now-h">이번 달 지금까지 · ${esc(mo.label)} ${day}일</h2>`}
+    <div class="big">${won(bill.amount)}</div>
+    <div class="sub">${bill.sub} <b>${won(bill.total)}</b></div>
+    <div class="meters">${METERS.map((m) => `<div><small>${METER[m].label}</small><b>${fmt(bill.used[m], 1)}</b><small>${METER[m].unit}</small></div>`).join('')}</div>
+    <div class="banner ${bill.tone}">${esc(bill.message)}</div>
+    <p class="note">${bill.note}</p>
   </section>`;
 }
 
-// 지난달 고지서 대조: 계량별 고지서와 트윈 계산값, 그리고 한 줄 판정(학습 중 / 범위 안 / 확인 필요)
-function billCard(prev) {
-  if (!prev) return '';
-  const v = monthVerdict(prev.meters);
-  const line = v.kind === 'learning' ? '아직 우리 집에 맞추는 중이에요. 처음 몇 달은 차이를 지켜보기만 해요.'
-    : v.kind === 'flag' ? '생활 기록으로 설명되지 않는 사용이 있어요. 알림을 확인해 주세요.'
-    : '고지서가 계산한 범위 안이에요. 설명되지 않는 사용은 없었어요.';
-  const rows = METERS.map((m) => { const r = prev.meters[m]; return `<tr><th>${METER[m].label}</th><td>${fmt(r.actual)} ${METER[m].unit}</td><td>${fmt(r.sim, 1)} ${METER[m].unit}</td></tr>`; }).join('');
+function billCard(prev, selected = false) {
+  if (!prev || !METERS.every((m) => Number.isFinite(prev.meters[m]?.actual) && prev.meters[m].actual >= 0)) return '';
+  const billed = METERS.reduce((total, m) => total + cost(m, prev.meters[m].actual, params.tariff, prev.month), 0);
+  const charts = METERS.map((m) => `<div class="usage-row"><span>${METER[m].label}</span>${dailyTrendChart(prev, m, METER[m])}</div>`).join('');
   return `<section class="card" aria-labelledby="bill-h">
-    <h2 id="bill-h">지난달 고지서 대조 · ${esc(prev.label)}</h2>
-    <table class="evt"><thead><tr><th>종류</th><th>고지서</th><th>트윈 계산</th></tr></thead><tbody>${rows}</tbody></table>
-    <div class="banner ${v.kind === 'flag' ? 'warn' : 'ok'}">${line}</div>
+    <h2 id="bill-h">${selected ? '월 요금' : '지난달 요금'} · ${esc(prev.label)} 1일–${prev.daily.elec.length}일</h2>
+    <div class="big">${won(billed)}</div>
+    ${selected ? `<div class="meters">${METERS.map((m) => `<div><small>${METER[m].label} 사용량</small><b>${fmt(prev.meters[m].actual, 1)}</b><small>${METER[m].unit}</small></div>`).join('')}</div>` : ''}
+    <div class="usage-history"><p>일별 추정 사용량 · 항목별 최저~최고 기준</p>${charts}</div>
   </section>`;
 }
 
@@ -372,7 +462,7 @@ function ask(q) {
   q = String(q).trim();
   if (!q || typing) return;
   if (!chat.length) aiHistory = [];
-  const turn = { q, a: null }, ctx = { result, month, day };
+  const turn = { q, a: null }, ctx = { result, month, day, forecast: currentForecast() };
   chat.push(turn); typing = true; pop = 2; render();
   const done = (a) => {
     if (!chat.includes(turn)) return; // 답을 기다리는 사이 대화가 비워졌다(입력 중 표시는 비울 때 이미 풀었다)
@@ -390,10 +480,10 @@ function ask(q) {
 // 비서 탭: 채팅 화면(날짜 줄, 비서 인사, 주고받은 말). 추천 질문과 입력 칸은 화면 아래(composerHtml)
 function askView(mo) {
   // 답마다 누가 썼는지 밝힌다(AI / 준비된 응답). 어느 쪽이든 숫자의 출처는 "근거 숫자 보기"의 트윈 계산이다
-  const turns = chat.map((t) => me(esc(t.q)) + (t.a ? bot(esc(t.a.text), t.a.toolCalls.length ? `<details><summary>근거 숫자 보기 (트윈 계산)</summary>${t.a.toolCalls.map(evidenceHtml).join('')}</details>` : '', t.a.mode === 'llm' ? 'AI가 쓴 답' : '준비된 응답') : TYPING)).join('');
+  const turns = chat.map((t) => me(esc(t.q)) + (t.a ? bot(esc(t.a.text), t.a.toolCalls.length ? `<details><summary>근거 숫자 보기</summary>${t.a.toolCalls.map(evidenceHtml).join('')}</details>` : '', t.a.mode === 'llm' ? 'AI가 쓴 답' : '준비된 응답') : TYPING)).join('');
   return `<div class="chat" role="log"><p class="day">${esc(mo.label)} ${day}일</p>
-    <p class="sys">응답 속 숫자는 트윈이 계산한 값만 써요. AI에 연결되지 않으면 준비된 응답으로 답해요.</p>
-    ${bot('안녕하세요, 와트나우 비서예요. 요금이 왜 그렇게 나왔는지, 무엇부터 하면 아낄 수 있는지 물어보세요.')}${turns}</div>`;
+    <p class="sys">답변의 근거와 기준일을 펼쳐볼 수 있어요. AI에 연결되지 않으면 준비된 응답으로 답해요.</p>
+    ${bot('이대로 쓰면 다음 전기 누진 구간에 들어갈지, 지난달 요금은 왜 올랐는지 물어보세요.')}${turns}</div>`;
 }
 
 // 지난달 고지서 대조에서 나온 이상
@@ -415,15 +505,12 @@ function alertCards(prev) {
   }).join('');
 }
 
-// 효과 탭(지나간 결과를 확인하는 곳, 정하는 버튼 없음): 지난달 고지서가 말해 주는 것 하나만 보인다(web/result-card.js)
-//   처방을 따랐으면 고지서로 확인한 절감(지난달 + 처방 후 누적), 그만뒀으면 따랐다면 줄었을 금액, 아직이면 언제 볼 수 있는지
+// 처방 아래에는 확인할 수 있는 고지서가 도착했을 때 효과를 붙인다.
 function fxCard(prev) {
   if (prev?.verify) return resultCardHtml(prev, accumulateVerify(result.months, prev.month), result.months[prescribeMonth].rewind.items,
     result.months.slice(prescribeMonth + 1, prev.month + 1).filter((mo) => mo.verify).map((mo) => ({ label: mo.label, short: `${(mo.month % 12) + 1}월`, effect: mo.verify.effect, leakWon: mo.verify.leakWon })));
   if (prev?.rewind && declineMonth !== null && prev.month > declineMonth) return missedCardHtml(prev, rewindFlow(prev, UNIT_DERIVED.params));
-  return `<section class="card"><h2>처방 효과</h2><p class="empty">${prescribeMonth !== null
-    ? '처방을 따르기 시작한 달이에요. 이번 달 고지서가 나오면 여기에서 효과를 확인할 수 있어요.'
-    : '아직 확인할 효과가 없어요. 처방 탭에서 처방을 따르기로 하면, 다음 고지서로 효과를 확인해 드려요.'}</p></section>`;
+  return '';
 }
 
 // 처방 탭(앞으로 할 일을 정하는 곳): 지난달 실제 생활을 처방대로 다시 계산해 권한다. 실천 중이면 그 처방을 보여준다
@@ -436,7 +523,7 @@ function rxCard(prev) {
     return `<section class="card" aria-labelledby="rx-h">
       <h2 id="rx-h">${month <= prescribeMonth ? `${esc(start)}부터 실천 예정` : `실천 중인 처방 (${esc(start)}부터)`}</h2>
       <ul class="rx">${rw.items.map((i) => `<li><span>${esc(i.label)}</span><b>약 ${won(i.won)}</b></li>`).join('')}</ul>
-      <p class="note">${waiting ? '이번 달 고지서가 나오면 효과 탭에서 확인할 수 있어요.' : '고지서로 확인한 절감은 효과 탭에 있어요.'}</p>
+      <p class="note">${waiting ? '이번 달 고지서가 나오면 아래에서 절감 효과를 확인할 수 있어요.' : '실천한 달의 효과 고지서는 아래에서 확인할 수 있어요.'}</p>
       <button class="cta ghost" id="rxStop">처방 그만두기</button>
     </section>`;
   }
@@ -448,23 +535,43 @@ function rxCard(prev) {
     <ul class="rx">${rw.items.map((i) => `<li><span>${esc(i.label)}</span><b>약 ${won(i.won)}</b></li>`).join('')}</ul>
     ${rw.humid.limitedDays ? `<p class="note">${esc(prev.label)}은 습한 날이 많아, 냉방한 ${rw.humid.coolDays}일 중 ${rw.humid.limitedDays}일은 냉방 설정을 덜 올리게 했어요.</p>` : ''}
     <p class="sub" style="margin:10px 0 0">${rw.items.length > 1 ? '모두 하면' : '하면'} 약 <b>${won(rw.combined.won)}</b> 아낄 수 있었어요${rw.items.length > 1 ? ' (겹치는 효과 제외)' : ''}.</p>
-    ${declineMonth === prev.month ? '<p class="note">이번에는 따르지 않기로 했어요. 다음 고지서가 나오면, 따랐다면 얼마나 줄었을지 효과 탭에서 보여 드릴게요.</p>' : ''}
+    ${declineMonth === prev.month ? '<p class="note">이번에는 따르지 않기로 했어요. 다음 고지서가 나오면 아래에서 예상 절감액을 볼 수 있어요.</p>' : ''}
     <button class="cta" id="rxStart">이번 달부터 해볼게요</button>
   </section>`;
 }
 
 // 처음부터 다시 보기: 답·처방·기록을 모두 지우고 처음 설정으로 돌아간다
 $('restart').addEventListener('click', () => {
+  alertsOpen = false; historyMonth = null; $('twinFrame').removeAttribute('src');
   free = false; answers = []; prescribeMonth = declineMonth = null; flips.clear(); clearAs(); step = ONBOARDING[0]; scene = null;
   run(); showPhone();
   $('guide').querySelector('[aria-current] .story').focus({ preventScroll: NARROW.matches }); // 누른 단추가 사라지므로 초점을 첫 장면의 다음 단추로 옮긴다
 });
 $('prev').addEventListener('click', () => { month = Math.max(FIRST, month - 1); chat = []; typing = false; render(); });
 $('next').addEventListener('click', () => { month = Math.min(LAST, month + 1); chat = []; typing = false; render(); });
-$('day').addEventListener('input', (e) => { day = Number(e.target.value); render(); });
-$('tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) { tab = b.dataset.tab; render(); $('screen').scrollTop = 0; $('tabs').querySelector('[aria-current]').focus(); } });
+$('day').addEventListener('input', (e) => { day = Number(e.target.value); firstBillPeriod = 'current'; chat = []; typing = false; render(); });
+$('bell').addEventListener('click', () => { alertsOpen = !alertsOpen; render(); $('screen').scrollTop = 0; });
+$('tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) { alertsOpen = false; tab = b.dataset.tab; render(); $('screen').scrollTop = 0; $('tabs').querySelector('[aria-current]').focus(); } });
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (b) { const inGuide = b.closest('#guide'); go(b.dataset.go); // 좁은 화면에서는 초점을 옮겨도 화면을 설명 쪽으로 다시 끌어내리지 않는다
   if (inGuide) ($('guide').querySelector('[aria-current] .story') ?? $('guide').querySelector('[aria-current] button')).focus({ preventScroll: NARROW.matches });
   else if (b.closest('#nextbar')) $('nextbar').querySelector('.story').focus({ preventScroll: true }); } });
 for (const id of ['hh', 'scen', 'start', 'seed']) $(id).addEventListener('change', () => { if (id === 'hh') answers = []; prescribeMonth = declineMonth = null; clearAs(); chat = []; typing = false; run(); });
+function openLinkedView() {
+  if (location.hash === '#twin') {
+    if (step !== 'app') go('live');
+    alertsOpen = false;
+    tab = 'twin';
+    render();
+  }
+  if (location.hash === '#resume' || location.hash === '#twin') {
+    history.replaceState(history.state, '', location.pathname + location.search);
+  }
+}
 run();
+openLinkedView();
+window.addEventListener('hashchange', openLinkedView);
+if (!resume) {
+  window.addEventListener('pageshow', () => {
+    requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+  }, { once: true });
+}

@@ -1,6 +1,7 @@
 // 3D 집 + 입주민 앱 패널. 둘 다 같은 실시간 트윈(src/live.js) 상태를 조작·표시한다.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { setupTwinSheet } from './twin-sheet.js';
 import { building, unitFromQuery, deriveUnit } from '../src/building.js';
 import { createLiveTwin } from '../src/live.js';
 import { makeWeather, DAYS_IN_MONTH, monthLabel } from '../src/weather.js';
@@ -15,6 +16,9 @@ const fmt = (x, d = 0) => x.toLocaleString('ko-KR', { maximumFractionDigits: d, 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const hhmm = (h) => `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`;
 const START_HOUR = 7;
+const query = new URLSearchParams(location.search);
+const residentView = query.get('view') === 'resident';
+document.documentElement.classList.toggle('resident-twin', residentView);
 
 // ---- 평면·열 제원: 열 계산은 입주민 호실(?unit=층-호)의 건물 모델 제원, 3D는 viewTemplate 평면 + web/layouts.js 배치 ----
 // 좌표: x = 앞면(남, 발코니·전면창)에서 안쪽, z = 서→동. 해는 +z(동)에서 떠 −z(서)로 진다.
@@ -40,21 +44,58 @@ const CX = (BX[0] + BX[1]) / 2, CZ = (BZ[0] + BZ[1]) / 2, SPAN = Math.max(BX[1] 
 
 // ---- 장면 ----
 const stage = $('stage');
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-stage.prepend(renderer.domElement);
+const orbitSurface = $('orbitSurface');
+let sheetUI;
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+} catch {
+  stage.insertAdjacentHTML('afterbegin', '<p class="no-webgl" role="status">이 브라우저에서는 3D를 표시할 수 없어요. 아래에서 기기 상태를 확인하고 제어할 수 있어요.</p>');
+}
+const viewport = renderer?.domElement ?? document.createElement('canvas');
+orbitSurface.prepend(viewport);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color();
 const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
 camera.position.set(CX - 2.2 * SPAN, 10.4 * SPAN, CZ + 10.3 * SPAN); // 해·달 궤적 돔이 화면에 들어오도록 조금 물러선 시점
-const controls = new OrbitControls(camera, renderer.domElement);
+const controls = new OrbitControls(camera, residentView ? orbitSurface : viewport);
 controls.target.set(CX, 0, CZ);
 controls.enableDamping = true;
 controls.maxPolarAngle = Math.PI * 0.47;
 controls.update();
+if (residentView) {
+  const distance = controls.getDistance();
+  controls.cursor.copy(controls.target);
+  controls.minDistance = distance * 0.28;
+  controls.maxDistance = distance * 2;
+  controls.maxTargetRadius = SPAN * 4;
+  controls.touches.TWO = THREE.TOUCH.DOLLY_PAN;
+  controls.rotateSpeed = 0.72;
+  controls.dampingFactor = 0.12;
+  controls.saveState();
+  const setPan = (pan) => {
+    controls.touches.ONE = pan ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE;
+    controls.mouseButtons.LEFT = pan ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
+    $('panMode').setAttribute('aria-pressed', String(pan));
+  };
+  $('panMode').onclick = () => setPan(controls.touches.ONE !== THREE.TOUCH.PAN);
+  $('zoomIn').onclick = () => controls.dollyIn(0.8);
+  $('zoomOut').onclick = () => controls.dollyOut(0.8);
+  $('fitView').onclick = () => {
+    setPan(false);
+    controls.enableDamping = false;
+    controls.update();
+    controls.reset();
+    controls.enableDamping = true;
+    resize();
+  };
+  document.querySelector('.camera-tools').hidden = !renderer;
+  setPan(false);
+}
 
 const ambient = new THREE.HemisphereLight(0xeef4ff, 0x8a8170, 0.6);
 const sun = new THREE.DirectionalLight(0xffffff, 1);
@@ -132,8 +173,15 @@ const pickables = [];
 const visuals = {};
 const tags = {};
 function addTag(id) {
-  const el = document.createElement('div');
-  el.className = 'tag';
+  const el = document.createElement(residentView ? 'button' : 'div');
+  if (residentView) {
+    el.type = 'button';
+    el.className = 'device-dot';
+    el.dataset.device = id;
+    el.hidden = true;
+    el.innerHTML = '<span class="dot-core" aria-hidden="true"></span>';
+    el.addEventListener('click', (e) => { if (e.detail === 0 && id !== 'away') tapDevice(id); });
+  } else el.className = 'tag';
   $('labels').append(el);
   tags[id] = el;
 }
@@ -198,6 +246,10 @@ let nextCustom = 1;
 
 for (const [id, h] of Object.entries(params.households)) $('hh').add(new Option(h.label, id));
 $('hh').value = params.households[new URLSearchParams(location.search).get('hh')] ? new URLSearchParams(location.search).get('hh') : 'couple2'; // 입주민 데모에서 고른 생활 유형을 이어받는다
+if (residentView) {
+  $('date').value = query.get('date') || $('date').value;
+  $('speed').value = '0.01667';
+}
 for (const w of params.weather.presets) $('wx').add(new Option(w.label, w.id));
 $('preset').add(new Option('직접 입력', ''));
 params.devices.presets.forEach((p, i) => $('preset').add(new Option(`${p.label} (${fmt(p.kw * 1000)}W)`, i)));
@@ -209,6 +261,10 @@ $('modelInfo').textContent = `바닥면적 ${fmt(DERIVED.areaM2)}㎡는 설계 �
 function reset() {
   for (const c of customs) if (visuals[c.id]) removeVisual(c.id);
   live = createLiveTwin(params, params.households[$('hh').value], { Tin: 20 });
+  if (residentView) {
+    live.set('light_living', true);
+    live.set('washer', true);
+  }
   for (const c of customs) placeCustom(c);
   history = [];
   nextSample = 0;
@@ -240,18 +296,49 @@ const weather = () => params.weather.presets.find((w) => w.id === $('wx').value)
 const toutAt = (h) => { const { m, d } = today(), day = WEATHER[m][d], a = Math.floor(h) % 24, f = h - Math.floor(h); return day[a] * (1 - f) + day[(a + 1) % 24] * f + weather().offsetC + Number($('wxOffset').value); };
 const isOn = (id) => (id === 'away' ? live.state.away : live.state.on[id]);
 function toggle(id) {
+  const focused = document.activeElement?.closest('.dev')?.dataset.id;
   if (id === 'away') live.setAway(!live.state.away);
   else live.set(id, !live.state.on[id]);
   renderPanelStatic();
+  if (focused === id) document.querySelector(`.dev[data-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
   // 냉난방이나 환기를 켜면 그 효과가 보이는 층으로 바꿔 준다(끌 때와 다른 기기는 그대로)
   const show = { heating: 'temp', ac: 'temp', vent: 'vent' }[id] ?? (visuals[id]?.lamp ? 'light' : undefined); // 조명을 켜면 밝기 층
   if (show && live.state.on[id]) setLayer(show);
 }
 
+function tapDevice(id) { toggle(id); sheetUI.select(id); }
+
+if (residentView) {
+  // OrbitControls captures the pointer on the surface. Remember where the tap began;
+  // a drag or a second finger belongs entirely to the camera.
+  let candidate = null;
+  const pointers = new Set();
+  orbitSurface.addEventListener('pointerdown', (e) => {
+    pointers.add(e.pointerId);
+    let id, closest = 19;
+    for (const dot of Object.values(tags)) {
+      if (dot.hidden) continue;
+      const box = dot.getBoundingClientRect();
+      const distance = Math.hypot(e.clientX - box.left - box.width / 2, e.clientY - box.top - box.height / 2);
+      if (distance < closest) { closest = distance; id = dot.dataset.device; }
+    }
+    candidate = pointers.size === 1 && id && e.button === 0 ? { id, pointer: e.pointerId, x: e.clientX, y: e.clientY } : null;
+  }, true);
+  orbitSurface.addEventListener('pointermove', (e) => {
+    if (candidate && Math.hypot(e.clientX - candidate.x, e.clientY - candidate.y) > 6) candidate = null;
+  }, true);
+  const endTap = (e) => {
+    pointers.delete(e.pointerId);
+    if (candidate?.pointer === e.pointerId && e.type === 'pointerup' && Math.hypot(e.clientX - candidate.x, e.clientY - candidate.y) <= 6) tapDevice(candidate.id);
+    candidate = null;
+  };
+  for (const event of ['pointerup','pointercancel','lostpointercapture']) orbitSurface.addEventListener(event, endTap, true);
+}
+
 // 클릭(드래그와 구분)
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 const pick = (e) => {
-  const r = renderer.domElement.getBoundingClientRect();
+  const r = viewport.getBoundingClientRect();
   ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
   ray.setFromCamera(ndc, camera);
   let o = ray.intersectObjects(pickables, true)[0]?.object;
@@ -262,21 +349,22 @@ const pick = (e) => {
 let down = null, held = null, moved = false, grab = null; // grab = 잡았을 때의 { 포인터 아래 바닥 지점, 기기 자리 }
 let arranging = false; // "기기 옮기기"가 켜져 있는가. 회전과 옮기기가 같은 끌기 동작이라, 옮기기는 켰을 때만 한다(돌리려다 기기를 옮기는 실수를 막는다)
 const floorAt = (e) => { // 포인터가 가리키는 바닥 지점 [x, z]
-  const r = renderer.domElement.getBoundingClientRect();
+  const r = viewport.getBoundingClientRect();
   ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
   ray.setFromCamera(ndc, camera);
   return ray.ray.intersectPlane(floorPlane, floorHit) ? [floorHit.x, floorHit.z] : null;
 };
 const inRoom = ([x, z]) => { const ix = Math.floor((x - GRID.x0) / GRID.cell), iz = Math.floor((z - GRID.z0) / GRID.cell); return ix >= 0 && ix < GRID.nx && iz >= 0 && iz < GRID.nz && GRID.room[iz * GRID.nx + ix] >= 0; };
-renderer.domElement.addEventListener('pointerdown', (e) => {
+viewport.addEventListener('pointerdown', (e) => {
+  if (residentView) return;
   down = [e.clientX, e.clientY]; moved = false;
   const hit = pick(e);
   held = arranging && hit && hit.userData.id !== 'away' ? hit : null; // "기기 옮기기"를 켰을 때만 잡는다. 꺼져 있으면 기기 위에서 끌어도 화면이 돈다
   grab = held && { p: floorAt(e), at: [held.position.x, held.position.z] };
-  if (held) renderer.domElement.setPointerCapture(e.pointerId); // 화면 밖에서 놓아도 pointerup을 받는다(안 그러면 잡은 상태로 남아 회전이 죽는다)
+  if (held) viewport.setPointerCapture(e.pointerId); // 화면 밖에서 놓아도 pointerup을 받는다(안 그러면 잡은 상태로 남아 회전이 죽는다)
   if (held) controls.enabled = false; // 기기를 잡은 동안에는 화면이 돌지 않게(회전 조작보다 먼저 받도록 capture로 듣는다)
 }, { capture: true });
-renderer.domElement.addEventListener('pointermove', (e) => {
+viewport.addEventListener('pointermove', (e) => {
   if (!held || !down || (!moved && Math.hypot(e.clientX - down[0], e.clientY - down[1]) <= 5)) return;
   // 잡은 지점에서 포인터가 바닥 위로 움직인 만큼 기기를 옮긴다(높이 달린 조명도 튀지 않게). 방 밖으로는 나가지 않는다
   const p = floorAt(e), at = p && grab.p && [grab.at[0] + p[0] - grab.p[0], grab.at[1] + p[1] - grab.p[1]];
@@ -286,14 +374,15 @@ renderer.domElement.addEventListener('pointermove', (e) => {
   held.position.x = at[0]; held.position.z = at[1];
   if (v.lamp) v.lamp.position.set(at[0], v.lamp.position.y, at[1]);
 });
-renderer.domElement.addEventListener('pointerup', (e) => {
+viewport.addEventListener('pointerup', (e) => {
+  if (residentView) return;
   const id = held?.userData.id;
   if (held) controls.enabled = true;
   if (id && moved) relocate(id, [held.position.x, held.position.z]);
   else if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) <= 5) { const hit = pick(e); if (hit) toggle(hit.userData.id); }
   held = null; down = null;
 });
-renderer.domElement.addEventListener('pointercancel', () => { if (held) controls.enabled = true; held = null; down = null; }); // 누른 채 놓친 경우(창 전환 등)에도 잡은 상태를 푼다
+viewport.addEventListener('pointercancel', () => { if (held) controls.enabled = true; held = null; down = null; }); // 누른 채 놓친 경우(창 전환 등)에도 잡은 상태를 푼다
 // 가리키고 있는 기기(3D에서든 패널 카드에서든): 그 이름표를 가장 먼저 보이고 패널의 같은 카드를 강조한다(3D 속 물건과 목록의 이름을 잇는다)
 let hoverId = null;
 function setHover(id) {
@@ -301,11 +390,11 @@ function setHover(id) {
   hoverId = id;
   document.querySelectorAll('.dev').forEach((el) => el.classList.toggle('hl', el.dataset.id === id));
 }
-renderer.domElement.addEventListener('pointermove', (e) => { const hit = pick(e); renderer.domElement.style.cursor = hit ? (arranging && hit.userData.id !== 'away' ? 'move' : 'pointer') : 'grab'; setHover(hit?.userData.id ?? null); });
-renderer.domElement.addEventListener('pointerleave', () => setHover(null));
+viewport.addEventListener('pointermove', (e) => { const hit = pick(e); viewport.style.cursor = hit ? (arranging && hit.userData.id !== 'away' ? 'move' : 'pointer') : 'grab'; setHover(hit?.userData.id ?? null); });
+viewport.addEventListener('pointerleave', () => setHover(null));
 for (const type of ['pointerover', 'focusin']) $('devs').addEventListener(type, (e) => setHover(e.target.closest('.dev')?.dataset.id ?? null));
 for (const type of ['pointerleave', 'focusout']) $('devs').addEventListener(type, () => setHover(null));
-renderer.domElement.addEventListener('pointerdown', () => stage.classList.add('touched'), { once: true }); // 좁은 화면에서는 집을 한 번 만지면 조작 안내를 접어 집이 더 보이게 한다(live.html)
+viewport.addEventListener('pointerdown', () => stage.classList.add('touched'), { once: true }); // 좁은 화면에서는 집을 한 번 만지면 조작 안내를 접어 집이 더 보이게 한다(live.html)
 
 const elecKw = (p) => Object.entries(p).filter(([k]) => !k.startsWith('gas:')).reduce((s, [, v]) => s + v, 0);
 const gasRate = (p) => Object.entries(p).filter(([k]) => k.startsWith('gas:')).reduce((s, [, v]) => s + v, 0);
@@ -314,6 +403,16 @@ const gasRate = (p) => Object.entries(p).filter(([k]) => k.startsWith('gas:')).r
 // 채광은 창 기하로 계산한 값이고, 온도·환기는 집 전체 평균을 중심으로 한 근사다(범례에 그렇게 적는다)
 const F = params.field;
 const FPLAN = planOf({ walls: PLAN.walls, windows: PLAN.windows.map((w) => ({ ...w, headM: w.headM ?? TPL.clearHeightM })) });
+const heatArrows = new THREE.Group();
+if (residentView) {
+  for (const { seg: [x1, z1, x2, z2] } of FPLAN.windows) {
+    const origin = new THREE.Vector3((x1 + x2) / 2, WALL_H * 0.9, (z1 + z2) / 2);
+    const normal = new THREE.Vector3(z2 - z1, 0, x1 - x2).normalize();
+    if (normal.x * (origin.x - CX) + normal.z * (origin.z - CZ) < 0) normal.negate();
+    heatArrows.add(new THREE.ArrowHelper(normal, origin, 0.95, 0xffa940, 0.36, 0.26));
+  }
+  scene.add(heatArrows);
+}
 const GRID = makeGrid(ROOMS, F.cellM), UNHEATED = ROOMS.map((r) => !!r.unheated);
 const SKYF = skyFactors(GRID, FPLAN); // 기하만의 함수라 한 번만
 // 일사 취득(kW): 크기는 이 세대의 설계 최대값에 묶고, 시각·계절·창 방향·날씨에 따른 변화는 창 기하에서 가져온다(field.js windowFlux)
@@ -470,7 +569,7 @@ const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), floorHit = ne
 function probe(e) {
   let text = '';
   if (fieldNow) {
-    const r = renderer.domElement.getBoundingClientRect();
+    const r = viewport.getBoundingClientRect();
     ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
     if (ray.ray.intersectPlane(floorPlane, floorHit)) {
@@ -480,14 +579,15 @@ function probe(e) {
   }
   $('probe').textContent = text;
 }
-renderer.domElement.addEventListener('pointermove', probe);
-renderer.domElement.addEventListener('pointerleave', () => ($('probe').textContent = ''));
+viewport.addEventListener('pointermove', probe);
+viewport.addEventListener('pointerleave', () => ($('probe').textContent = ''));
 
 // ---- 루프 ----
 let last = performance.now(), lastPanel = 0, nextSample = 0;
 function frame(now) {
   const realDt = Math.min(0.1, (now - last) / 1000);
   last = now;
+  if (residentView && window.frameElement?.hidden) { requestAnimationFrame(frame); return; }
   if (playing) {
     let dt = realDt * Number($('speed').value);
     while (dt > 1e-9) {
@@ -502,16 +602,17 @@ function frame(now) {
       }
     }
   }
-  update3d(realDt);
-  if (now - lastPanel > 250) renderPanel(), updateField(), (lastPanel = now);
   controls.update();
-  renderer.render(scene, camera);
+  if (renderer) { camera.updateMatrixWorld(); update3d(realDt); }
+  if (now - lastPanel > 250) renderPanel(), updateField(), (lastPanel = now);
+  renderer?.render(scene, camera);
   requestAnimationFrame(frame);
 }
 
 const SKY = { day: new THREE.Color(0xcfe3f5), overcast: new THREE.Color(0xc2c6cb), night: new THREE.Color(0x1f2633), tmp: new THREE.Color() };
 function update3d(realDt) {
   const hr = hourOfDay(), w = weather();
+  heatArrows.visible = live.state.Tin > (live.state.Tout ?? toutAt(hr));
   // 해는 그 달의 실제 궤적을 따라 돌고(동 → 남 → 서), 지면 달이 반대편에서 뜬다. 빛·그림자는 보이는 쪽(낮엔 해, 밤엔 달)에서 온다
   const { n } = today(), sunP = sunAt(n, hr, LAT), moonP = moonAt(n, hr, LAT);
   setSunPath(n);
@@ -555,7 +656,18 @@ function update3d(realDt) {
     const tag = tags[id];
     const tx = ((p.x + 1) / 2) * stage.clientWidth, ty = ((1 - p.y) / 2) * stage.clientHeight;
     // 화면 밖·상단 툴바 아래로 나간 이름표는 숨긴다(메뉴 위로 넘치지 않게)
-    const out = p.z > 1 || ty < 70 || ty > stage.clientHeight || tx < 0 || tx > stage.clientWidth;
+    const out = Math.abs(p.z) > 1 || ty < (residentView ? 0 : 70) || ty > stage.clientHeight || tx < 0 || tx > stage.clientWidth;
+    if (residentView) {
+      tag.hidden = out || id === 'away';
+      if (!tag.hidden) {
+        tag.style.left = `${100 * tx / stage.clientWidth}%`;
+        tag.style.top = `${100 * ty / stage.clientHeight}%`;
+        tag.setAttribute('aria-pressed', String(!!on));
+        tag.setAttribute('aria-label', label(id) + ' 전원');
+        tag.title = label(id) + (on ? ' · 켜짐' : ' · 꺼짐');
+      }
+      continue;
+    }
     tag.style.display = out ? 'none' : '';
     tag.style.left = `${tx}px`;
     tag.style.top = `${ty}px`;
@@ -575,6 +687,7 @@ function update3d(realDt) {
 
 // ---- 앱 패널 ----
 function renderPanelStatic() {
+  if (residentView) return;
   $('devs').innerHTML = [...live.devices, { id: 'away', label: '외출 모드' }].map((d) => {
     const temp = d.id === 'heating' || d.id === 'ac'
       ? `<span class="temp"><button type="button" data-t="${d.id}" data-d="-1" aria-label="${d.label} 설정 낮추기">−</button><small>${live.state.setC[d.id]}℃</small><button type="button" data-t="${d.id}" data-d="1" aria-label="${d.label} 설정 높이기">+</button></span>` : '';
@@ -603,10 +716,16 @@ function renderPanel() {
   const day = Math.floor((START_HOUR + s.t) / 24) + 1;
   $('clock').textContent = `${monthLabel(today().m)} ${today().d + 1}일 ${hhmm(hr)} · ${weather().label} · 외기 ${fmt(s.Tout ?? toutAt(hr), 1)}℃ · 실내 ${fmt(s.Tin, 1)}℃`;
   $('kw').innerHTML = `${fmt(elecKw(p), 2)} <span class="unit">kW</span>`;
+  if (residentView) {
+    $('scenePower').textContent = `${fmt(elecKw(p), 2)} kW`;
+    sheetUI?.refresh();
+  }
   $('gasNow').innerHTML = `${fmt(gasRate(p), 2)} <span class="unit">m³/h</span>`;
   const u = params.unit.design;
+  const heatLoss = fmt(Math.max(0, u.uaKwPerK * (s.Tin - (s.Tout ?? toutAt(hr)))), 2);
+  $('heatLoss').textContent = heatLoss;
   $('wxNow').innerHTML = `<dt>외기 / 실내</dt><dd>${fmt(s.Tout ?? toutAt(hr), 1)}℃ / ${fmt(s.Tin, 1)}℃</dd>`
-    + `<dt>외벽·창 열손실</dt><dd>${fmt(Math.max(0, u.uaKwPerK * (s.Tin - (s.Tout ?? s.Tin))), 2)} kW</dd>`
+    + `<dt>외벽·창 열손실</dt><dd>${heatLoss} kW</dd>`
     + `<dt>햇빛 열 취득</dt><dd>${fmt(s.solarKw, 2)} kW</dd>`;
   document.querySelectorAll('.dev').forEach((el) => {
     const id = el.dataset.id, gasDev = id === 'heating' || id === 'cooktop';
@@ -615,7 +734,7 @@ function renderPanel() {
     el.setAttribute('aria-pressed', String(isOn(id)));
     el.querySelector('[data-p]').textContent = id === 'away' ? (isOn(id) ? '생활 부하 멈춤' : '꺼짐')
       : !isOn(id) ? (v ? `꺼짐 · 대기 ${fmt(v * 1000, 1)} W` : '꺼짐')
-      : gasDev ? `${fmt(v ?? 0, 2)} m³/h${left}` : `${fmt((v ?? 0) * 1000)} W${left}`;
+      : gasDev ? `켜짐 · ${fmt(v ?? 0, 2)} m³/h${left}` : `켜짐 · ${fmt((v ?? 0) * 1000)} W${left}`;
   });
   const T = s.totals, tf = params.tariff, mo = month();
   const won = cost('elec', T.elec, tf, mo) + cost('gas', T.gas, tf);
@@ -696,11 +815,14 @@ $('addForm').addEventListener('submit', (e) => {
 
 function resize() {
   const w = stage.clientWidth, h = stage.clientHeight;
-  renderer.setSize(w, h);
+  if (!w || !h) return;
+  renderer?.setSize(w, h);
   camera.aspect = w / h;
+  if (residentView) camera.zoom = Math.min(1.6, camera.aspect * 1.06);
   camera.updateProjectionMatrix();
 }
 addEventListener('resize', resize);
+new ResizeObserver(resize).observe(stage);
 $('play').addEventListener('click', () => { playing = !playing; $('play').textContent = playing ? '일시정지' : '재생'; });
 $('reset').addEventListener('click', () => { resetPlaces(); reset(); });
 $('arrange').addEventListener('click', () => {
@@ -714,5 +836,10 @@ $('layer').addEventListener('click', (e) => { const b = e.target.closest('[data-
 $('wxOffset').addEventListener('input', () => ($('wxOffsetOut').textContent = `${$('wxOffset').value > 0 ? '+' : ''}${$('wxOffset').value}℃`));
 
 reset();
+if (residentView) {
+  sheetUI = setupTwinSheet({ twin: live, toggle, hasScene: !!renderer });
+  $('layer').querySelector('[data-layer=""]').textContent = '기기';
+  setLayer('');
+}
 resize();
 requestAnimationFrame(frame);

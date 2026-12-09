@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { runScenario, params } from '../src/scenario.js';
+import { runScenario, params, demoElectricityForecast } from '../src/scenario.js';
 import { answer, runTool, TOOL_DEFS, SUGGESTIONS } from '../src/assistant.js';
 import { cost } from '../src/tariff.js';
 
@@ -15,11 +15,11 @@ test('비서: 도구 정의와 실제 도구가 1:1로 맞는다 (LLM 제공자�
   assert.throws(() => runTool('make_up_numbers', {}, ctx));
 });
 
-test('비서: 추천 질문 3개가 각각 진단·처방·효과 도구로 간다', () => {
+test('비서: 추천 질문은 지난달 진단·처방·효과 또는 이번 검침기간 전망으로 간다', () => {
   const ctx = { result: runScenario({ householdId: 'couple2', seed: 1 }), month: 14 };
-  assert.deepEqual(SUGGESTIONS.map((q) => answer(q, ctx).intent), ['why', 'rx', 'effect']);
-  assert.deepEqual(SUGGESTIONS.map((q) => answer(q, ctx).toolCalls[0].name), ['get_bill_diagnosis', 'get_rewind_rx', 'get_rx_effect']);
-  assert.ok(SUGGESTIONS.every((q) => answer(q, ctx).toolCalls[0].args.month === 13), '고지서는 지난달 것');
+  assert.deepEqual(SUGGESTIONS.map((q) => answer(q, ctx).intent), ['why', 'rx', 'effect', 'outlook']);
+  assert.deepEqual(SUGGESTIONS.map((q) => answer(q, ctx).toolCalls[0].name), ['get_bill_diagnosis', 'get_rewind_rx', 'get_rx_effect', 'get_electricity_outlook']);
+  assert.deepEqual(SUGGESTIONS.map((q) => answer(q, ctx).toolCalls[0].args.month), [13, 13, 13, 14]);
 });
 
 test('비서: 답변 속 금액은 도구가 계산한 값 그대로다 (숫자를 지어내지 않는다)', () => {
@@ -61,10 +61,11 @@ test('비서: 모르는 질문은 도구를 부르지 않고 가능한 질문을
   assert.ok(SUGGESTIONS.every((s) => a.text.includes(s)));
 });
 
-test('비서 근거 표: 도구 3종 결과를 원본 키 없이 사람이 읽는 표로 바꾼다 (화면에 JSON을 내보내지 않는다)', async () => {
+test('비서 근거 표: 도구 결과를 원본 키 없이 사람이 읽는 표로 바꾼다 (화면에 JSON을 내보내지 않는다)', async () => {
   const { evidenceHtml } = await import('../web/evidence.js');
   const base = { householdId: 'couple2', seed: 1 };
   const ctx = { result: runScenario({ ...base, prescribeMonth: 12 }), month: 14 };
+  ctx.forecast = demoElectricityForecast(ctx.result.months[ctx.month], 5);
   for (const q of SUGGESTIONS) {
     const call = answer(q, ctx).toolCalls[0], html = evidenceHtml(call);
     assert.ok(html.includes('<dl class="ev">'), `${call.name}: 표가 있다`);

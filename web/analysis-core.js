@@ -38,12 +38,32 @@ export function tempChart(temps, kind, selected = -1, unit = '℃', name = '바�
   return s + '</svg>';
 }
 
+export function dailyUsage(cumulative) {
+  return cumulative.map((value, i) => value - (cumulative[i - 1] ?? 0));
+}
+
+// 홈의 추세선은 계량별 하루 최저·최고에 맞춘다. 누적값의 부동소수점 오차만 있는 달은 수평으로 그린다.
+export function dailyTrendChart(mo, meter, { label, unit }) {
+  const values = dailyUsage(mo.daily[meter]);
+  if (!values.length) return '';
+  const low = Math.min(...values), high = Math.max(...values);
+  const height = 56, inset = 2;
+  const tolerance = Number.EPSILON * Math.max(1, ...mo.daily[meter]) * 4;
+  const points = values.map((value, i) => {
+    const y = high - low <= tolerance ? height / 2 : inset + (high - value) / (high - low) * (height - 2 * inset);
+    return `${i + 0.5},${y.toFixed(2)}`;
+  }).join(' ');
+  const tips = values.map((value, i) => `<rect x="${i}" width="1" height="${height}" fill="transparent"><title>${i + 1}일 · ${fmt(value, 2)} ${unit}</title></rect>`).join('');
+  return `<svg class="usage-${meter}" viewBox="0 0 ${values.length} ${height}" preserveAspectRatio="none" role="img" aria-label="${label} 일별 추정 사용량, 1일부터 ${values.length}일까지. 최저 ${fmt(low, 2)} ${unit}, 최고 ${fmt(high, 2)} ${unit}">
+    <polyline points="${points}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>${tips}</svg>`;
+}
+
 // 한 달 차트: 트윈이 계산한 하루 사용량 막대. 고지서는 월말에 한 번뿐이라 막대로 그릴 수 없어, 위 한 줄에 한 달 합계로 견준다
 // after(선택): 되감기 처방대로 살았다면 나왔을 월말 고지 사용량. 고지서보다 줄어들 때만 적는다
 export function monthChart(mo, meter, { label, unit }, after) {
   const W = 720, H = 190, L = 44, R = 10, T = 30, B = 22;
   const d = mo.daily[meter], r = mo.meters[meter], n = d.length;
-  const day = d.map((v, i) => v - (d[i - 1] ?? 0));
+  const day = dailyUsage(d);
   const max = Math.max(...day) * 1.08 || 1, step = (W - L - R) / n;
   const x = (i) => L + (i + 0.5) * step, y = (v) => T + (1 - v / max) * (H - T - B);
   const flag = r.status === 'alert' ? '<tspan style="fill:var(--critical)"> ▲ 경보</tspan>' : r.status === 'suspect' ? '<tspan> ◆ 의심</tspan>' : '';

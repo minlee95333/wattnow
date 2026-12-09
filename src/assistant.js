@@ -10,6 +10,7 @@ import params from '../data/params.json' with { type: 'json' };
 import { METERS } from './reconcile.js';
 import { cost } from './tariff.js';
 import { accumulateVerify } from './scenario.js';
+import { assessElectricityForecast, describeElectricityOutlook } from './electricity-outlook.js';
 
 const LABEL = { elec: '전기', gas: '가스' };
 const UNIT = { elec: 'kWh', gas: 'm³' };
@@ -26,6 +27,9 @@ export { TOOL_DEFS } from './assistant-defs.js'; // 도구 정의와 지시문�
 const bill = (meters, m) => METERS.reduce((s, k) => s + cost(k, meters[k].actual, params.tariff, m), 0);
 
 const TOOLS = {
+  get_electricity_outlook({ month }, ctx) {
+    return month === ctx.month ? assessElectricityForecast(ctx.forecast) : null;
+  },
   get_bill_diagnosis({ month }, { result }) {
     const mo = result.months[month], before = result.months[month - 1];
     if (!mo) return null;
@@ -82,13 +86,18 @@ export async function answerLLM(question, ctx, post, history = []) {
     if (res.stop_reason !== 'tool_use' || !calls.length) {
       const text = res.content.filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
       if (!text) throw new Error('assistant: empty answer');
+      if (isOutlookQuestion(question)) {
+        const evidence = toolCalls.find((c) => c.name === 'get_electricity_outlook' && c.args.month === ctx.month);
+        if (!evidence || !evidence.result) throw new Error('assistant: missing current forecast');
+      }
       return { mode: 'llm', intent: null, text, toolCalls, messages };
     }
     // 모델이 고른 도구를 실제 계산으로 실행한다. 모델이 보낸 인자는 믿지 않고 검사한다(없는 도구·범위 밖의 달은 오류로 돌려준다)
     messages.push({ role: 'user', content: calls.map((b) => {
       const month = b.input?.month;
-      if (!TOOLS[b.name] || !Number.isInteger(month) || month < 0 || month >= ctx.result.months.length) {
-        return { type: 'tool_result', tool_use_id: b.id, is_error: true, content: `쓸 수 없는 호출이다. month는 0 이상 ${ctx.result.months.length - 1} 이하의 정수여야 한다.` };
+      const validMonth = b.name === 'get_electricity_outlook' ? month === ctx.month : month < (ctx.result?.months?.length ?? 0);
+      if (!Object.hasOwn(TOOLS, b.name) || !Number.isInteger(month) || month < 0 || !validMonth) {
+        return { type: 'tool_result', tool_use_id: b.id, is_error: true, content: '이 도구 또는 해당 월의 자료를 사용할 수 없습니다. 이번 전기 전망은 현재 월 번호를 쓰세요.' };
       }
       const result = runTool(b.name, { month }, ctx);
       toolCalls.push({ name: b.name, args: { month }, result });
@@ -103,21 +112,28 @@ const fmt = (x, d = 0) => Number(x).toLocaleString('ko-KR', { maximumFractionDig
 const won = (x) => `${fmt(Math.round(x))}원`;
 
 // 순서가 우선순위 ("처방 효과"는 효과로, "왜 많이"는 진단으로)
+function isOutlookQuestion(q) {
+  if (/(?:가스|수도|난방)/.test(q) && !/전기/.test(q)) return false;
+  if (/지난달|저번\s*달/.test(q) && !/이번\s*달|이대로/.test(q)) return false;
+  return /누진|이대로|지금처럼.*쓰면|이\s*속도|이\s*페이스|검침일까지|이번\s*달.*(?:사용량.*(?:예상|예측)|구간)|하루.*(?:목표|얼마까지)/.test(q);
+}
 const INTENTS = [
   { id: 'effect', re: /효과|됐어|됐나|줄었/, tool: 'get_rx_effect', say: sayEffect },
   { id: 'why', re: /왜|많이|많아|비싸|올랐|늘었|이상/, tool: 'get_bill_diagnosis', say: sayWhy },
   { id: 'rx', re: /뭐부터|무엇부터|처방|아끼|아낄|절약|줄이|줄일/, tool: 'get_rewind_rx', say: sayRx },
 ];
-export const SUGGESTIONS = ['지난달 요금 왜 이렇게 나왔어?', '뭐부터 하면 아낄 수 있어?', '처방 효과 있었어?'];
+export const SUGGESTIONS = ['지난달 요금 왜 이렇게 나왔어?', '뭐부터 하면 아낄 수 있어?', '처방 효과 있었어?', '이대로 쓰면 전기 누진 구간이 올라갈까?'];
 
 export function answer(question, ctx) {
   const q = String(question ?? '').trim();
-  const intent = INTENTS.find((i) => i.re.test(q));
+  const intent = isOutlookQuestion(q)
+    ? { id: 'outlook', tool: 'get_electricity_outlook', say: describeElectricityOutlook }
+    : INTENTS.find((i) => i.re.test(q));
   if (!intent) {
     return { mode: 'demo', intent: null, toolCalls: [],
       text: `데모 모드에서는 준비된 질문에만 답할 수 있어요. 이렇게 물어봐 주세요: ${SUGGESTIONS.map((s) => `"${s}"`).join(', ')}` };
   }
-  const args = { month: ctx.month - 1 }; // 고지서는 지난달 것까지 나와 있다
+  const args = { month: intent.id === 'outlook' ? ctx.month : ctx.month - 1 };
   const result = runTool(intent.tool, args, ctx);
   return { mode: 'demo', intent: intent.id, toolCalls: [{ name: intent.tool, args, result }], text: intent.say(result) };
 }

@@ -72,10 +72,18 @@
   .guide ol button.story.skip, .nextbar .story.skip { background: transparent; color: var(--text); border-color: var(--border-field); }
   @media (hover: hover) { .guide ol button.story.skip:hover { background: var(--surface-hover); color: var(--text); } }
   .tabs { display: grid; grid-template-columns: repeat(4, 1fr); background: var(--surface-raised); border-top: 1px solid var(--border); }
-  .tabs button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 56px; border: 0; border-top: 2px solid transparent; background: none; color: var(--text-secondary); font-weight: 600; cursor: pointer; }
+  .tabs button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 60px; padding: 4px 0; border: 0; border-top: 2px solid transparent; background: none; color: var(--text-secondary); font: inherit; font-size: 12px; line-height: 1.3; font-weight: 600; cursor: pointer; }
+  .tabs .tab-icon { display: block; flex: none; width: 24px; height: 24px; color: var(--paper-text-2); }
   .tabs button[aria-current] { color: var(--text); border-top-color: var(--text); }
   .tabs small { font-size: 11px; line-height: 1.2; color: var(--error-text); }
   .phone header { background: var(--surface-raised); padding: var(--space-4) var(--space-4) var(--space-3); border-bottom: 1px solid var(--border-subtle); }
+  #appHead { position: relative; padding-right: 64px; }
+  .bell { position: absolute; right: 10px; top: 10px; width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 50%; color: var(--text); background: transparent; cursor: pointer; }
+  .bell[aria-expanded="true"] { background: var(--surface); }
+  .bell span { position: absolute; top: 1px; right: 0; min-width: 17px; padding: 0 3px; border-radius: 10px; background: var(--error-solid); color: white; font-size: 11px; }
+  .month-filter { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: var(--text-sm); font-weight: 600; }
+  .month-filter select { max-width: 70%; min-height: 44px; padding: 0 8px; border: 1px solid var(--border-field); border-radius: var(--radius-md); background: var(--surface-raised); color: var(--text); font: inherit; }
+  .twin-frame { width: 100%; flex: 1; min-height: 0; border: 0; }
   .home { font-size: var(--text-xs); color: var(--text-secondary); }
   .phone h1 { font-size: var(--text-xl); letter-spacing: 0; line-height: 1.4; font-weight: 700; margin: 2px 0 0; }
   .date { font-size: var(--text-sm); font-weight: 600; color: var(--text-secondary); }
@@ -103,6 +111,13 @@
   .meters div:first-child { border-top-color: var(--elec-fill); }
   .meters div:first-child b { color: var(--elec); }
   .meters small { color: var(--text-secondary); font-size: var(--text-xs); }
+  .usage-history { margin-top: var(--space-3); color: var(--text-secondary); font-size: var(--text-xs); }
+  .usage-history p { margin: 0 0 var(--space-2); }
+  .usage-row { display: grid; grid-template-columns: 2.5em minmax(0, 1fr); align-items: center; gap: var(--space-2); }
+  .usage-row + .usage-row { margin-top: var(--space-2); }
+  .usage-row svg { display: block; width: 100%; height: 56px; }
+  .usage-elec { color: var(--elec-fill); }
+  .usage-gas { color: var(--text-secondary); }
   .banner { border-radius: var(--radius-sm); padding: 10px 12px; margin-top: var(--space-3); font-size: var(--text-sm); }
   .banner.warn { background: var(--warning-bg); color: var(--warning-text); }
   .banner.warn::before { content: "! "; font-weight: 700; }
@@ -230,6 +245,7 @@
   .rx li span, .months b { min-width: 0; }
   .card > .note:last-child, .card > .cta:last-child { margin-bottom: 0; }
 </style>
+<link rel="stylesheet" href="/web/resident-surfaces.css">
 </head>
 <body>
 <!-- 이동 메뉴는 우리 집 3D·월간 대조와 같은 것(nav.js가 그린다): 화면을 오가도 메뉴의 자리와 이름이 같다 -->
@@ -238,13 +254,20 @@
   <div class="phone" aria-label="입주민 앱 화면">
     <div class="status" aria-hidden="true"><span>9:41</span><i></i><span>와트나우</span></div>
     <header id="appHead">
+      <button class="bell" type="button" id="bell" aria-label="알림" aria-expanded="false" aria-controls="screen"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 16.5c1.6-1.8 1.8-3.2 1.8-6.4a5.2 5.2 0 0 1 10.4 0c0 3.2.2 4.6 1.8 6.4l.5.7H4.5zM10 20a2.4 2.4 0 0 0 4 0"/></svg><span id="bellCount" hidden></span></button>
       <div class="home" id="home"></div>
       <h1>우리집 에너지</h1>
       <div class="date" id="dateLabel"></div>
     </header>
     <main id="screen" aria-live="polite"></main>
+    <iframe class="twin-frame" id="twinFrame" title="우리 집 디지털 트윈과 가전 제어" hidden></iframe>
     <div class="composer" id="composer" hidden></div>
-    <nav class="tabs" id="tabs" aria-label="앱 메뉴"></nav>
+    <nav class="tabs" id="tabs" aria-label="앱 메뉴" hidden>
+      <button type="button" data-tab="home"><svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3.5 7.3 5l2.4-1.5L12 5l2.3-1.5L16.7 5 19 3.5v17l-2.3-1.5-2.4 1.5L12 19l-2.3 1.5L7.3 19 5 20.5z"/><path d="M8.5 9h7m-7 3.5h7M8.5 16h3.5"/></svg><span>고지서</span></button>
+      <button type="button" data-tab="rx"><svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="10.4" cy="10.4" r="6.6"/><path d="m15.2 15.2 5 5"/></svg><span>처방</span></button>
+      <button type="button" data-tab="twin"><svg class="tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2.7 10.5 8.4-7a1.4 1.4 0 0 1 1.8 0l8.4 7M5.1 9v10.4a1 1 0 0 0 1 1H10v-6.3h4v6.3h3.9a1 1 0 0 0 1-1V9"/></svg><span>홈</span></button>
+      <button type="button" data-tab="ask"><img class="tab-icon" src="/web/resident-assistant.png" width="24" height="24" alt=""><span>비서</span></button>
+    </nav>
     <div class="homebar" aria-hidden="true"></div>
   </div>
 

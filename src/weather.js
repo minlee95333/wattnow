@@ -8,6 +8,7 @@ export const WEATHER_SOURCE = `기상청 ${observed.stationName} 관측 ${observ
 
 // 시나리오 월 번호(0 = 자료의 첫 달) → "2024년 1월". 연도는 관측 자료의 시작 달에서 온다(자료를 바꾸면 표시도 바뀐다)
 const START_YEAR = Number(observed.months[0].ym.slice(0, 4));
+export const scenarioDate = (m, day) => `${START_YEAR + Math.floor(m / 12)}-${String(m % 12 + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 export const monthLabel = (m) => `${START_YEAR + Math.floor(m / 12)}년 ${(m % 12) + 1}월`;
 
 // 시간별 외기온도 [월][일][시]. 기상청 일별 관측(data/weather-seoul.json, fetch-weather.js로 받음)에서 만든다.

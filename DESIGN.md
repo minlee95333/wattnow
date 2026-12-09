@@ -18,7 +18,7 @@
 - 종이 표면에서는 같은 규칙이 영수증 머리줄 아래 "계산 근거 행"으로 나타난다(입력값 → 결과). 새 장식 요소를 추가하지 않는다.
 
 ## Expressive moments
-1. **입구 헤드라인 + 속도형 계기 (다이얼 최대):** `--text-4xl` 헤드라인, Bahnschrift 숫자 롤링(`--dur-count`), 앰버 값. 나머지 요소는 정지.
+1. **입구 헤드라인 + 속도형 계기 (다이얼 최대):** `--text-4xl` 헤드라인, 본문과 같은 서체로 숫자 롤링(`--dur-count`), 앰버 값. 나머지 요소는 정지.
 2. **누진 구간을 넘는 순간 (중간):** 현재 구간 막대 색이 다음 구간 색으로 `--dur-state` 동안 바뀌고 라벨 텍스트("2구간 → 3구간")가 함께 바뀐다. 흔들림·번쩍임 없음.
 - 그 외 전부(검증·FAQ·폼·내비)는 구조 레지스터: 정지, 선과 여백으로만 위계.
 
@@ -45,9 +45,8 @@
 - 권장(Phase 5 결정): 입구 장면 시간대는 밤으로 고정 — 장면 하늘 `#1f2633`이 계기 표면 `#151a1f`과 이어지고 켜진 기기의 빛이 잘 보인다.
 
 ## Type
-- **본문·제목:** Pretendard (로컬 설치본) → Malgun Gothic → Apple SD Gothic Neo → sans-serif. 외부 로딩 없음. 무게 400/600/700/800은 실제 서체 파일(가짜 굵기 금지).
-- **계기 숫자:** Bahnschrift (Windows 기본, DIN 1451 계열 가변 서체) → "DIN Alternate"(macOS 기본) → Pretendard. 항상 `font-variant-numeric: tabular-nums` — 숫자가 바뀌어도 폭이 흔들리지 않는다. 한글 단위(원, kWh 앞뒤 글자)는 글리프 대체로 Pretendard가 맡는다. 무게 400/600.
-- 2개 서체(한글 산세리프 + 숫자용 DIN) = 역할이 겹치지 않는 대비 짝. 세 번째 서체 금지, 모노스페이스를 "기술 느낌"으로 쓰지 않는다.
+- 본문, 제목, 버튼, 계기 숫자는 Noto Sans KR을 사용한다. 가변 웹폰트와 SIL Open Font License는 `web/fonts/`에 함께 배포한다. 본문과 제목의 굵기는 400/600/700/800이다.
+- 계기 숫자와 단위는 본문과 같은 글꼴을 쓴다. 계기에는 `font-variant-numeric: tabular-nums`와 굵기 400/600을 적용한다.
 - **Scale:** 1.25(major third) 근방, 390→1440에서 유동(`clamp`), 1440 이상 고정.
 
 | 토큰 | 390 | 1440 | 쓰임 |
@@ -74,6 +73,14 @@ palette.mjs 실행 4회(모두 exit 0)의 출력 hex만 쓴다. 각 원시 토�
 
 ```css
 /* ===== WattNow DESIGN.md token block — 이 블록을 그대로 복사해 쓴다 ===== */
+@font-face {
+  font-family: "Noto Sans KR";
+  src: url("/web/fonts/noto-sans-kr.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+:where(button, input, select, textarea) { font-family: inherit; }
 :root {
   /* --- 원시 램프 (직접 참조 금지, 별칭으로만) --- */
   --slate-bg: #151a1f;      /* B dark accent-2 */
@@ -107,8 +114,8 @@ palette.mjs 실행 4회(모두 exit 0)의 출력 hex만 쓴다. 각 원시 토�
   --verm-3: #ffece7;        /* C light accent-3 */
 
   /* --- 서체 --- */
-  --font-sans: "Pretendard", "Pretendard Variable", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
-  --font-num: "Bahnschrift", "DIN Alternate", "Pretendard", "Malgun Gothic", sans-serif;
+  --font-sans: "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+  --font-num: var(--font-sans);
 
   /* --- 타입 스케일 (390px → 1440px 유동, 이후 고정) --- */
   --text-xs: clamp(0.75rem, 0.7268rem + 0.095vw, 0.8125rem);
@@ -257,12 +264,12 @@ Contrast (WCAG 2.x) — 근거 파일 `phase-2-evidence/`:
 - 카드 안 카드, 아이콘+제목+두 줄 카드 3~6개 반복 그리드, 01/02/03 장식 번호.
 - glassmorphism(블러 유리 패널) — 스크림은 단색 판.
 - 순검정 `#000`·순백 `#fff` 표면/글자 — 모든 중립색은 남색 또는 종이 색조.
-- 모노스페이스를 "기술 느낌"으로 쓰기, 세 번째 서체.
+- 모노스페이스를 "기술 느낌"으로 쓰기.
 - 숫자 과장: 눈금은 실제 축척만(전등 0.1 kW : 에어컨 3.5 kW 비율 그대로).
 - 순수 "dark mode by default": 어두운 표면은 계기·입구에만, 검증·FAQ는 종이.
 
 ## Open questions
 - lock 시 사용자 확인: 손패 #3(65.83°·계량 눈금자) 유지 또는 #1/#2 교체, "버튼은 무채색(색은 데이터에만)" 원칙 수용 여부.
 - 입구 3D 장면 시간대 밤 고정(권장) — Phase 5 결정.
-- Bahnschrift가 없는 심사 장비(macOS)에서는 DIN Alternate로 대체 — 발표는 이 Windows 노트북 기준.
+- 발표 장비에서는 브라우저가 앱에 포함된 Noto Sans KR 웹폰트를 불러온다.
 - 가스·수도 계량 색은 이번 랜딩 범위 밖(전기만). 필요 시 이 문서에 추가 후 사용.

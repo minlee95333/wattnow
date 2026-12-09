@@ -2,6 +2,11 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
+<script>
+  if (location.pathname === '/' && ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) {
+    location.replace('/web/resident.html' + location.search + location.hash);
+  }
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>와트나우 — 켜는 순간, 요금이 계산됩니다</title>
 <meta name="description" content="3D 우리 집에서 기기를 켜 보면, 한 달 전기요금이 얼마나 오르는지 한전 누진제로 계산해 보여 드려요.">

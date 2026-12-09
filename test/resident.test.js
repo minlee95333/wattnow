@@ -87,9 +87,8 @@ test('입주민 데모 순서: 처음 설정(집 → 대화 → 준비) 다음�
   assert.deepEqual(STEPS.slice(0, 3).map((s) => s.id), ONBOARDING);
   for (const s of STEPS) assert.ok(s.label && s.title && s.when && s.body.length > 40, `${s.id} 설명`);
   const scenes = STEPS.slice(3);
-  for (const s of scenes) assert.ok(Number.isInteger(s.at.month) && s.at.day >= 1 && ['home', 'rx', 'fx', 'ask'].includes(s.at.tab), `${s.id} 앱 상태`);
-  // 장면이 여는 탭: 처방을 정하고 권하는 장면은 처방 탭, 고지서로 결과를 보는 장면은 효과 탭
-  assert.deepEqual(['rx', 'verify', 'learn'].map((id) => STEPS.find((s) => s.id === id).at.tab), ['rx', 'fx', 'rx']);
+  for (const s of scenes) assert.ok(Number.isInteger(s.at.month) && s.at.day >= 1 && ['home', 'rx', 'twin', 'ask'].includes(s.at.tab), `${s.id} 앱 상태`);
+  assert.deepEqual(['rx', 'verify', 'learn'].map((id) => STEPS.find((s) => s.id === id).at.tab), ['rx', 'rx', 'rx']);
   // 시간은 뒤로 가지 않고, 처방은 한 번 따르기 시작하면 계속 따른다
   for (let i = 1; i < scenes.length; i++) {
     const a = scenes[i - 1].at, b = scenes[i].at;
@@ -157,11 +156,12 @@ test('처음 설정 입력: 단지 이름·호실·생활 유형 선택지가 �
 });
 
 test('진행 상태 되읽기: 3D에 다녀와도 보던 장면에서 잇고, 깨지거나 범위를 벗어난 저장값은 버리고 처음부터 시작한다', () => {
-  const units = listUnits().map((u) => u.id), tabs = ['home', 'rx', 'fx', 'ask'];
+  const units = listUnits().map((u) => u.id), tabs = ['home', 'rx', 'twin', 'ask'];
   const good = { unit: units[0], hh: 'couple2', scen: STORY.anomaly, start: STORY.anomalyStart, seed: 1, answers: [0, 1], step: 'app', scene: 'alert', free: false,
     month: 16, day: 5, tab: 'home', prescribeMonth: STORY.prescribeMonth, declineMonth: null, flips: [14], as: ['15-elec'] };
   const read = (s) => restoreState(typeof s === 'string' ? s : JSON.stringify(s), params, units, tabs);
   assert.deepEqual(read(good), good, '저장한 그대로 되읽는다');
+  assert.equal(read({ ...good, tab: 'fx' }).tab, 'rx', '기존 효과 탭은 처방에서 이어 본다');
   assert.equal(read({ ...good, step: 'who', scene: null }).step, 'who', '처음 설정 단계도 잇는다');
   assert.equal(read({ ...good, scen: '' }).scen, '', '이상 없음(정상)도 저장값이다');
   // 저장소가 비었거나(null) JSON이 아니거나 모양이 다르면 처음부터
@@ -200,7 +200,7 @@ test('사용성 회귀: 우리 집 3D의 범례와 조작 안내는 한 묶음�
 test('사용성 회귀(경미): 건너뛰기 표시, 동의 거절, 접수한 알림, 월초 장면, 아래 더 있음 표시', () => {
   const read = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
   const html = read('../web/resident.html'), js = read('../web/resident.js');
-  // 1년 뒤·처방 받기 장면은 월초(7일까지): 홈 화면 맨 위가 지난달 고지서 대조라 설명이 말하는 한 줄이 스크롤 없이 보인다
+  // 1년 뒤와 처방 받기는 같은 달 초의 연속 장면이다.
   for (const id of ['year', 'rx']) assert.ok(STEPS.find((s) => s.id === id).at.day <= 7, `${id} 월초`);
   // 대화를 끝내지 않았거나 동의하지 않았으면 다음 단추는 "건너뛰기"이고, 휴대폰 안에는 트윈을 만들러 가는 단추가 없다
   assert.ok(js.includes("const skip = step === 'who' && !agreed();") && js.includes("${skip ? '건너뛰기' : '다음'}") && html.includes('.story.skip'), '건너뛰기');

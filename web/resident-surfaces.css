@@ -1,0 +1,63 @@
+/* Shared by the resident app and its editable phone screens. */
+.phone {
+  --resident-card-shadow: 0 2px 4px rgba(48,45,43,.05), 0 8px 18px -5px rgba(48,45,43,.14);
+  --resident-control-shadow: 0 1px 2px rgba(48,45,43,.09), 0 4px 10px -3px rgba(48,45,43,.16);
+  --resident-bar-shadow: 0 -3px 14px rgba(48,45,43,.07);
+}
+.phone #appHead { border: 0; }
+.phone #screen:not(.twin-preview) { gap: 16px; padding: 14px; }
+.period-wrap { position: relative; margin: 0 0 10px; }
+.period-btn, .period-opt {
+  display: flex; align-items: center; width: 100%; min-height: 44px;
+  font-family: inherit; color: var(--text); cursor: pointer;
+}
+.period-btn {
+  justify-content: center; gap: 6px; padding: 8px 14px; background: var(--surface);
+  font-size: calc(var(--text-sm) + 2px); font-weight: 700; line-height: 1.4; list-style: none;
+}
+.period-btn::-webkit-details-marker { display: none; }
+.period-btn:hover { background: var(--surface-hover); }
+.period-btn .chev { font-size: 12px; color: var(--text-secondary); transition: transform var(--dur-micro) var(--ease-out); }
+.period-wrap[open] .chev { transform: rotate(180deg); }
+.period-menu {
+  position: absolute; inset: calc(100% + 6px) 0 auto; z-index: 2; display: grid;
+  gap: 2px; padding: 4px; background: var(--surface-raised);
+}
+.period-wrap:not([open]) .period-menu { display: none; }
+.period-opt {
+  justify-content: space-between; gap: 8px; padding: 8px 12px; border: 0;
+  background: transparent; font-size: var(--text-sm); font-weight: 500; text-align: left;
+}
+.period-opt small { font-size: var(--text-xs); color: var(--text-secondary); }
+.period-opt:hover { background: var(--surface); }
+.period-opt[aria-pressed=true] { background: var(--elec-bg); color: var(--elec); font-weight: 700; }
+.period-opt[aria-pressed=true] small { color: inherit; }
+.phone #screen > .card, .phone .period-menu {
+  border: 0;
+  border-radius: 22px;
+  box-shadow: var(--resident-card-shadow);
+}
+.phone .banner, .phone .period-opt { border-radius: 14px; }
+.phone :is(.cta, .chip, .send, .field select, .month-filter select, .period-btn, .askrow input, .chat .day),
+.phone .opts label {
+  border: 0;
+  border-radius: 999px;
+  box-shadow: var(--resident-control-shadow);
+}
+.phone .opts label:has(:checked) { box-shadow: var(--resident-control-shadow); }
+.phone .askrow input { padding-inline: 16px; }
+.phone .chat .bot > div > p, .phone .chat .me {
+  border: 0;
+  border-radius: 18px;
+  box-shadow: var(--resident-control-shadow);
+}
+.phone .chat .bot > i { border-radius: 12px; }
+.phone :is(.rx, .rx li, .result h3, .learn h3, .where li, .rank li, .months button, .pick, .ev div, .evt th, .evt td),
+.phone .chat details h3 { border: 0; }
+.phone .meters > div { border: 0; }
+.phone .rank .rate, .phone .rank .rate i { border-radius: 999px; }
+.phone :is(.composer, .tabs) { position: relative; border: 0; box-shadow: var(--resident-bar-shadow); }
+.phone .tabs { padding: 4px 6px 2px; gap: 2px; }
+.phone .tabs button { min-height: 54px; border: 0; border-radius: 18px; }
+.phone .tabs button[aria-current] { background: var(--surface); box-shadow: var(--resident-control-shadow); }
+.phone :is(button, input, select, summary):focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }

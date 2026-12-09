@@ -9,6 +9,16 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const rows = (list) => `<dl class="ev">${list.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>`;
 
 const VIEW = {
+  get_electricity_outlook(r) {
+    const entries = [['자료', r.source === 'demo' ? '모의 세대 예측' : '세대별 모델 예측'],
+      ['검침기간', `${r.periodStart} ~ ${r.periodEnd}`], ['기준일', r.asOf],
+      ['마감 예상', `약 ${fmt(r.projectedKwh, 1)} kWh · ${r.projectedTier}구간`]];
+    if (r.usedKwh !== null) entries.push(['현재 누적', `${fmt(r.usedKwh, 1)} kWh · ${r.currentTier}구간`]);
+    if (r.nextLimitKwh !== null) entries.push(['다음 구간 경계', `${fmt(r.nextLimitKwh, 1)} kWh 초과`]);
+    if (r.nextTierDate) entries.push(['다음 구간 예상 진입일', r.nextTierDate]);
+    if (r.dailyBudgetKwh !== null) entries.push(['현재 구간을 유지할 하루 평균 한도', `${fmt(r.dailyBudgetKwh, 1)} kWh`]);
+    return `<h3>전기 누진 전망</h3>${rows(entries)}`;
+  },
   // 고지서 대조: 계량별 고지서 대 생활 기록 계산, 전달 대비 요금 변화, 생활 기록 요약
   get_bill_diagnosis(r) {
     const s = r.summary, p = r.prevSummary;

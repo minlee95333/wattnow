@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { monthVerdict, monthChart, rewindFlow, tempChart } from '../web/analysis-core.js';
+import { dailyTrendChart, monthVerdict, monthChart, rewindFlow, tempChart } from '../web/analysis-core.js';
 import { runScenario, params } from '../src/scenario.js';
 
 // 대기전력 증가(전기)를 2025년 1월부터 넣은 24개월
@@ -8,6 +8,20 @@ const wasteMonths = () => {
   const a = params.evaluation.anomalies.standby;
   return runScenario({ householdId: 'couple2', seed: 1, anomaly: { type: a.type, startMonth: 12, size: a.size } }, params).months;
 };
+
+test('홈 꺾은선은 작은 일별 차이도 전체 높이로 보여 주고 일정한 사용량은 수평으로 그린다', () => {
+  const chart = (cumulative) => dailyTrendChart({ daily: { elec: cumulative } }, 'elec', { label: '전기', unit: 'kWh' });
+  const points = (svg) => svg.match(/<polyline points="([^"]+)"/)[1].split(' ').map((p) => p.split(',').map(Number));
+  const svg = chart([99.9, 199.9, 299.85, 399.75]);
+  const [[, low], [, high], [, mid], [lastDay, end]] = points(svg);
+  assert.ok(low - high >= 50);
+  assert.equal(mid, (low + high) / 2);
+  assert.equal(end, low);
+  assert.equal(lastDay, 3.5);
+  assert.match(svg, /2일 · 100\.00 kWh/);
+  assert.doesNotMatch(svg, /<(?:line|text)\b/);
+  for (const flat of [[0, 0, 0], [0.1, 0.2, 0.3]]) assert.deepEqual(points(chart(flat)).map(([, y]) => y), [28, 28, 28]);
+});
 
 test('한 달 판정 한 줄: 이상 신호가 있으면 그것, 전부 학습 중이면 학습, 일부만 학습이면 정상(부분)', () => {
   const n = { status: 'normal', type: null }, l = { status: 'learning', type: null };

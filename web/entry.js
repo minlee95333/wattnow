@@ -503,14 +503,24 @@ function build3d(THREE, { OrbitControls }, { building }, { buildShell, buildDevi
     tw = { from, to, t: 0, tg0: controls.target.clone() }; controls.enabled = false;
   }
   cv.addEventListener('pointerdown', () => { if (tw) { tw = null; controls.enabled = true; } });
-  const billTex = (() => { const c = document.createElement('canvas'); c.width = 640; c.height = 420; const g = c.getContext('2d');
+  const billCanvas = document.createElement('canvas');
+  billCanvas.width = 640;
+  billCanvas.height = 420;
+  const billTex = new THREE.CanvasTexture(billCanvas);
+  billTex.colorSpace = THREE.SRGBColorSpace;
+  function drawBill() {
+    const g = billCanvas.getContext('2d');
+    const fontFamily = getComputedStyle(document.body).fontFamily;
     g.fillStyle = '#fdfdfc'; g.fillRect(0, 0, 640, 400); for (let x = 0; x < 640; x += 20) { g.beginPath(); g.moveTo(x, 400); g.lineTo(x + 10, 418); g.lineTo(x + 20, 400); g.fill(); }
-    g.fillStyle = '#302d2b'; g.font = '700 40px Pretendard, "Malgun Gothic", sans-serif'; g.fillText('4월 전기요금 고지서', 36, 70);
-    g.fillRect(36, 92, 568, 3); g.font = '28px Pretendard, "Malgun Gothic", sans-serif'; g.fillStyle = '#68625d';
-    g.fillText('트윈 예측 범위 (이론값)', 36, 150); g.fillStyle = '#302d2b'; g.font = '700 44px Bahnschrift, Pretendard, sans-serif';
-    g.fillText(`${fmt(lo)} ~ ${fmt(hi)}원`, 36, 210); g.fillStyle = '#68625d'; g.font = '26px Pretendard, "Malgun Gothic", sans-serif';
+    g.fillStyle = '#302d2b'; g.font = `700 40px ${fontFamily}`; g.fillText('4월 전기요금 고지서', 36, 70);
+    g.fillRect(36, 92, 568, 3); g.font = `28px ${fontFamily}`; g.fillStyle = '#68625d';
+    g.fillText('트윈 예측 범위 (이론값)', 36, 150); g.fillStyle = '#302d2b'; g.font = `700 44px ${fontFamily}`;
+    g.fillText(`${fmt(lo)} ~ ${fmt(hi)}원`, 36, 210); g.fillStyle = '#68625d'; g.font = `26px ${fontFamily}`;
     g.fillText('고지서 금액이 이 범위 안이면 예측대로,', 36, 290); g.fillText('밖이면 날씨·생활 중 원인을 짚어요', 36, 330);
-    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+    billTex.needsUpdate = true;
+  }
+  drawBill();
+  if (document.fonts.status === 'loading') document.fonts.ready.then(drawBill);
   const billMesh = new THREE.Mesh(new THREE.PlaneGeometry(8.3, 5.46), new THREE.MeshBasicMaterial({ map: billTex, transparent: true, opacity: 0, side: THREE.DoubleSide, fog: false, toneMapped: false }));
   billMesh.visible = false; sc.add(billMesh); let billK = 0;
   function bill(now, dt) { // ⑤ 단계에서만 위에서 내려와 집 위에 비스듬히 놓인다
@@ -545,7 +555,7 @@ if (Q.get('data') === 'worst') {
 }
 if (Q.has('data')) {
   const bar = document.createElement('div'); bar.setAttribute('role', 'group'); bar.setAttribute('aria-label', '개발용 데이터 전환');
-  bar.style.cssText = 'position:fixed;left:50%;bottom:12px;transform:translateX(-50%);z-index:99;display:flex;gap:2px;padding:3px;background:#d4d4d4;border-radius:999px;font:12px system-ui,sans-serif';
+  bar.style.cssText = 'position:fixed;left:50%;bottom:12px;transform:translateX(-50%);z-index:99;display:flex;gap:2px;padding:3px;background:#d4d4d4;border-radius:999px;font:12px var(--font-sans)';
   for (const [v, label] of [['demo', 'Demo data'], ['worst', 'Worst case']]) {
     const b = document.createElement('button'); b.type = 'button'; b.textContent = label;
     b.style.cssText = `border:0;border-radius:999px;padding:4px 10px;cursor:pointer;color:#111;background:${Q.get('data') === v ? '#fff' : 'transparent'}`;

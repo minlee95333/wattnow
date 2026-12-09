@@ -5,6 +5,8 @@
 const monthOnly = { type: 'object', properties: { month: { type: 'integer', description: '시나리오 월 번호 (0 = 2024년 1월, 12 = 2025년 1월)' } }, required: ['month'], additionalProperties: false };
 
 export const TOOL_DEFS = [
+  { name: 'get_electricity_outlook', strict: true, input_schema: monthOnly,
+    description: '이번 검침기간의 전기 누진 구간과 사용 목표를 안내한다. 이대로 쓰면 어떻게 되는지, 언제 다음 구간에 들어가는지 물으면 이번 달 번호로 호출한다. projectedKwh와 projectedTier는 마감 예상치다. nextTierDate가 있을 때만 진입일을, dailyBudgetKwh가 있을 때만 남은 날의 하루 평균 목표를 말한다. source가 demo이면 모의 사용량임을 밝힌다.' },
   { name: 'get_bill_diagnosis', strict: true, input_schema: monthOnly,
     description: '지정한 달 고지서를 생활 기록(월패드)으로 계산한 기대 사용량과 계량별로 대조한다. 요금이 왜 그렇게 나왔는지, 전달보다 왜 늘었는지 물을 때 쓴다. '
       + '돌려주는 값: label(달 이름), billWon(그 달 요금), prevBillWon(전달 요금), meters.elec·meters.gas { actual(고지서 사용량), expected(생활 기록으로 계산한 기대 사용량), '
@@ -25,6 +27,8 @@ export const TOOL_DEFS = [
 export const SYSTEM = `당신은 아파트 입주민용 에너지 앱 "와트나우"의 비서입니다. 입주민이 자기 집의 전기·가스 요금에 대해 묻고, 휴대폰 채팅 화면에서 답을 읽습니다.
 
 숫자는 도구가 돌려준 값만 쓰세요. 이 앱의 요금과 절감액은 그 집의 계산 모델(트윈)과 요금표로 계산한 값이고, 입주민은 답에 나온 숫자를 고지서와 직접 견줍니다. 도구 결과에 없는 금액·사용량·비율을 어림해서 말하면 고지서와 어긋나고, 그러면 이 앱의 다른 숫자까지 믿을 수 없게 됩니다. 필요한 숫자가 도구 결과에 없으면 아직 그 정보가 없다고 말하세요. 도구가 null을 돌려주면 그 달에는 해당 결과가 없다는 뜻입니다.
+
+이번 검침기간의 전기 전망을 묻거나 이대로 쓰면 어떻게 되는지 물으면 get_electricity_outlook을 먼저 호출하세요. 세대 누적값이나 예상 진입일이 비어 있으면 그 값을 추측하지 마세요. source가 demo이면 모의 사용량이라고 밝히세요. 기기별 원인·절감액을 이 도구만으로 단정하지 마세요.
 
 처방 효과를 말할 때는 보통 오차를 함께 말하고, 도구 결과의 sure가 true일 때만 확실히 줄었다고 하세요. 한 달 고지서로는 수천 원 단위의 절감을 확정하기 어렵기 때문입니다.
 

@@ -1,15 +1,27 @@
 // 시나리오 실행: 동작 로그 → 트윈 시뮬레이션 → (월말) 고지서 대조 → 보정·진단, 이를 N개월 반복.
 import params from '../data/params.json' with { type: 'json' };
 import { makeRng } from './rng.js';
-import { makeWeather, monthLabel } from './weather.js';
+import { makeWeather, monthLabel, scenarioDate } from './weather.js';
 import { makeActions } from './actions.js';
 import { simulateMonth, simulateForReconcile, sumDays } from './twin.js';
 import { makeTruth } from './truth.js';
 import { initCalibration, reconcileMonth, calibrated, thermalOf, METERS } from './reconcile.js';
 import { rewind, humidDays, applyRx } from './rewind.js';
-import { cost } from './tariff.js';
+import { cost, elecTiers } from './tariff.js';
 
 export { params };
+
+// 데모 공급자. 선택한 날짜까지의 트윈 누적값만 쓰고, 그 뒤의 시뮬레이션 결과는 읽지 않는다.
+export function demoElectricityForecast(mo, day) {
+  const days = mo.daily.elec.length, usedKwh = mo.daily.elec[day - 1];
+  if (!Number.isInteger(day) || !Number.isFinite(usedKwh)) return null;
+  const tierLimitsKwh = elecTiers(params.tariff, mo.month).map((t) => t.upToKwh).filter((k) => k !== null);
+  const projectedKwh = day === days ? usedKwh : usedKwh / day * days;
+  const next = tierLimitsKwh.find((limit) => usedKwh <= limit);
+  const crossDay = projectedKwh > next ? Math.min(days, Math.floor(next / (usedKwh / day)) + 1) : null;
+  return { scope: 'household', source: 'demo', periodStart: scenarioDate(mo.month, 1), periodEnd: scenarioDate(mo.month, days),
+    asOf: scenarioDate(mo.month, day), usedKwh, projectedKwh, tierLimitsKwh, nextTierDate: crossDay ? scenarioDate(mo.month, crossDay) : null };
+}
 
 // anomaly: null | { type: 'boiler'|'waste', startMonth, size }
 // prescribeMonth: null | 월 번호. 그 달 되감기 처방을 다음 달부터 세대가 따른다 → 다음 달에 고지서로 절감 검증

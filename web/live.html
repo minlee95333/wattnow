@@ -126,11 +126,19 @@
     #stage.arranging .hint { display: block; } /* 옮기는 중에는 다시 보인다(끝내는 방법을 알려야 한다) */
   }
 </style>
+<link rel="stylesheet" href="/web/twin-home.css">
 </head>
 <body>
 <nav class="appnav" data-page="live"></nav>
 <div id="stage">
-  <div id="labels"></div>
+  <div id="orbitSurface"><div id="labels"></div></div>
+  <div class="twin-only scene-meter"><span class="meter-light"></span>지금 전력 <b id="scenePower">—</b></div>
+  <div class="twin-only camera-tools" role="group" aria-label="3D 시점 조작">
+    <button type="button" id="panMode" aria-label="한 손가락으로 이동" title="한 손가락으로 이동" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 12V6a1.3 1.3 0 0 1 2.6 0v4.5-6a1.3 1.3 0 1 1 2.6 0v6-5a1.3 1.3 0 1 1 2.6 0v5.4-3.2a1.3 1.3 0 1 1 2.6 0v6.5c0 4-1.8 6.6-5.8 6.6-2.6 0-3.7-.8-5.3-2.8l-3.7-4.7a1.4 1.4 0 0 1 2.1-1.8L8 13.6"/></svg></button>
+    <button type="button" id="zoomIn" aria-label="확대" title="확대">+</button>
+    <button type="button" id="zoomOut" aria-label="축소" title="축소">−</button>
+    <button type="button" id="fitView" aria-label="처음 시점" title="처음 시점"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5M9 20H4v-5"/><circle cx="12" cy="12" r="2.3"/></svg></button>
+  </div>
   <div id="toolbar">
     <div class="toolbar">
       <label class="field">날짜 <input id="date" type="date" min="2024-01-01" max="2025-12-31" value="2025-01-15"></label>
@@ -174,11 +182,13 @@
     <div class="now">
       <div><div class="big" id="kw">0.00 <span class="unit">kW</span></div><div class="lbl">지금 전기</div></div>
       <div><div class="big" id="gasNow">0.00 <span class="unit">m³/h</span></div><div class="lbl">지금 가스 (난방·조리)</div></div>
+      <div class="resident-only"><div class="big"><span id="heatLoss">0.00</span> <span class="unit">kW</span></div><div class="lbl">외벽·창 열손실</div></div>
     </div>
+    <p class="note resident-only">가상 월패드 연동 · 주황색 화살표는 창에서 열이 빠져나가는 방향이에요.</p>
     <div id="chart" style="margin-top:10px"></div>
   </section>
 
-  <section class="card">
+  <section class="card device-card">
     <h2>기기 <small>3D 집과 같은 상태 · 눌러서 켜고 끄기</small></h2>
     <div class="devs" id="devs"></div>
   </section>
@@ -232,6 +242,22 @@
     <p class="note" id="modelInfo" style="margin-top:0"></p>
   </details>
 </aside>
+<section id="deviceSheet" class="twin-only device-sheet" data-snap="closed" aria-label="기기 상세 조절">
+  <header class="sheet-top">
+    <button type="button" id="sheetGrip" class="sheet-grip" aria-controls="sheetBody" aria-expanded="false" aria-label="기기 조절 반 화면 열기">
+      <span class="grab-line" aria-hidden="true"></span><span id="gripLabel">기기 조절</span><span id="gripHint"></span>
+    </button>
+    <button type="button" id="sheetClose" class="sheet-close" aria-label="조절 패널 닫기" hidden>×</button>
+  </header>
+  <div class="sheet-body" id="sheetBody" inert>
+    <label class="device-choice">조절할 기기<select id="sheetDevice"></select></label>
+    <div class="setting-row"><span>전원 <small id="deviceLoad"></small></span><button type="button" role="switch" id="sheetPower" aria-checked="false" aria-label="선택 기기 전원">꺼짐</button></div>
+    <div class="setting-row" id="setpointRow" hidden><span>희망 온도</span><div class="stepper"><button type="button" id="tempDown" aria-label="희망 온도 낮추기">−</button><output id="setpoint"></output><button type="button" id="tempUp" aria-label="희망 온도 높이기">+</button></div></div>
+    <div class="sheet-extra" id="sheetExtra" hidden><div id="sheetMeters"></div><div id="sheetLayers"></div>
+      <p>한 손가락으로 돌리고, 두 손가락으로 이동하거나 확대해 보세요. 기기의 점을 누르면 전원이 바뀝니다.</p>
+    </div>
+  </div>
+</section>
 <script type="module" src="/web/nav.js"></script>
 <script type="module" src="/web/home3d.js"></script>
 </body>

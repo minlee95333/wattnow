@@ -1,0 +1,11 @@
+{
+  "scope": "household",
+  "source": "demo",
+  "periodStart": "2026-07-17",
+  "periodEnd": "2026-08-16",
+  "asOf": "2026-08-05",
+  "usedKwh": 228,
+  "projectedKwh": 328,
+  "tierLimitsKwh": [300, 450],
+  "nextTierDate": null
+}
